@@ -22,11 +22,14 @@ TokoPro Monitor is a Tauri + React desktop app that reads the legacy TokoPro MyS
 - `LoginView`: login form after DB setup, before dashboard.
 - `DashboardView`: operational dashboard with achievement KPIs, problem KPIs, 14-day sales trend, invoice/order status, unpaid invoices, critical stock, uninvoiced orders.
 - `AppShell`: left sidebar for Dashboard, Pesanan, Barang, Pengaturan, plus user/logout.
+- `ThemeSwitcherCard`: light/dark/system toggler in Pengaturan; persists via Tauri `get_theme` / `save_theme`.
+- `SettingsView`: full-page pengaturan (`max-w-6xl`, 2-col grid); `DatabaseConfigCard` shared with first-run `DatabaseSetupView`.
 - `InventoryListView` / `SalesOrderListView`: full lists, not the dashboard.
 
 ## Patterns
 
-- Reusable UI: `StatCard`, `Panel`, `StatusBreakdown`, `SalesTrendChart`.
+- Reusable UI: `StatCard`, `Panel`, `StatusBreakdown`, `SalesTrendChart`, `ThemeSwitcherCard`.
+- Theme: light (default) / dark / system via `ThemeProvider` + CSS tokens (`surface`, `fg`, `border`, `accent`); preference in `config.toml` (`theme`) and localStorage cache for FOUC.
 - Money and dates formatted with `src/lib/format.ts` (`id-ID`).
 - Dashboard queries live in `src-tauri/src/dashboard.rs`.
 - Auth lives in `src-tauri/src/auth.rs` with commands `login`, `logout`, `get_auth_session`.
