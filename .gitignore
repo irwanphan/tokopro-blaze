@@ -43,3 +43,6 @@ publish/
 _prjTurboSTOCK_*
 
 _prjTurboSTOCK_20260307
+
+# OpenMemory - IDE/Assistant specific rules
+.cursor/rules/openmemory.mdc

@@ -1,0 +1,32 @@
+# OpenMemory Guide
+
+Living index for TokoPro workspace: TokoProBlaze, TokoPro-Monitor, TokoPro-ImageServer.
+
+## User Defined Namespaces
+- [Leave blank - user populates]
+
+## Overview
+
+TokoPro Monitor is a Tauri + React desktop app that reads the legacy TokoPro MySQL database directly. TokoPro-ImageServer stores product photos. TokoProBlaze.Modern is the Blazor migration of master data.
+
+## Architecture
+
+- Monitor UI: React screens in `TokoPro-Monitor/src`, Tauri commands in `src-tauri`.
+- Flow: DB setup → login (`tbuser`) → AppShell/dashboard.
+- Dashboard data comes from `tbfakturjual`, `tblunasjual_item`, `tbpesanjual`, `tbbarang`, `tbqty`, `tbpelanggan`.
+- Auth compares MD5(password) to `tbuser.PasswdMD5`; session is in-memory for the app lifetime.
+- Watcher polls invoice/order snapshots and emits `sales-orders-changed`.
+
+## Components
+
+- `LoginView`: login form after DB setup, before dashboard.
+- `DashboardView`: operational dashboard with achievement KPIs, problem KPIs, 14-day sales trend, invoice/order status, unpaid invoices, critical stock, uninvoiced orders.
+- `AppShell`: left sidebar for Dashboard, Pesanan, Barang, Pengaturan, plus user/logout.
+- `InventoryListView` / `SalesOrderListView`: full lists, not the dashboard.
+
+## Patterns
+
+- Reusable UI: `StatCard`, `Panel`, `StatusBreakdown`, `SalesTrendChart`.
+- Money and dates formatted with `src/lib/format.ts` (`id-ID`).
+- Dashboard queries live in `src-tauri/src/dashboard.rs`.
+- Auth lives in `src-tauri/src/auth.rs` with commands `login`, `logout`, `get_auth_session`.
