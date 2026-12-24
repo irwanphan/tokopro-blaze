@@ -27,13 +27,14 @@ TokoPro Monitor is a Tauri + React desktop app that reads the legacy TokoPro MyS
 - `features/orders|inventory|sql|logs|settings/pages`: list/settings/SQL/Log Events pages; inventory detail/barcode under `inventory/components`.
 - `features/logs/pages/LogEventsPage`: baca `tblog` (filter tanggal + Tipe Log select + cari); Tauri `list_log_events` (`tipeLog` case-insensitive: baru/ubah/hapus/cetak/login/backup/keluar).
 - `shared/layout/AppShell`: desktop/tablet sidebar; phone top bar + bottom tabs.
-- `shared/components/ui`: `Panel`, `StatCard`.
+- `shared/components/ui`: `Panel`, `StatCard`, `Input`, `Select`, `formControl` (`FORM_CONTROL_H`, `formCardLabelClass`, `formCardFieldClass`).
 - `features/settings/components`: `ThemeSwitcherCard`, `DatabaseConfigCard`, image server cards (also used by `SetupPage`).
 
 ## Patterns
 
 - Feature layout: `features/<domain>/pages` + optional `components`; shared UI in `shared/`.
 - Screen nav (no React Router): `AppScreen` in AppShell + conditional pages in `App.tsx` (`logs` → LogEventsPage).
+- Form controls: text/date/search/password/number → `Input`; dropdown → `Select` (appearance-none + ChevronDown). Form cards use `formCardLabelClass`/`formCardFieldClass`. Keep native for checkbox, file, textarea, and compact barcode numeric fields.
 - Theme: light (default) / dark / system via `ThemeProvider` + CSS tokens (`surface`, `fg`, `border`, `accent`); preference in `config.toml` (`theme`) and localStorage cache for FOUC.
 - Money and dates formatted with `src/lib/format.ts` (`id-ID`).
 - Dashboard queries live in `src-tauri/src/dashboard.rs`.
