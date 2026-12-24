@@ -36,6 +36,7 @@ TokoPro Monitor is a Tauri + React desktop app that reads the legacy TokoPro MyS
 - Screen nav (no React Router): `AppScreen` in AppShell + conditional pages in `App.tsx` (`logs` → LogEventsPage).
 - Form controls: text/date/search/password/number → `Input`; dropdown → `Select` (appearance-none + ChevronDown). Form cards use `formCardLabelClass`/`formCardFieldClass`. Keep native for checkbox, file, textarea, and compact barcode numeric fields.
 - Theme: light (default) / dark / system via `ThemeProvider` + CSS tokens (`surface`, `fg`, `border`, `accent`); preference in `config.toml` (`theme`) and localStorage cache for FOUC.
+- SQL Executor: last successful query persisted in `localStorage` key `tokopro-monitor.sql.last` and used as editor default; Kosongkan clears the textarea only.
 - Money and dates formatted with `src/lib/format.ts` (`id-ID`).
 - Dashboard queries live in `src-tauri/src/dashboard.rs`.
 - Auth lives in `src-tauri/src/auth.rs` with commands `login`, `logout`, `get_auth_session`.
