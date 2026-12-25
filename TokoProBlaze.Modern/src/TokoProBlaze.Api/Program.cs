@@ -46,8 +46,8 @@ builder.Services.AddScoped<ISupplierRepository>(serviceProvider =>
     return new LegacyMySqlSupplierRepository(connectionString);
 });
 builder.Services.AddScoped<ISupplierService, SupplierService>();
-builder.Services.AddScoped<LegacyMySqlSalesInvoiceRepository>(serviceProvider =>
-    new LegacyMySqlSalesInvoiceRepository(
+builder.Services.AddScoped<LegacyMySqlDocumentRepository>(serviceProvider =>
+    new LegacyMySqlDocumentRepository(
         ResolveLegacyConnectionString(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddCors(options =>
 {
@@ -67,12 +67,15 @@ app.UseHttpsRedirection();
 
 var api = app.MapGroup("/api");
 
-api.MapGet("/sales-invoices", async (string? q, LegacyMySqlSalesInvoiceRepository repository, CancellationToken cancellationToken) =>
-    Results.Ok(await repository.SearchAsync(q, cancellationToken))).WithName("SearchSalesInvoices");
+api.MapGet("/documents/{type}", async (string type, string? q, LegacyMySqlDocumentRepository repository, CancellationToken cancellationToken) =>
+    LegacyMySqlDocumentRepository.Supports(type)
+        ? Results.Ok(await repository.SearchAsync(type, q, cancellationToken))
+        : Results.NotFound()).WithName("SearchDocuments");
 
-api.MapGet("/sales-invoices/detail", async (string noForm, LegacyMySqlSalesInvoiceRepository repository, CancellationToken cancellationToken) =>
-    await repository.GetAsync(noForm, cancellationToken) is { } invoice ? Results.Ok(invoice) : Results.NotFound())
-    .WithName("GetSalesInvoice");
+api.MapGet("/documents/{type}/detail", async (string type, string noForm, LegacyMySqlDocumentRepository repository, CancellationToken cancellationToken) =>
+    LegacyMySqlDocumentRepository.Supports(type) && await repository.GetAsync(type, noForm, cancellationToken) is { } document
+        ? Results.Ok(document)
+        : Results.NotFound()).WithName("GetDocument");
 
 api.MapGet("/customers", async (string? q, ICustomerService customerService, CancellationToken cancellationToken) =>
 {

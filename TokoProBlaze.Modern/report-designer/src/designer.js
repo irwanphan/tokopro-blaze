@@ -18,8 +18,8 @@ function applyColumns(template, columns) {
   target.content = JSON.stringify([columns.map((c) => `[${c.tag}]`)]);
 }
 
-export function create(container, savedJson) {
-  let layout = savedJson ? JSON.parse(savedJson) : defaultLayout();
+export function create(container, savedJson, documentId) {
+  let layout = savedJson ? JSON.parse(savedJson) : defaultLayout(documentId);
   let mode = 'body';
   let urls = [];
   applyColumns(layout.template, layout.columns);
@@ -105,7 +105,7 @@ export function create(container, savedJson) {
       return JSON.stringify(layout);
     },
     reset() {
-      layout = defaultLayout();
+      layout = defaultLayout(documentId);
       applyColumns(layout.template, layout.columns);
       show();
     },

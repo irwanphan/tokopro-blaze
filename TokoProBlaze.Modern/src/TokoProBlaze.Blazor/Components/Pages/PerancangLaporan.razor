@@ -1,0 +1,16 @@
+@page "/perancang/{Document}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Services.Reports
+
+@if (ReportDefinitions.Find(Document) is { } definition)
+{
+    <ReportDesigner @key="definition.Id" Definition="definition" />
+}
+else
+{
+    <p>Jenis dokumen "@Document" belum tersedia.</p>
+}
+
+@code {
+    [Parameter] public string Document { get; set; } = "";
+}

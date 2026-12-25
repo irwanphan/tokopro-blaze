@@ -11,7 +11,7 @@ builder.Services.AddRazorComponents()
     // Layout laporan dikirim dari browser ke server; batas bawaan 32 KB terlalu kecil.
     .AddHubOptions(options => options.MaximumReceiveMessageSize = 2 * 1024 * 1024);
 builder.Services.AddSingleton<ReportLayoutStore>();
-builder.Services.AddHttpClient<SalesInvoiceApiClient>((serviceProvider, client) =>
+builder.Services.AddHttpClient<DocumentApiClient>((serviceProvider, client) =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
     client.BaseAddress = new Uri(configuration["ApiBaseUrl"] ?? "http://localhost:5001");

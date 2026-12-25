@@ -90,8 +90,8 @@ Shell desktop/mobile memakai `BlazorWebView`; modul contoh **Master Pelanggan** 
 
 ## Perancang laporan (uji coba)
 
-Halaman `/perancang-faktur` memakai pdfme (MIT). Build JavaScript-nya dulu, sebelum `dotnet build`:
+Halaman `/perancang/faktur-jual` dan `/perancang/faktur-beli` memakai pdfme (MIT). Build JavaScript-nya dulu, sebelum `dotnet build`:
 
     cd report-designer && bun install && bun run build
 
-Layout disimpan di `src/TokoProBlaze.Blazor/App_Data/layouts/`. Data faktur masih data contoh.
+Layout disimpan di `src/TokoProBlaze.Blazor/App_Data/layouts/`. `./jalankan-data-asli.sh` menjalankannya dengan database asli.

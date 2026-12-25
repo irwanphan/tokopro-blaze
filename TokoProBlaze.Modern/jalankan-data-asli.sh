@@ -22,6 +22,6 @@ export ASPNETCORE_ENVIRONMENT=Development
 api=$!
 trap 'kill $api 2>/dev/null' EXIT
 
-echo "Buka http://localhost:5102/perancang-faktur  (Ctrl+C untuk berhenti)"
+echo "Buka http://localhost:5102/perancang/faktur-jual  (Ctrl+C untuk berhenti)"
 cd src/TokoProBlaze.Blazor
 ASPNETCORE_URLS=http://localhost:5102 dotnet bin/Debug/net10.0/TokoProBlaze.Blazor.dll

@@ -7,7 +7,7 @@ public sealed record ReportData(
     Dictionary<string, string> Header,
     List<Dictionary<string, string>> Items);
 
-public sealed record SalesInvoiceSummary(string NoForm, string TglForm, string NamaPelanggan, string TotalNET);
+public sealed record DocumentSummary(string NoForm, string TglForm, string NamaMitra, string TotalNET);
 
 public sealed class ReportColumn
 {

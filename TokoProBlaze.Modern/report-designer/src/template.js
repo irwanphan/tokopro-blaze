@@ -14,18 +14,30 @@ const line = (name, y) => ({
   position: { x: 9, y }, width: 197.9, height: 0.3, color: '#000000',
 });
 
+// Bagian yang berbeda antar jenis dokumen.
+const DOCUMENTS = {
+  'faktur-jual': {
+    title: 'Faktur Penjualan', partner: 'Kepada Yth. : {NamaPelanggan}', address: '{AlamatTujuan}',
+    extra: 'Salesman     : {NamaSalesman}', signatures: ['Penerima,', 'Hormat kami,'],
+  },
+  'faktur-beli': {
+    title: 'Faktur Pembelian', partner: 'Pemasok : {NamaPemasok}', address: '{KotaPemasok}',
+    extra: null, signatures: ['Dibuat oleh,', 'Diterima oleh,'],
+  },
+};
+
 // Kop dan kaki: tampil di setiap halaman.
-const header = [
+const header = (doc) => [
   text('txtPerusahaan', 9, 5.5, 120, '{NamaPerusahaan}', { fontSize: 12 }),
   text('txtAlamatPerusahaan', 9, 11, 120, '{AlamatPerusahaan}'),
-  text('txtJudul', 146, 5.5, 60.9, 'Faktur Penjualan', { fontSize: 15, alignment: 'right' }),
+  text('txtJudul', 146, 5.5, 60.9, doc.title, { fontSize: 15, alignment: 'right' }),
   line('garisAtas', 17),
   text('txtNoForm', 9, 19, 80, 'No Form    : {NoForm}'),
   text('txtTanggal', 9, 24, 80, 'Tanggal     : {TglForm}'),
   text('txtJatuhTempo', 9, 29, 80, 'Jatuh Tempo : {JatuhTempo}'),
-  text('txtPelanggan', 100, 19, 106.9, 'Kepada Yth. : {NamaPelanggan}'),
-  text('txtAlamatPelanggan', 100, 24, 106.9, '{AlamatTujuan}', { height: 12 }),
-  text('txtSalesman', 9, 33.5, 89, 'Salesman     : {NamaSalesman}'),
+  text('txtPelanggan', 100, 19, 106.9, doc.partner),
+  text('txtAlamatPelanggan', 100, 24, 106.9, doc.address, { height: 12 }),
+  ...(doc.extra ? [text('txtTambahan', 9, 33.5, 89, doc.extra)] : []),
   text('txtInfoCetak', 9, 131, 135, 'Dicetak oleh {DicetakOleh}, {HariCetak} {WaktuCetak}', { fontSize: 8 }),
   text('txtHalaman', 146, 131, 60.9, 'Hal. {currentPage} / {totalPages}', { alignment: 'right' }),
 ];
@@ -51,11 +63,11 @@ const table = {
 };
 
 // Isi: tabel item, lalu total dan tanda tangan yang ikut terdorong ke bawah tabel.
-const body = [
-  table,
+const body = (doc) => [
+  structuredClone(table),
   text('txtTerbilangLabel', 9, 62, 112, 'Terbilang : {Terbilang}', { height: 24, lineHeight: 1.2 }),
-  text('txtTtdPenerima', 9, 73, 45, 'Penerima,', { height: 13 }),
-  text('txtTtdHormat', 65, 73, 45, 'Hormat kami,', { height: 13 }),
+  text('txtTtdPenerima', 9, 73, 45, doc.signatures[0], { height: 13 }),
+  text('txtTtdHormat', 65, 73, 45, doc.signatures[1], { height: 13 }),
   // Semua elemen di bawah tabel berakhir di y = 86 supaya pindah halaman bersama.
   // Satu elemen untuk semua label dan satu untuk semua nilai, supaya rincian
   // total pindah halaman bersamaan, tidak terpotong.
@@ -70,10 +82,10 @@ const columns = [
   ['Diskon', 'Disc%', 7, 'right'], ['JumlahHarga', 'Jumlah Hrg', 14, 'right'],
 ].map(([tag, title, width, align]) => ({ tag, title, width, align }));
 
-export const defaultLayout = () => structuredClone({
+export const defaultLayout = (id) => structuredClone({
   columns,
   template: {
-    basePdf: { ...PAGE, padding: PADDING, staticSchema: header },
-    schemas: [body],
+    basePdf: { ...PAGE, padding: PADDING, staticSchema: header(DOCUMENTS[id]) },
+    schemas: [body(DOCUMENTS[id])],
   },
 });

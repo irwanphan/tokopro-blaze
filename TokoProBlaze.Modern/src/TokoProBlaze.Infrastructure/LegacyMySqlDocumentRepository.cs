@@ -3,37 +3,33 @@ using MySqlConnector;
 
 namespace TokoProBlaze.Infrastructure;
 
-public sealed record SalesInvoiceSummary(string NoForm, string TglForm, string NamaPelanggan, string TotalNET);
+public sealed record DocumentSummary(string NoForm, string TglForm, string NamaMitra, string TotalNET);
 
-public sealed record SalesInvoiceDocument(
+public sealed record LegacyDocument(
     Dictionary<string, string> Header,
     List<Dictionary<string, string>> Items);
 
-/// <summary>Membaca faktur jual dari database legacy. Hanya SELECT; SQL mengikuti notaFakturJual.vb.</summary>
-public sealed class LegacyMySqlSalesInvoiceRepository(string connectionString)
+/// <summary>
+/// Membaca dokumen transaksi dari database legacy. Hanya SELECT; SQL mengikuti nota*.vb.
+/// Jenis dokumen baru cukup ditambahkan di <see cref="Sources"/>.
+/// </summary>
+public sealed class LegacyMySqlDocumentRepository(string connectionString)
 {
-    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private sealed record Source(string Search, string Detail);
 
-    public async Task<List<SalesInvoiceSummary>> SearchAsync(string? keyword, CancellationToken cancellationToken)
+    private static readonly Dictionary<string, Source> Sources = new()
     {
-        const string sql = """
-            SELECT t.NoForm, t.TglForm, p.Nama AS NamaPelanggan, t.TotalNET
+        ["faktur-jual"] = new(
+            """
+            SELECT t.NoForm, t.TglForm, p.Nama AS NamaMitra, t.TotalNET
             FROM tbfakturjual t LEFT JOIN tbpelanggan p ON t.KodePelanggan = p.Kode
             WHERE t.TipeForm = 'FJ' AND t.bPiutangAwal = '0'
               AND (@q = '' OR t.NoForm LIKE CONCAT('%', @q, '%') OR p.Nama LIKE CONCAT('%', @q, '%'))
             ORDER BY t.TglForm DESC, t.NoForm DESC
             LIMIT 30
-            """;
-        var rows = await QueryAsync(sql, ("@q", keyword?.Trim() ?? ""), cancellationToken);
-        return rows.Select(r => new SalesInvoiceSummary(
-            r.GetValueOrDefault("NoForm", ""), r.GetValueOrDefault("TglForm", ""),
-            r.GetValueOrDefault("NamaPelanggan", ""), r.GetValueOrDefault("TotalNET", ""))).ToList();
-    }
-
-    public async Task<SalesInvoiceDocument?> GetAsync(string noForm, CancellationToken cancellationToken)
-    {
-        // Kolom item ditulis setelah kolom faktur, jadi nama yang sama mengambil nilai per item.
-        const string sql = """
+            """,
+            // Kolom item ditulis setelah kolom faktur, jadi nama yang sama mengambil nilai per item.
+            """
             SELECT t.*, i.*,
                    p.Nama AS NamaPelanggan, s.Nama AS NamaSalesman, j.Nama AS NamaJasaKirim,
                    i.KodeGudang AS GudangPerItem, t.KodeGudang AS KodeGudang,
@@ -47,7 +43,48 @@ public sealed class LegacyMySqlSalesInvoiceRepository(string connectionString)
             LEFT JOIN tbjasakirim j ON t.KodeJasaKirim = j.Kode
             WHERE t.NoForm = @noForm AND t.TipeForm = 'FJ'
             ORDER BY i.NoItem
-            """;
+            """),
+        ["faktur-beli"] = new(
+            """
+            SELECT t.NoForm, t.TglForm, p.Nama AS NamaMitra, t.TotalNET
+            FROM tbfakturbeli t LEFT JOIN tbpemasok p ON t.KodePemasok = p.Kode
+            WHERE t.TipeForm = 'FB' AND t.bHutangAwal = '0'
+              AND (@q = '' OR t.NoForm LIKE CONCAT('%', @q, '%') OR p.Nama LIKE CONCAT('%', @q, '%'))
+            ORDER BY t.TglForm DESC, t.NoForm DESC
+            LIMIT 30
+            """,
+            """
+            SELECT t.*, i.*,
+                   p.Nama AS NamaPemasok, p.Kota AS KotaPemasok, j.Nama AS NamaJasaKirim,
+                   i.KodeGudang AS GudangPerItem, t.KodeGudang AS KodeGudang,
+                   b.KodeTipeBarang, b.KodeDivisi, b.KodeMerk, b.KodeGrup, b.RumusanSatuan, b.Ukuran,
+                   b.KodePemasok AS KodePemasokItem, b.Add1, b.Add2, b.Add3, b.Add4, b.Add5
+            FROM tbfakturbeli t
+            LEFT JOIN tbfakturbeli_item i ON t.NoForm = i.NoForm
+            LEFT JOIN tbbarang b ON i.KodeBarang = b.Kode
+            LEFT JOIN tbpemasok p ON t.KodePemasok = p.Kode
+            LEFT JOIN tbjasakirim j ON t.KodeJasaKirim = j.Kode
+            WHERE t.NoForm = @noForm AND t.TipeForm = 'FB'
+            ORDER BY i.NoItem
+            """),
+    };
+
+    public static bool Supports(string type) => Sources.ContainsKey(type);
+
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+
+    public async Task<List<DocumentSummary>> SearchAsync(string type, string? keyword, CancellationToken cancellationToken)
+    {
+        var sql = Sources[type].Search;
+        var rows = await QueryAsync(sql, ("@q", keyword?.Trim() ?? ""), cancellationToken);
+        return rows.Select(r => new DocumentSummary(
+            r.GetValueOrDefault("NoForm", ""), r.GetValueOrDefault("TglForm", ""),
+            r.GetValueOrDefault("NamaMitra", ""), r.GetValueOrDefault("TotalNET", ""))).ToList();
+    }
+
+    public async Task<LegacyDocument?> GetAsync(string type, string noForm, CancellationToken cancellationToken)
+    {
+        var sql = Sources[type].Detail;
         var items = await QueryAsync(sql, ("@noForm", noForm), cancellationToken);
         if (items.Count == 0) return null;
 
@@ -58,7 +95,7 @@ public sealed class LegacyMySqlSalesInvoiceRepository(string connectionString)
             if (key.EndsWith("Perusahaan", StringComparison.OrdinalIgnoreCase)) header[key] = value;
         }
 
-        return new SalesInvoiceDocument(header, items);
+        return new LegacyDocument(header, items);
     }
 
     private async Task<List<Dictionary<string, string>>> QueryAsync(
