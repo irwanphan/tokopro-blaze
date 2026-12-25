@@ -37,10 +37,12 @@
         </select>
         <button class="@Btn(columns is not null)" @onclick="ToggleColumns">Kolom item</button>
         <label>Jumlah item <input type="number" min="1" max="200" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5" @bind="itemCount" /></label>
-        <label>Dicetak oleh <input class="w-32 rounded-lg border border-slate-300 px-2 py-1.5" @bind="printedBy" /></label>
         <button class="@Btn(false)" @onclick="Preview">Lihat hasil</button>
-        <button class="@Btn(false)" @onclick="Save">Simpan layout</button>
-        <button class="@Btn(false)" @onclick="Reset">Kembalikan bawaan</button>
+        @if (canSaveLayout)
+        {
+            <button class="@Btn(false)" @onclick="Save">Simpan layout</button>
+            <button class="@Btn(false)" @onclick="Reset">Kembalikan bawaan</button>
+        }
         <span class="text-slate-600" role="status">@status</span>
     </div>
 
@@ -117,7 +119,17 @@
     private string status = "Memuat perancang…";
     private int itemCount = 25;
     private string keyword = "";
-    private string printedBy = "Admin";
+    private string printedBy = "-";
+    private bool canSaveLayout;
+
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Authentication).User;
+        printedBy = user.Identity?.Name ?? "-";
+        canSaveLayout = user.IsSupervisor();
+    }
     private string selected = "";
     private List<DocumentSummary> invoices = [];
 
@@ -231,18 +243,20 @@
             data.Header["SubTotal"] = data.Items.Sum(i => Value(i, "JumlahHarga") - Value(i, "DiskonRp2")).ToString("#,##0.##", id);
         }
         var total = data.Header.GetValueOrDefault("TotalNET", "").Replace(".", "").Split(',')[0];
-        if (long.TryParse(total, out var amount)) data.Header["Terbilang"] = FakturJualSample.SpellOut(amount);
+        data.Header["Terbilang"] = long.TryParse(total, out var amount) ? FakturJualSample.SpellOut(amount) : "";
         return data;
     }
 
     private Task Save() => Run(async d =>
     {
+        if (!canSaveLayout) return;
         await Store.SaveAsync(Definition.Id, await d.InvokeAsync<string>("getLayout"));
         status = "Layout disimpan di server.";
     });
 
     private Task Reset() => Run(async d =>
     {
+        if (!canSaveLayout) return;
         await d.InvokeVoidAsync("reset");
         Store.Delete(Definition.Id);
         columns = null;
