@@ -1,0 +1,18 @@
+@page "/perancang/{Document}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+@if (ReportDefinitions.Find(Document) is { } definition)
+{
+    <ReportDesigner @key="definition.Id" Definition="definition" InitialNo="@No" />
+}
+else
+{
+    <p>Jenis dokumen "@Document" belum tersedia.</p>
+}
+
+@code {
+    [Parameter] public string Document { get; set; } = "";
+
+    /// <summary>Dokumen yang langsung dipilih, mis. dari tombol Cetak.</summary>
+    [SupplyParameterFromQuery] public string? No { get; set; }
+}

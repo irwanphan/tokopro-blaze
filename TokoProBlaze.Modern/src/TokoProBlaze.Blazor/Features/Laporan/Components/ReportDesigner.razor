@@ -1,0 +1,290 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject ReportLayoutStore Store
+@inject DocumentApiClient Documents
+
+<PageTitle>Perancang @Definition.Title</PageTitle>
+
+<section class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Perancang @Definition.Title</h1>
+        <p class="text-sm text-slate-600"><code>{NamaKolom}</code> berfungsi seperti Property Tag di laporan lama.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+        <input class="rounded-lg border border-slate-300 px-2 py-1.5" placeholder="No. faktur / nama" aria-label="Cari dokumen" @bind="keyword" />
+        <button class="@Btn(false)" @onclick="Search">Cari data asli</button>
+        <select class="max-w-md rounded-lg border border-slate-300 px-2 py-1.5" aria-label="Sumber data" @bind="selected">
+            <option value="">Data contoh</option>
+            @foreach (var invoice in invoices)
+            {
+                <option value="@invoice.NoForm">@invoice.NoForm · @invoice.TglForm · @invoice.NamaMitra · @invoice.TotalNET</option>
+            }
+        </select>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+        <button class="@Btn(mode == "body")" @onclick='() => SetMode("body")'>Isi dokumen</button>
+        <button class="@Btn(mode == "head")" @onclick='() => SetMode("head")'>Kop &amp; kaki</button>
+        <select class="rounded-lg border border-slate-300 px-2 py-1.5" aria-label="Sisipkan field" value="@string.Empty" @onchange="InsertField">
+            <option value="">Sisipkan field…</option>
+            @foreach (var field in Definition.Fields.Where(f => !f.PerItem))
+            {
+                <option value="@field.Tag">@field.Label {@field.Tag}</option>
+            }
+        </select>
+        <button class="@Btn(columns is not null)" @onclick="ToggleColumns">Kolom item</button>
+        <label>Jumlah item <input type="number" min="1" max="200" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5" @bind="itemCount" /></label>
+        <button class="@Btn(false)" @onclick="Preview">Lihat hasil</button>
+        @if (canSaveLayout)
+        {
+            <button class="@Btn(false)" @onclick="Save">Simpan layout</button>
+            <button class="@Btn(false)" @onclick="Reset">Kembalikan bawaan</button>
+        }
+        <span class="text-slate-600" role="status">@status</span>
+    </div>
+
+    @if (columns is not null)
+    {
+        <div class="rounded-xl border border-slate-200 p-3 text-sm">
+            <table class="w-full">
+                <thead class="text-left text-slate-500">
+                    <tr><th>Field</th><th>Judul kolom</th><th>Lebar</th><th>Rata</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < columns.Count; i++)
+                    {
+                        var index = i;
+                        var column = columns[i];
+                        <tr @key="column">
+                            <td>@column.Tag</td>
+                            <td><input class="rounded border border-slate-300 px-2" @bind="column.Title" /></td>
+                            <td><input type="number" min="1" class="w-20 rounded border border-slate-300 px-2" @bind="column.Width" /></td>
+                            <td>
+                                <select class="rounded border border-slate-300" @bind="column.Align">
+                                    <option value="left">Kiri</option>
+                                    <option value="center">Tengah</option>
+                                    <option value="right">Kanan</option>
+                                </select>
+                            </td>
+                            <td class="space-x-2 text-right">
+                                <button aria-label="Naikkan @column.Tag" disabled="@(index == 0)" @onclick="() => Move(index, -1)">↑</button>
+                                <button aria-label="Turunkan @column.Tag" disabled="@(index == columns.Count - 1)" @onclick="() => Move(index, 1)">↓</button>
+                                <button disabled="@(columns.Count == 1)" @onclick="() => columns.Remove(column)">Hapus</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="mt-2 flex flex-wrap gap-2">
+                <select class="rounded-lg border border-slate-300 px-2 py-1.5" aria-label="Tambah kolom" value="@string.Empty" @onchange="AddColumn">
+                    <option value="">Tambah kolom…</option>
+                    @foreach (var field in Definition.Fields.Where(f => f.PerItem && columns.All(c => c.Tag != f.Tag)))
+                    {
+                        <option value="@field.Tag">@field.Label {@field.Tag}</option>
+                    }
+                </select>
+                <button class="@Btn(true)" @onclick="ApplyColumns">Terapkan</button>
+            </div>
+        </div>
+    }
+
+    <div @ref="container" class="h-[640px] overflow-hidden rounded-xl border border-slate-200"></div>
+
+    @if (preview is not null)
+    {
+        <div class="space-y-2">
+            <p class="text-sm"><a class="text-sky-700 underline" href="@preview.Pdf" target="_blank">Buka PDF</a> (@preview.Pages.Length halaman)</p>
+            <div class="grid gap-2 bg-slate-300 p-2 md:grid-cols-2">
+                @foreach (var image in preview.Pages)
+                {
+                    <img class="w-full bg-white" src="@image" alt="Halaman hasil" />
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ReportDefinition Definition { get; set; } = default!;
+
+    [Parameter] public string? InitialNo { get; set; }
+
+    private ElementReference container;
+    private IJSObjectReference? module;
+    private IJSObjectReference? designer;
+    private List<ReportColumn>? columns;
+    private ReportPreview? preview;
+    private string mode = "body";
+    private string status = "Memuat perancang…";
+    private int itemCount = 25;
+    private string keyword = "";
+    private string printedBy = "-";
+    private bool canSaveLayout;
+
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Authentication).User;
+        printedBy = user.Identity?.Name ?? "-";
+        canSaveLayout = user.IsSupervisor();
+
+        if (!string.IsNullOrEmpty(InitialNo))
+        {
+            keyword = InitialNo;
+            await Search();
+            selected = invoices.Any(i => i.NoForm == InitialNo) ? InitialNo : "";
+        }
+    }
+    private string selected = "";
+    private List<DocumentSummary> invoices = [];
+
+    private static string Btn(bool active) =>
+        $"rounded-lg px-3 py-1.5 ring-1 {(active ? "bg-sky-700 text-white ring-sky-700" : "bg-white ring-slate-300")}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await Store.LoadAsync(Definition.Id);
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./report-designer/designer.js");
+            designer = await module.InvokeAsync<IJSObjectReference>("create", container, saved, Definition.Id);
+            status = saved is null ? "Layout bawaan." : "Layout tersimpan dimuat.";
+        }
+        catch (Exception ex) when (ex is JSException or IOException)
+        {
+            status = $"Perancang gagal dimuat: {ex.Message}";
+        }
+        StateHasChanged();
+    }
+
+    private async Task Run(Func<IJSObjectReference, Task> action)
+    {
+        if (designer is null) return;
+        try
+        {
+            await action(designer);
+        }
+        catch (Exception ex) when (ex is JSException or IOException or UnauthorizedAccessException)
+        {
+            status = $"Gagal: {ex.Message}";
+        }
+    }
+
+    private Task SetMode(string next) => Run(async d =>
+    {
+        await d.InvokeVoidAsync("setMode", next);
+        mode = next;
+    });
+
+    private Task InsertField(ChangeEventArgs e) => Run(async d =>
+    {
+        if (e.Value is not string { Length: > 0 } tag) return;
+        await d.InvokeVoidAsync("insertField", tag);
+        status = $"Field {{{tag}}} ditambahkan, geser ke posisinya.";
+    });
+
+    private Task ToggleColumns() => Run(async d =>
+        columns = columns is null ? await d.InvokeAsync<List<ReportColumn>>("getColumns") : null);
+
+    private void AddColumn(ChangeEventArgs e)
+    {
+        var field = Definition.Fields.FirstOrDefault(f => f.Tag == e.Value as string);
+        if (field is not null) columns?.Add(new ReportColumn { Tag = field.Tag, Title = field.Label });
+    }
+
+    private void Move(int index, int step) =>
+        (columns![index], columns[index + step]) = (columns[index + step], columns[index]);
+
+    private Task ApplyColumns() => Run(async d =>
+    {
+        // Perancang harus di mode isi agar tabelnya terlihat.
+        await d.InvokeVoidAsync("setMode", "body");
+        mode = "body";
+        await d.InvokeVoidAsync("setColumns", columns);
+        status = "Kolom diterapkan.";
+    });
+
+    private Task Preview() => Run(async d =>
+    {
+        ReportData data;
+        try
+        {
+            data = selected.Length > 0 ? await LoadInvoice(selected) : Definition.Sample(Math.Clamp(itemCount, 1, 200));
+        }
+        catch (HttpRequestException ex)
+        {
+            status = $"Data tidak bisa diambil: {ex.Message}";
+            return;
+        }
+        FakturJualSample.StampPrint(data, printedBy, DateTime.Now);
+        preview = await d.InvokeAsync<ReportPreview>("preview", data);
+        status = "Hasil ada di bawah perancang.";
+    });
+
+    private async Task Search()
+    {
+        try
+        {
+            invoices = await Documents.SearchAsync(Definition, keyword);
+            selected = invoices.FirstOrDefault()?.NoForm ?? "";
+            status = invoices.Count == 0 ? "Tidak ada dokumen yang cocok." : $"{invoices.Count} dokumen ditemukan.";
+        }
+        catch (HttpRequestException ex)
+        {
+            status = $"API atau database belum bisa dihubungi: {ex.Message}";
+        }
+    }
+
+    private async Task<ReportData> LoadInvoice(string noForm)
+    {
+        var data = await Documents.GetAsync(Definition, noForm);
+        // Sub total dipakai dari database; dihitung sendiri hanya kalau kolomnya tidak ada.
+        if (!data.Header.ContainsKey("SubTotal"))
+        {
+            var id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+            decimal Value(Dictionary<string, string> row, string key) =>
+                decimal.TryParse(row.GetValueOrDefault(key), System.Globalization.NumberStyles.Number, id, out var v) ? v : 0;
+            data.Header["SubTotal"] = data.Items.Sum(i => Value(i, "JumlahHarga") - Value(i, "DiskonRp2")).ToString("#,##0.##", id);
+        }
+        var total = data.Header.GetValueOrDefault("TotalNET", "").Replace(".", "").Split(',')[0];
+        data.Header["Terbilang"] = long.TryParse(total, out var amount) ? FakturJualSample.SpellOut(amount) : "";
+        return data;
+    }
+
+    private Task Save() => Run(async d =>
+    {
+        if (!canSaveLayout) return;
+        await Store.SaveAsync(Definition.Id, await d.InvokeAsync<string>("getLayout"));
+        status = "Layout disimpan di server.";
+    });
+
+    private Task Reset() => Run(async d =>
+    {
+        if (!canSaveLayout) return;
+        await d.InvokeVoidAsync("reset");
+        Store.Delete(Definition.Id);
+        columns = null;
+        preview = null;
+        status = "Layout bawaan dipakai lagi.";
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (designer is not null)
+            {
+                await designer.InvokeVoidAsync("dispose");
+                await designer.DisposeAsync();
+            }
+            if (module is not null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Sambungan browser sudah putus; tidak ada yang perlu dibersihkan.
+        }
+    }
+}

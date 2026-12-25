@@ -4,11 +4,15 @@ Baseline migrasi bertahap dari legacy VB.NET ke Blazor dengan pola wrapper API.
 
 ## Struktur
 
-- `TokoProBlaze.Domain`: entitas inti domain.
-- `TokoProBlaze.Application`: use case/service + kontrak repository.
-- `TokoProBlaze.Infrastructure`: implementasi adapter ke data legacy (sementara mock).
-- `TokoProBlaze.Api`: API wrapper agar UI tidak akses DB langsung.
-- `TokoProBlaze.Blazor`: UI Blazor untuk modul awal.
+- `TokoProBlaze.Domain`, `TokoProBlaze.Application`: entitas dan use case data master.
+- `TokoProBlaze.Infrastructure`: akses database legacy.
+- `TokoProBlaze.Api`: `Endpoints/` per modul, `Auth/` untuk token. UI tidak mengakses DB langsung.
+- `TokoProBlaze.Blazor`:
+  - `Components/`: kerangka aplikasi (App, Routes, layout, ribbon).
+  - `Features/<Modul>/Pages`: halaman beralamat (`@page`).
+  - `Features/<Modul>/Components`, `Services`, `Models`: bagian pendukung modul itu.
+
+Alamat halaman ditentukan `@page`, bukan letak folder. Modul baru mengikuti pola yang sama.
 
 ## Modul Sprint 3
 
@@ -75,19 +79,6 @@ Catatan:
 
 Pastikan `ApiBaseUrl` di `src/TokoProBlaze.Blazor/appsettings.json` mengarah ke alamat API yang aktif (default profil `http` API di repo ini: `http://localhost:5252`).
 
-## TokoProBlaze.Maui (.NET MAUI + Blazor Hybrid)
-
-Shell desktop/mobile memakai `BlazorWebView`; modul contoh **Master Pelanggan** memanggil `TokoProBlaze.Api` lewat `ICustomerDirectoryReader` (adapter HTTP), sejalan dengan pola wrapper API di atas.
-
-1. Jalankan API (profil `http` di `TokoProBlaze.Api` memakai `http://localhost:5252` — sesuaikan `ApiBaseUrl` di `src/TokoProBlaze.Maui/appsettings.json` bila port Anda beda).
-2. Jalankan MAUI: `dotnet build -t:Run -f net10.0-maccatalyst --project src/TokoProBlaze.Maui/TokoProBlaze.Maui.csproj` (atau buka solusi `TokoProBlaze.Modern.slnx` di IDE dan pilih target Android/iOS/Windows).
-
-**Android emulator:** `localhost` di `appsettings.json` otomatis dipetakan ke `10.0.2.2` pada build Android. Perangkat fisik membutuhkan IP mesin dev Anda di `ApiBaseUrl`. Untuk HTTP dev, manifest memakai `usesCleartextTraffic`; sesuaikan keamanan sebelum rilis produksi.
-
-**Catatan:** DevExpress / `.repx` belum di-wire di proyek ini; langkah berikutnya bisa menambah viewer laporan sesuai lisensi stack Anda.
-
-**Prasyarat build:** Workload .NET MAUI + SDK platform (Android API / Xcode untuk MacCatalyst/iOS) harus cocok dengan versi .NET Anda. Jika restore gagal karena izin cache NuGet, coba `NUGET_HTTP_CACHE_PATH=/path/yang/dapat-ditulis dotnet restore`.
-
 ## Perancang laporan (uji coba)
 
 Halaman `/perancang/faktur-jual` dan `/perancang/faktur-beli` memakai pdfme (MIT). Build JavaScript-nya dulu, sebelum `dotnet build`:
@@ -106,5 +97,4 @@ punya `PasswdMD5` perlu login sekali di TokoPro dulu.
 | `LL_HARGABELI` di `HakAkses` | melihat harga dan total faktur beli (disaring di API) |
 | `Tingkat = supervisor` | menyimpan dan mengembalikan layout laporan |
 
-Semua endpoint `/api` (kecuali login dan health) wajib membawa token. Aplikasi MAUI belum
-mengirim token, jadi akan ditolak.
+Semua endpoint `/api` (kecuali login dan health) wajib membawa token.

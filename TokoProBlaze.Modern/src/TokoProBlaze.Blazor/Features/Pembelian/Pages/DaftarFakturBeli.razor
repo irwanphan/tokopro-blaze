@@ -1,0 +1,106 @@
+@page "/pembelian/faktur"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject PurchaseApiClient Purchases
+@inject NavigationManager Nav
+
+<PageTitle>Faktur Pembelian</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Faktur Pembelian</h1>
+            <p class="text-sm text-slate-600">Klik baris untuk melihat isinya. Klik judul kolom untuk sort, ikon corong untuk filter, tombol Kolom untuk grup dan sembunyikan.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+            <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    <MudDataGrid @ref="grid" T="PurchaseInvoiceRow" Items="rows" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="true"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 RowClick="Open" FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 22rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@rows.Count faktur@(rows.Count >= 5000 ? " (dibatasi, persempit tanggalnya)" : "")</MudText>
+            <MudSpacer />
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.NoForm" Title="No. Faktur" />
+            <PropertyColumn Property="x => x.TglForm" Title="Tanggal" Format="dd/MM/yyyy" />
+            <PropertyColumn Property="x => x.Pemasok" />
+            <PropertyColumn Property="x => x.JatuhTempo" Title="Jatuh Tempo" Format="dd/MM/yyyy" />
+            <PropertyColumn Property="x => x.Gudang" />
+            <PropertyColumn Property="x => x.TipeKirim" Title="Tipe Terima" />
+            <PropertyColumn Property="x => x.StatusKirim" Title="Status Terima" />
+            <TemplateColumn Title="Lunas" SortBy="x => x.Lunas" Filterable="false" Groupable="false">
+                <CellTemplate>@(context.Item.Lunas ? "Ya" : "Belum")</CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.Catatan" Hidden="true" />
+            @if (showPrices)
+            {
+                <PropertyColumn Property="x => x.SubTotal" Title="Sub Total" Format="N0" Culture="Id" Hidden="true" />
+                <PropertyColumn Property="x => x.Diskon" Format="N0" Culture="Id" Hidden="true" />
+                <PropertyColumn Property="x => x.DPP" Format="N0" Culture="Id" />
+                <PropertyColumn Property="x => x.Pajak" Format="N0" Culture="Id" />
+                <PropertyColumn Property="x => x.TotalNet" Title="Total Nett" Format="N0" Culture="Id"
+                                AggregateDefinition="totalSum" />
+            }
+        </Columns>
+    </MudDataGrid>
+</section>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    private readonly AggregateDefinition<PurchaseInvoiceRow> totalSum = new()
+    {
+        Type = AggregateType.Custom,
+        CustomAggregate = items => $"Σ {items.Sum(i => i.TotalNet ?? 0).ToString("N0", Id)}",
+    };
+
+    private MudDataGrid<PurchaseInvoiceRow>? grid;
+    private List<PurchaseInvoiceRow> rows = [];
+    private DateTime? from = new DateTime(DateTime.Today.Year, 1, 1);
+    private DateTime? to = DateTime.Today;
+    private bool loading;
+    private bool showPrices;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            rows = await Purchases.ListAsync(from ?? DateTime.Today, to ?? DateTime.Today);
+            // Server mengosongkan angka untuk user tanpa LL_HARGABELI; kolomnya ikut disembunyikan.
+            showPrices = rows.Any(r => r.TotalNet is not null);
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+
+    private void Open(DataGridRowClickEventArgs<PurchaseInvoiceRow> args) =>
+        Nav.NavigateTo($"pembelian/faktur/detail?no={Uri.EscapeDataString(args.Item.NoForm)}");
+}

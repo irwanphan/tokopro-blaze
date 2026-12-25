@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Services;
 using TokoProBlaze.Blazor.Components;
-using TokoProBlaze.Blazor.Services;
-using TokoProBlaze.Blazor.Services.Reports;
+using TokoProBlaze.Blazor.Features.Akun.Services;
+using TokoProBlaze.Blazor.Features.Laporan.Services;
+using TokoProBlaze.Blazor.Features.Master.Services;
+using TokoProBlaze.Blazor.Features.Pembelian.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +25,7 @@ AddApiClient(builder.Services, http => new DocumentApiClient(http));
 AddApiClient(builder.Services, http => new CustomerApiClient(http));
 AddApiClient(builder.Services, http => new ProductApiClient(http));
 AddApiClient(builder.Services, http => new SupplierApiClient(http));
+AddApiClient(builder.Services, http => new PurchaseApiClient(http));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
