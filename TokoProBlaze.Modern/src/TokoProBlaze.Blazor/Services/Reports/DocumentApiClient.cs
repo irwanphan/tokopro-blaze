@@ -7,6 +7,9 @@ public sealed class DocumentApiClient(HttpClient httpClient)
     public async Task<List<DocumentSummary>> SearchAsync(ReportDefinition definition, string keyword) =>
         await httpClient.GetFromJsonAsync<List<DocumentSummary>>($"/api/documents/{definition.Id}?q={Uri.EscapeDataString(keyword)}") ?? [];
 
+    public async Task<List<PurchaseInvoiceRow>> ListPurchasesAsync(DateTime from, DateTime to) =>
+        await httpClient.GetFromJsonAsync<List<PurchaseInvoiceRow>>($"/api/purchase-invoices?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}") ?? [];
+
     public async Task<ReportData> GetAsync(ReportDefinition definition, string noForm)
     {
         var data = await httpClient.GetFromJsonAsync<ReportData>($"/api/documents/{definition.Id}/detail?noForm={Uri.EscapeDataString(noForm)}")
