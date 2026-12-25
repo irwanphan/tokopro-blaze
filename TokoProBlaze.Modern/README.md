@@ -95,3 +95,16 @@ Halaman `/perancang/faktur-jual` dan `/perancang/faktur-beli` memakai pdfme (MIT
     cd report-designer && bun install && bun run build
 
 Layout disimpan di `src/TokoProBlaze.Blazor/App_Data/layouts/`. `./jalankan-data-asli.sh` menjalankannya dengan database asli.
+
+## Login dan hak akses
+
+Masuk memakai ID user dan password TokoPro (`tbuser.PasswdMD5`, hanya dibaca). Akun yang belum
+punya `PasswdMD5` perlu login sekali di TokoPro dulu.
+
+| Hak | Pengaruh |
+|---|---|
+| `LL_HARGABELI` di `HakAkses` | melihat harga dan total faktur beli (disaring di API) |
+| `Tingkat = supervisor` | menyimpan dan mengembalikan layout laporan |
+
+Semua endpoint `/api` (kecuali login dan health) wajib membawa token. Aplikasi MAUI belum
+mengirim token, jadi akan ditolak.
