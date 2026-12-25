@@ -1,0 +1,12 @@
+@page "/keluar"
+@layout PlainLayout
+
+<PageTitle>Keluar</PageTitle>
+
+<h1 class="mb-4 text-xl font-semibold">Keluar dari TokoProBlaze?</h1>
+<form method="post" action="auth/logout" class="flex gap-2">
+    <AntiforgeryToken />
+    <input type="hidden" name="returnUrl" value="/" />
+    <button class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white">Keluar</button>
+    <a href="" class="rounded-lg px-4 py-2 text-sm ring-1 ring-slate-300">Batal</a>
+</form>
