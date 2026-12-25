@@ -1,3 +1,6 @@
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Services;
 using TokoProBlaze.Blazor.Components;
 using TokoProBlaze.Blazor.Services;
@@ -11,36 +14,33 @@ builder.Services.AddRazorComponents()
     // Layout laporan dikirim dari browser ke server; batas bawaan 32 KB terlalu kecil.
     .AddHubOptions(options => options.MaximumReceiveMessageSize = 2 * 1024 * 1024);
 builder.Services.AddSingleton<ReportLayoutStore>();
-builder.Services.AddHttpClient<DocumentApiClient>((serviceProvider, client) =>
+builder.Services.AddHttpClient("api", (serviceProvider, client) =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
     client.BaseAddress = new Uri(configuration["ApiBaseUrl"] ?? "http://localhost:5001");
 });
+AddApiClient(builder.Services, http => new DocumentApiClient(http));
+AddApiClient(builder.Services, http => new CustomerApiClient(http));
+AddApiClient(builder.Services, http => new ProductApiClient(http));
+AddApiClient(builder.Services, http => new SupplierApiClient(http));
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/login";
+        options.ReturnUrlParameter = "returnUrl";
+        // Sama dengan umur token API.
+        options.ExpireTimeSpan = TimeSpan.FromHours(12);
+        options.SlidingExpiration = false;
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddMudServices(config =>
 {
     // Blazor Web App: @Body interaktif tidak selalu menjadi turunan MudPopoverProvider di pohon komponen.
     // Tanpa ini, MudDataGrid (menu filter / panel kolom) dapat melempar saat provider hanya sejajar di layout.
     config.PopoverOptions.CheckForPopoverProvider = false;
 });
-builder.Services.AddHttpClient<CustomerApiClient>((serviceProvider, client) =>
-{
-    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    var apiBaseUrl = configuration["ApiBaseUrl"] ?? "http://localhost:5001";
-    client.BaseAddress = new Uri(apiBaseUrl);
-});
-builder.Services.AddHttpClient<ProductApiClient>((serviceProvider, client) =>
-{
-    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    var apiBaseUrl = configuration["ApiBaseUrl"] ?? "http://localhost:5001";
-    client.BaseAddress = new Uri(apiBaseUrl);
-});
-builder.Services.AddHttpClient<SupplierApiClient>((serviceProvider, client) =>
-{
-    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    var apiBaseUrl = configuration["ApiBaseUrl"] ?? "http://localhost:5001";
-    client.BaseAddress = new Uri(apiBaseUrl);
-});
-
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -53,10 +53,29 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapAuthEndpoints();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .RequireAuthorization();
 
 app.Run();
+
+// Klien API dibuat per sambungan user, supaya membawa token login user itu.
+static void AddApiClient<T>(IServiceCollection services, Func<HttpClient, T> create) where T : class =>
+    services.AddTransient(serviceProvider =>
+    {
+        var http = serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient("api");
+        var state = serviceProvider.GetRequiredService<AuthenticationStateProvider>()
+            .GetAuthenticationStateAsync().GetAwaiter().GetResult();
+        if (state.User.FindFirst(UserClaims.ApiToken)?.Value is { } token)
+        {
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return create(http);
+    });
