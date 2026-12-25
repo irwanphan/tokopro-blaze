@@ -52,3 +52,6 @@ TokoProBlaze.Modern/src/TokoProBlaze.Blazor/wwwroot/report-designer/
 TokoProBlaze.Modern/src/TokoProBlaze.Blazor/App_Data/
 
 .env
+# Cache NuGet lokal
+.nuget-packages/
+.nuget-http-cache/
