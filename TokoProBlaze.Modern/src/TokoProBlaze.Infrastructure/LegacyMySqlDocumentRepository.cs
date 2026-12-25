@@ -15,6 +15,25 @@ public sealed record LegacyDocument(
 /// </summary>
 public sealed class LegacyMySqlDocumentRepository(string connectionString)
 {
+    // Untuk user tanpa LL_HARGABELI, hanya kolom ini yang boleh keluar dari faktur beli.
+    // Daftar izin, bukan daftar larangan, supaya kolom harga yang belum dikenal ikut tertutup.
+    private static readonly HashSet<string> PurchaseWithoutPrice = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "NoForm", "TglForm", "JatuhTempo", "NamaPemasok", "KotaPemasok", "KodeGudang", "GudangPerItem",
+        "NamaJasaKirim", "Catatan", "TipeKirim", "NoItem", "KodeBarang", "NamaBarang", "Qty", "Satuan",
+        "KodeMerk", "KodeGrup", "TglExpired",
+    };
+
+    private static void HidePrices(string type, Dictionary<string, string> row, bool canSeePrices)
+    {
+        if (canSeePrices || type != "faktur-beli") return;
+        foreach (var key in row.Keys.ToList())
+        {
+            // Dikosongkan, bukan dihapus, supaya {tag} di layout tidak tercetak apa adanya.
+            if (!PurchaseWithoutPrice.Contains(key)) row[key] = "";
+        }
+    }
+
     private sealed record Source(string Search, string Detail);
 
     private static readonly Dictionary<string, Source> Sources = new()
@@ -73,20 +92,22 @@ public sealed class LegacyMySqlDocumentRepository(string connectionString)
 
     private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
 
-    public async Task<List<DocumentSummary>> SearchAsync(string type, string? keyword, CancellationToken cancellationToken)
+    public async Task<List<DocumentSummary>> SearchAsync(string type, string? keyword, bool canSeePrices, CancellationToken cancellationToken)
     {
         var sql = Sources[type].Search;
         var rows = await QueryAsync(sql, ("@q", keyword?.Trim() ?? ""), cancellationToken);
         return rows.Select(r => new DocumentSummary(
             r.GetValueOrDefault("NoForm", ""), r.GetValueOrDefault("TglForm", ""),
-            r.GetValueOrDefault("NamaMitra", ""), r.GetValueOrDefault("TotalNET", ""))).ToList();
+            r.GetValueOrDefault("NamaMitra", ""),
+            canSeePrices || type != "faktur-beli" ? r.GetValueOrDefault("TotalNET", "") : "")).ToList();
     }
 
-    public async Task<LegacyDocument?> GetAsync(string type, string noForm, CancellationToken cancellationToken)
+    public async Task<LegacyDocument?> GetAsync(string type, string noForm, bool canSeePrices, CancellationToken cancellationToken)
     {
         var sql = Sources[type].Detail;
         var items = await QueryAsync(sql, ("@noForm", noForm), cancellationToken);
         if (items.Count == 0) return null;
+        foreach (var item in items) HidePrices(type, item, canSeePrices);
 
         var header = new Dictionary<string, string>(items[0], StringComparer.OrdinalIgnoreCase);
         var company = await QueryAsync("SELECT * FROM tbumum LIMIT 1", ("@unused", ""), cancellationToken);
