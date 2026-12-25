@@ -110,6 +110,8 @@
 @code {
     [Parameter, EditorRequired] public ReportDefinition Definition { get; set; } = default!;
 
+    [Parameter] public string? InitialNo { get; set; }
+
     private ElementReference container;
     private IJSObjectReference? module;
     private IJSObjectReference? designer;
@@ -129,6 +131,13 @@
         var user = (await Authentication).User;
         printedBy = user.Identity?.Name ?? "-";
         canSaveLayout = user.IsSupervisor();
+
+        if (!string.IsNullOrEmpty(InitialNo))
+        {
+            keyword = InitialNo;
+            await Search();
+            selected = invoices.Any(i => i.NoForm == InitialNo) ? InitialNo : "";
+        }
     }
     private string selected = "";
     private List<DocumentSummary> invoices = [];
