@@ -49,6 +49,11 @@ builder.Services.AddScoped<ISupplierService, SupplierService>();
 builder.Services.AddScoped<LegacyMySqlDocumentRepository>(serviceProvider =>
     new LegacyMySqlDocumentRepository(
         ResolveLegacyConnectionString(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlUserRepository(
+        ResolveLegacyConnectionString(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<ApiToken>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -65,15 +70,31 @@ if (app.Environment.IsDevelopment())
 app.UseCors();
 app.UseHttpsRedirection();
 
-var api = app.MapGroup("/api");
+app.MapPost("/api/auth/login", async (LoginRequest body, LegacyMySqlUserRepository users, ApiToken tokens, CancellationToken cancellationToken) =>
+    await users.AuthenticateAsync(body.UserId, body.Password, cancellationToken) is { } user
+        ? Results.Ok(new { user.UserId, user.Name, user.Level, user.CanSeePurchasePrice, token = tokens.Issue(user) })
+        : Results.Unauthorized()).WithName("Login");
 
-api.MapGet("/documents/{type}", async (string type, string? q, LegacyMySqlDocumentRepository repository, CancellationToken cancellationToken) =>
+// Semua endpoint di grup ini wajib membawa token dari login.
+var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
+{
+    var http = context.HttpContext;
+    if (http.RequestServices.GetRequiredService<ApiToken>().Read(http.Request) is not { } user)
+    {
+        return Results.Unauthorized();
+    }
+
+    http.Items["user"] = user;
+    return await next(context);
+});
+
+api.MapGet("/documents/{type}", async (string type, string? q, HttpContext http, LegacyMySqlDocumentRepository repository, CancellationToken cancellationToken) =>
     LegacyMySqlDocumentRepository.Supports(type)
-        ? Results.Ok(await repository.SearchAsync(type, q, cancellationToken))
+        ? Results.Ok(await repository.SearchAsync(type, q, CanSeePrices(http), cancellationToken))
         : Results.NotFound()).WithName("SearchDocuments");
 
-api.MapGet("/documents/{type}/detail", async (string type, string noForm, LegacyMySqlDocumentRepository repository, CancellationToken cancellationToken) =>
-    LegacyMySqlDocumentRepository.Supports(type) && await repository.GetAsync(type, noForm, cancellationToken) is { } document
+api.MapGet("/documents/{type}/detail", async (string type, string noForm, HttpContext http, LegacyMySqlDocumentRepository repository, CancellationToken cancellationToken) =>
+    LegacyMySqlDocumentRepository.Supports(type) && await repository.GetAsync(type, noForm, CanSeePrices(http), cancellationToken) is { } document
         ? Results.Ok(document)
         : Results.NotFound()).WithName("GetDocument");
 
@@ -226,7 +247,7 @@ api.MapGet("/suppliers/detail", async (string code, ISupplierService supplierSer
     return supplier is null ? Results.NotFound() : Results.Ok(supplier);
 }).WithName("GetSupplierByCode");
 
-api.MapGet("/health/legacy-db", (IConfiguration configuration) =>
+app.MapGet("/api/health/legacy-db", (IConfiguration configuration) =>
 {
     var connectionString = ResolveLegacyConnectionString(configuration);
 
@@ -265,6 +286,8 @@ api.MapGet("/health/legacy-db", (IConfiguration configuration) =>
 
 app.Run();
 
+static bool CanSeePrices(HttpContext http) => ((LegacyUser)http.Items["user"]!).CanSeePurchasePrice;
+
 static string? ResolveLegacyConnectionString(IConfiguration configuration)
 {
     var env = Environment.GetEnvironmentVariable("TOKOPRO_LEGACY_MYSQL");
@@ -281,3 +304,5 @@ static string? ResolveLegacyConnectionString(IConfiguration configuration)
 
     return config;
 }
+
+public sealed record LoginRequest(string UserId, string Password);
