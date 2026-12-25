@@ -46,6 +46,9 @@ builder.Services.AddScoped<ISupplierRepository>(serviceProvider =>
     return new LegacyMySqlSupplierRepository(connectionString);
 });
 builder.Services.AddScoped<ISupplierService, SupplierService>();
+builder.Services.AddScoped<LegacyMySqlSalesInvoiceRepository>(serviceProvider =>
+    new LegacyMySqlSalesInvoiceRepository(
+        ResolveLegacyConnectionString(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -63,6 +66,13 @@ app.UseCors();
 app.UseHttpsRedirection();
 
 var api = app.MapGroup("/api");
+
+api.MapGet("/sales-invoices", async (string? q, LegacyMySqlSalesInvoiceRepository repository, CancellationToken cancellationToken) =>
+    Results.Ok(await repository.SearchAsync(q, cancellationToken))).WithName("SearchSalesInvoices");
+
+api.MapGet("/sales-invoices/detail", async (string noForm, LegacyMySqlSalesInvoiceRepository repository, CancellationToken cancellationToken) =>
+    await repository.GetAsync(noForm, cancellationToken) is { } invoice ? Results.Ok(invoice) : Results.NotFound())
+    .WithName("GetSalesInvoice");
 
 api.MapGet("/customers", async (string? q, ICustomerService customerService, CancellationToken cancellationToken) =>
 {

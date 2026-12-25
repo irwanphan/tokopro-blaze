@@ -1,0 +1,19 @@
+{
+  "name": "report-designer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@pdfme/common": "^6.2.8",
+    "@pdfme/generator": "^6.2.8",
+    "@pdfme/schemas": "^6.2.8",
+    "@pdfme/ui": "^6.2.8",
+    "@pdfme/converter": "^6.2.8"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}

@@ -87,3 +87,11 @@ Shell desktop/mobile memakai `BlazorWebView`; modul contoh **Master Pelanggan** 
 **Catatan:** DevExpress / `.repx` belum di-wire di proyek ini; langkah berikutnya bisa menambah viewer laporan sesuai lisensi stack Anda.
 
 **Prasyarat build:** Workload .NET MAUI + SDK platform (Android API / Xcode untuk MacCatalyst/iOS) harus cocok dengan versi .NET Anda. Jika restore gagal karena izin cache NuGet, coba `NUGET_HTTP_CACHE_PATH=/path/yang/dapat-ditulis dotnet restore`.
+
+## Perancang laporan (uji coba)
+
+Halaman `/perancang-faktur` memakai pdfme (MIT). Build JavaScript-nya dulu, sebelum `dotnet build`:
+
+    cd report-designer && bun install && bun run build
+
+Layout disimpan di `src/TokoProBlaze.Blazor/App_Data/layouts/`. Data faktur masih data contoh.

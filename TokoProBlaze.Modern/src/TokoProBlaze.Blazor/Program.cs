@@ -1,12 +1,21 @@
 using MudBlazor.Services;
 using TokoProBlaze.Blazor.Components;
 using TokoProBlaze.Blazor.Services;
+using TokoProBlaze.Blazor.Services.Reports;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    // Layout laporan dikirim dari browser ke server; batas bawaan 32 KB terlalu kecil.
+    .AddHubOptions(options => options.MaximumReceiveMessageSize = 2 * 1024 * 1024);
+builder.Services.AddSingleton<ReportLayoutStore>();
+builder.Services.AddHttpClient<SalesInvoiceApiClient>((serviceProvider, client) =>
+{
+    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+    client.BaseAddress = new Uri(configuration["ApiBaseUrl"] ?? "http://localhost:5001");
+});
 builder.Services.AddMudServices(config =>
 {
     // Blazor Web App: @Body interaktif tidak selalu menjadi turunan MudPopoverProvider di pohon komponen.
