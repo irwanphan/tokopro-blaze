@@ -1,0 +1,107 @@
+@page "/pembelian/faktur/detail"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Models.Reports
+@using TokoProBlaze.Blazor.Services.Reports
+@inject DocumentApiClient Documents
+
+<PageTitle>Faktur @No</PageTitle>
+
+<section class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h1 class="text-2xl font-semibold text-slate-900">Faktur Pembelian @No</h1>
+        <div class="flex gap-2 text-sm">
+            <a class="rounded-lg px-3 py-1.5 ring-1 ring-slate-300" href="pembelian/faktur">Kembali ke daftar</a>
+            <a class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" href="perancang/faktur-beli?no=@Uri.EscapeDataString(No)">Cetak</a>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <p class="text-sm text-rose-700">@error</p>
+    }
+    else if (data is null)
+    {
+        <p class="text-sm text-slate-500">Memuat…</p>
+    }
+    else
+    {
+        <dl class="grid gap-2 text-sm sm:grid-cols-4">
+            @foreach (var (label, key) in HeaderFields)
+            {
+                @if (Value(data.Header, key) is { Length: > 0 } value)
+                {
+                    <div>
+                        <dt class="text-slate-500">@label</dt>
+                        <dd class="font-medium">@value</dd>
+                    </div>
+                }
+            }
+        </dl>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-slate-600">
+                    <tr>
+                        @foreach (var column in Columns)
+                        {
+                            <th class="px-3 py-2 @(column.Number ? "text-right" : "")">@column.Label</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach (var item in data.Items)
+                    {
+                        <tr>
+                            @foreach (var column in Columns)
+                            {
+                                <td class="px-3 py-2 @(column.Number ? "text-right tabular-nums" : "")">@Value(item, column.Key)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private sealed record Column(string Label, string Key, bool Number);
+
+    private static readonly (string Label, string Key)[] HeaderFields =
+    [
+        ("Tanggal", "TglForm"), ("Pemasok", "NamaPemasok"), ("Jatuh tempo", "JatuhTempo"), ("Gudang", "KodeGudang"),
+        ("Sub total", "SubTotal"), ("Diskon", "TotalDiskon2"), ("DPP", "DPP"), ("Pajak", "TotalPajak"),
+        ("Biaya kirim", "BiayaKirim"), ("Total nett", "TotalNET"), ("Catatan", "Catatan"),
+    ];
+
+    [SupplyParameterFromQuery] private string No { get; set; } = "";
+
+    private ReportData? data;
+    private string? error;
+
+    private IEnumerable<Column> Columns =>
+        new Column[]
+        {
+            new("No.", "NoItem", false), new("Kode", "KodeBarang", false), new("Nama barang", "NamaBarang", false),
+            new("Qty", "Qty", true), new("Satuan", "Satuan", false), new("Harga satuan", "HargaSatuan", true),
+            new("Diskon %", "Diskon", true), new("Jumlah", "JumlahHarga", true),
+        }
+        // Kolom harga kosong berarti user tidak berhak; tidak perlu ditampilkan.
+        .Where(c => c.Key is not ("HargaSatuan" or "Diskon" or "JumlahHarga")
+            || data?.Items.Any(i => Value(i, "JumlahHarga").Length > 0) == true);
+
+    private static string Value(Dictionary<string, string> row, string key) =>
+        row.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            data = await Documents.GetAsync(ReportDefinitions.Find("faktur-beli")!, No);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Faktur tidak bisa diambil: {ex.Message}";
+        }
+    }
+}
