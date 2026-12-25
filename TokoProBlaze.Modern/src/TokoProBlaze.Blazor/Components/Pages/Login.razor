@@ -1,0 +1,32 @@
+@page "/login"
+@layout PlainLayout
+@attribute [AllowAnonymous]
+
+<PageTitle>Masuk</PageTitle>
+
+<h1 class="mb-1 text-xl font-semibold">TokoProBlaze</h1>
+<p class="mb-4 text-sm text-slate-600">Masuk dengan user TokoPro.</p>
+
+@if (Gagal is not null)
+{
+    <p class="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
+        @(Gagal == "salah" ? "ID user atau password salah, atau akun nonaktif." : "Server atau database belum bisa dihubungi.")
+    </p>
+}
+
+<form method="post" action="auth/login" class="space-y-3">
+    <AntiforgeryToken />
+    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    <label class="block text-sm">ID user
+        <input name="userId" required autofocus autocomplete="username" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </label>
+    <label class="block text-sm">Password
+        <input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </label>
+    <button class="w-full rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white">Masuk</button>
+</form>
+
+@code {
+    [SupplyParameterFromQuery] private string? Gagal { get; set; }
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+}
