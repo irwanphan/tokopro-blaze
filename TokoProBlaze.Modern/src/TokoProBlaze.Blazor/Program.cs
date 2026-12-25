@@ -7,6 +7,7 @@ using TokoProBlaze.Blazor.Features.Akun.Services;
 using TokoProBlaze.Blazor.Features.Laporan.Services;
 using TokoProBlaze.Blazor.Features.Master.Services;
 using TokoProBlaze.Blazor.Features.Pembelian.Services;
+using TokoProBlaze.Blazor.Features.Umum.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,6 +17,7 @@ builder.Services.AddRazorComponents()
     // Layout laporan dikirim dari browser ke server; batas bawaan 32 KB terlalu kecil.
     .AddHubOptions(options => options.MaximumReceiveMessageSize = 2 * 1024 * 1024);
 builder.Services.AddSingleton<ReportLayoutStore>();
+builder.Services.AddSingleton<GridLayoutStore>();
 builder.Services.AddHttpClient("api", (serviceProvider, client) =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
