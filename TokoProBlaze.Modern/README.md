@@ -98,3 +98,10 @@ punya `PasswdMD5` perlu login sekali di TokoPro dulu.
 | `Tingkat = supervisor` | menyimpan dan mengembalikan layout laporan |
 
 Semua endpoint `/api` (kecuali login dan health) wajib membawa token.
+
+## Tampilan grid per user
+
+**Simpan tampilan** menyimpan urutan, kolom tersembunyi, grup, dan sort milik user yang login di
+`src/TokoProBlaze.Blazor/App_Data/grids/`. Lebar kolom dan filter tidak disimpan. Untuk daftar baru,
+pakai `GridLayoutState` + `GridLayoutStore` seperti di `DaftarFakturBeli.razor`; semua kolom harus
+`PropertyColumn`.
