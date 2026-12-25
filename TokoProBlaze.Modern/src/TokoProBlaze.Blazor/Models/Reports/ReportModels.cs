@@ -9,6 +9,11 @@ public sealed record ReportData(
 
 public sealed record DocumentSummary(string NoForm, string TglForm, string NamaMitra, string TotalNET);
 
+public sealed record PurchaseInvoiceRow(
+    string NoForm, DateTime? TglForm, DateTime? JatuhTempo, string Pemasok, string Gudang,
+    string TipeKirim, string StatusKirim, bool Lunas, string Catatan,
+    decimal? SubTotal, decimal? Diskon, decimal? DPP, decimal? Pajak, decimal? TotalNet);
+
 public sealed class ReportColumn
 {
     public string Tag { get; set; } = "";
