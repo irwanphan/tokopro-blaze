@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Uji coba faktur - pdfme</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid #ccc; }
+  button[aria-pressed="true"] { background: #1d4ed8; color: #fff; }
+  input[type=number] { width: 64px; }
+  main { flex: 1; min-height: 0; }
+</style>
+</head>
+<body>
+<nav>
+  <button id="modeBody" aria-pressed="true">Isi faktur</button>
+  <button id="modeHead" aria-pressed="false">Kop &amp; kaki</button>
+  <label>Jumlah item <input id="count" type="number" min="1" max="200" value="25"></label>
+  <button id="pdf">Buat PDF</button>
+  <button id="save">Simpan layout</button>
+  <button id="reset">Kembalikan bawaan</button>
+  <span id="status"></span>
+</nav>
+<main id="designer"></main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
