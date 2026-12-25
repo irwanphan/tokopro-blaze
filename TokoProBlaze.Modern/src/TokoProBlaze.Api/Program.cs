@@ -52,6 +52,9 @@ builder.Services.AddScoped<LegacyMySqlDocumentRepository>(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlUserRepository(
         ResolveLegacyConnectionString(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPurchaseRepository(
+        ResolveLegacyConnectionString(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 builder.Services.AddCors(options =>
@@ -97,6 +100,9 @@ api.MapGet("/documents/{type}/detail", async (string type, string noForm, HttpCo
     LegacyMySqlDocumentRepository.Supports(type) && await repository.GetAsync(type, noForm, CanSeePrices(http), cancellationToken) is { } document
         ? Results.Ok(document)
         : Results.NotFound()).WithName("GetDocument");
+
+api.MapGet("/purchase-invoices", async (DateTime from, DateTime to, HttpContext http, LegacyMySqlPurchaseRepository repository, CancellationToken cancellationToken) =>
+    Results.Ok(await repository.ListAsync(from, to, CanSeePrices(http), cancellationToken))).WithName("ListPurchaseInvoices");
 
 api.MapGet("/customers", async (string? q, ICustomerService customerService, CancellationToken cancellationToken) =>
 {
