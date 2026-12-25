@@ -50,3 +50,5 @@ _prjTurboSTOCK_20260307
 # --- Perancang laporan: hasil build dan layout simpanan lokal ---
 TokoProBlaze.Modern/src/TokoProBlaze.Blazor/wwwroot/report-designer/
 TokoProBlaze.Modern/src/TokoProBlaze.Blazor/App_Data/
+
+.env
