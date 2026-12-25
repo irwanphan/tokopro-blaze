@@ -4,7 +4,7 @@
 
 @if (ReportDefinitions.Find(Document) is { } definition)
 {
-    <ReportDesigner @key="definition.Id" Definition="definition" />
+    <ReportDesigner @key="definition.Id" Definition="definition" InitialNo="@No" />
 }
 else
 {
@@ -13,4 +13,7 @@ else
 
 @code {
     [Parameter] public string Document { get; set; } = "";
+
+    /// <summary>Dokumen yang langsung dipilih, mis. dari tombol Cetak.</summary>
+    [SupplyParameterFromQuery] public string? No { get; set; }
 }
