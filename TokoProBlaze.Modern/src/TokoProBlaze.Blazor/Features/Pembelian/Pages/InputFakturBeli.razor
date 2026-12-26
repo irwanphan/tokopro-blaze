@@ -82,6 +82,18 @@
         }
 
         <div class="rounded-lg border border-slate-200 bg-white p-3">
+            @if (AvailableOrders.Any())
+            {
+                <label class="mb-2 flex items-center gap-2 text-sm">Ambil dari pesanan
+                    <select @key="AvailableOrders.Count()" class="@Field" value="" @onchange="e => Change(() => TakeOrder(Text(e)))">
+                        <option value="">(pilih pesanan)</option>
+                        @foreach (var order in AvailableOrders)
+                        {
+                            <option value="@order.NoForm">@order.NoForm · @order.TglForm.ToString("dd/MM/yyyy") · @order.Lines.Count barang</option>
+                        }
+                    </select>
+                </label>
+            }
             <table class="w-full text-sm">
                 <thead>
                     <tr class="text-left text-slate-500">
@@ -104,6 +116,10 @@
                                                  SearchFunc="Purchases.ItemsAsync" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
                                                  Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
                                                  MaxItems="30" ResetValueOnEmptyText="true" />
+                                @if (line.Pesanan is not null)
+                                {
+                                    <div class="text-xs text-slate-500">dari @line.Pesanan</div>
+                                }
                             </td>
                             <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.Qty)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
                             <td class="pr-2">
@@ -166,6 +182,8 @@
     private string Heading => Editing ? $"Ubah Faktur {No}" : "Faktur Pembelian Baru";
     private string BackHref => Editing ? $"pembelian/faktur/detail?no={Uri.EscapeDataString(No ?? "")}" : "pembelian/faktur";
 
+    private List<PurchaseOrder> orders = [];
+    private IEnumerable<PurchaseOrder> AvailableOrders => orders.Where(o => lines.All(l => l.Pesanan != o.NoForm));
     private int? versi;
     private PurchaseOptions? options;
     private PurchaseSupplier? supplier;
@@ -231,9 +249,12 @@
             Harga = i.HargaSatuan,
             DiskonRp = i.DiskonRp,
             Pajak = i.Pajak ?? false,
+            Pesanan = i.Pesanan,
+            PesananItem = i.PesananItem,
         }));
         lines.Add(new());
         options = loaded;
+        await LoadOrders();
         await Recalculate();
         if (supplier is null) problem = "Pemasok faktur ini sudah nonaktif. Pilih pemasok lain atau ubah lewat TokoPro lama.";
     }
@@ -266,15 +287,59 @@
         await Recalculate();
     }
 
-    private Task ChangeSupplier(ChangeEventArgs e) => Change(() =>
+    private async Task ChangeSupplier(ChangeEventArgs e)
     {
         supplier = options!.Suppliers.FirstOrDefault(s => s.Kode == Text(e));
         term = supplier?.KodeSyaratBayar ?? "";
         tax = supplier?.KodePajak ?? "";
-    });
+        // Baris dari pesanan pemasok sebelumnya tidak berlaku lagi.
+        lines.RemoveAll(l => l.Pesanan is not null);
+        if (lines.Count == 0) lines.Add(new());
+        await Recalculate();
+        await LoadOrders();
+    }
+
+    private async Task LoadOrders()
+    {
+        var code = supplier?.Kode;
+        orders = [];
+        if (code is null) return;
+        try
+        {
+            var loaded = await Purchases.OpenOrdersAsync(code);
+            if (supplier?.Kode == code) orders = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Daftar pesanan tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void TakeOrder(string number)
+    {
+        var order = orders.FirstOrDefault(o => o.NoForm == number);
+        if (order is null) return;
+        lines.RemoveAll(l => l.Item is null);
+        lines.AddRange(order.Lines.Select(l => new PurchaseLine
+        {
+            Item = order.Items.FirstOrDefault(i => i.Kode == l.KodeBarang),
+            Qty = l.Sisa,
+            Satuan = l.Satuan,
+            Harga = l.Harga,
+            DiskonRp = l.DiskonRp,
+            Pajak = l.Pajak,
+            Pesanan = order.NoForm,
+            PesananItem = l.NoItem,
+        }));
+        lines.Add(new());
+        warehouse = order.KodeGudang;
+        tax = order.KodePajak ?? "";
+        discount += order.Diskon;
+    }
 
     private Task ChooseItem(PurchaseLine line, PurchaseItemOption? item) => Change(() =>
     {
+        if (item?.Kode != line.Item?.Kode) line.Pesanan = null;
         line.Item = item;
         line.Satuan = item?.Satuan ?? "";
         line.Harga = item?.Units.FirstOrDefault(u => u.Satuan == line.Satuan)?.Harga ?? 0;
@@ -298,7 +363,8 @@
     private PurchaseDraft Draft() => new(
         noForm, date, supplier?.Kode ?? "", warehouse, term == "" ? null : term, tax == "" ? null : tax, discount, supplierNote, remark,
         lines.Where(l => l.Item is not null)
-            .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak))
+            .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak,
+                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem))
             .ToList(),
         taxNumber);
 
