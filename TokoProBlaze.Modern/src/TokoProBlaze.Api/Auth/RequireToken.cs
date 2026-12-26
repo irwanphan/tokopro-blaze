@@ -18,6 +18,8 @@ public static class RequireTokenExtensions
             return await next(context);
         });
 
+    public static string UserId(this HttpContext http) => ((LegacyUser)http.Items["user"]!).UserId;
+
     public static bool CanSeePrices(this HttpContext http) =>
         ((LegacyUser)http.Items["user"]!).CanSeePurchasePrice;
 }
