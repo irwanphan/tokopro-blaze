@@ -9,7 +9,7 @@ public sealed record PurchaseDraftItem(
 /// <summary>Faktur beli baru, kredit, mata uang utama, diterima dengan faktur.</summary>
 public sealed record PurchaseDraft(
     string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
-    string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items);
+    string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items, string NoFakturPajak = "");
 
 /// <summary>Faktur tersimpan yang boleh diubah; Versi dipakai untuk mendeteksi perubahan oleh user lain.</summary>
 public sealed record StoredPurchase(PurchaseDraft Draft, int Versi);
@@ -54,7 +54,8 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
             noForm, Convert.ToDateTime(header["TglForm"], CultureInfo.InvariantCulture), Text(header["KodePemasok"]), Text(header["KodeGudang"]),
             Optional(header["KodeSB"]), Optional(header["KodePajak"]), Number(header["TotalDiskon2"]), Text(header["NotaPemasok"]), Text(header["Catatan"]),
             items.Select(i => new PurchaseDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
-                Number(i["DiskonRp"]), Text(i["bPajak"]) is "1" or "True")).ToList());
+                Number(i["DiskonRp"]), Text(i["bPajak"]) is "1" or "True")).ToList(),
+            Text(header["NoFakturPajak"]));
         return new StoredPurchase(draft, versi);
     }
 
@@ -141,7 +142,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         var company = await ReadCompanyAsync(work);
         var plain = Text(header["TipeKirim"]) == "I" && Text(header["KodeMU"]) == Text(company["KodeMU"])
             && Text(header["bHutangAwal"]) is not ("1" or "True") && Text(header["bInclusive"]) is not ("1" or "True")
-            && new[] { "Diskon2", "TipePilih", "MemprosesPB", "MemprosesTB", "MemprosesKN", "NoFakturPajak", "TipeFormUseOverpay", "NoPrefix" }
+            && new[] { "Diskon2", "TipePilih", "MemprosesPB", "MemprosesTB", "MemprosesKN", "TipeFormUseOverpay", "NoPrefix" }
                 .All(column => Text(header[column]) == "")
             && new[] { "BiayaKirim", "JumlahVia1", "JumlahVia2", "JumlahSaldo", "JumlahOverpay", "TotalFBK" }
                 .All(column => Number(header[column]) == 0);
@@ -323,6 +324,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
             ["gudangFaktur"] = draft.KodeGudang, ["pajak"] = draft.KodePajak, ["persen"] = percentText,
             ["sub"] = subTotal, ["diskon"] = draft.Diskon, ["dpp"] = dpp, ["totalPajak"] = taxTotal, ["total"] = total,
             ["catatan"] = draft.Catatan,
+            ["noPajak"] = draft.NoFakturPajak.Trim().ToUpperInvariant(),
         };
 
         if (!edit)
@@ -331,7 +333,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         }
 
         await work.Run("""
-            UPDATE tbfakturbeli SET TglForm=@tgl, TglPemasok=@tglPemasok, NoPrefix='', NotaPemasok=@nota, NoFakturPajak='', KodeSB=@sb, KodePemasok=@pemasok,
+            UPDATE tbfakturbeli SET TglForm=@tgl, TglPemasok=@tglPemasok, NoPrefix='', NotaPemasok=@nota, NoFakturPajak=@noPajak, KodeSB=@sb, KodePemasok=@pemasok,
               KodeGudang=@gudangFaktur, KodeJasaKirim=@jasaKirim, TipeKirim='I', StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
               SubTotal=@sub, Diskon2='', TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
               DPP=@dpp, TotalPajak=@totalPajak, BiayaKirim=0, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan,
@@ -340,6 +342,8 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
               JumlahOverpay=0, TotalFBK=0, bPostingHutangEkspedisi='0'
             WHERE NoForm=@noForm
             """, header);
+        // Baris tbfakturpajak dibuat dari menu Pajak; di sini hanya diselaraskan bila sudah ada.
+        await work.Run("UPDATE tbfakturpajak SET NoFakturPajak=@noPajak, TglForm=@tgl WHERE NoForm=@noForm AND TipeForm='FB'", header);
         await work.Run("""
             UPDATE tbfakturbeli tbt, tbsyaratbayar tbsb
             SET tbt.Termin=tbsb.HariJT, tbt.JatuhTempo=DATE_ADD(tbt.TglPemasok, INTERVAL tbsb.HariJT DAY),
