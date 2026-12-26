@@ -6,7 +6,7 @@ namespace TokoProBlaze.Infrastructure;
 public sealed record SalesDraftItem(
     string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon = "", decimal DiskonRp = 0, bool? Pajak = null, string? Pesanan = null, int PesananItem = 0);
 
-/// <summary>Faktur jual baru: kredit, mata uang utama, dikirim bersama faktur, promo diskon persen dan bonus barang.</summary>
+/// <summary>Faktur jual baru: kredit, mata uang utama, dikirim bersama faktur, promo diskon dan bonus barang.</summary>
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false);
@@ -14,7 +14,7 @@ public sealed record SalesDraft(
 /// <param name="DiskonBaris">Diskon tiap baris sesudah promo.</param>
 public sealed record SalesTotals(
     decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, string? Peringatan,
-    bool PerluPassword, List<string> DiskonBaris, List<SalesBonus> Bonus);
+    bool PerluPassword, List<string> DiskonBaris, List<SalesBonus> Bonus, string DiskonPromo);
 
 /// <summary>Barang gratis dari promo; dihitung ulang setiap kali disimpan.</summary>
 public sealed record SalesBonus(string KodeBarang, string Nama, decimal Qty, string Satuan, string Promo);
@@ -61,42 +61,47 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
     {
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
+        // Diskon faktur dari promo disimpan sebagai persen, dan dihitung ulang saat disimpan.
+        var promoDiscount = Text(header["Diskon2"]);
         var items = await work.Rows(
             "SELECT KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak, PJ_Terproses, PJ_NoItem, DiscPromo FROM tbfakturjual_item WHERE NoForm=@noForm AND IFNULL(TingkatPromo,'')<>'2' ORDER BY NoItem");
         var draft = new SalesDraft(
             noForm, Convert.ToDateTime(header["TglForm"], CultureInfo.InvariantCulture), Text(header["KodePelanggan"]), Text(header["KodeSalesman"]),
             Text(header["KodeGudang"]), Optional(header["KodeSB"]), Optional(header["KodePajak"]), Optional(header["KodeJasaKirim"]),
-            Number(header["TotalDiskon2"]), Text(header["Catatan"]),
+            promoDiscount == "" ? Number(header["TotalDiskon2"]) : 0, Text(header["Catatan"]),
             items.Select(i => new SalesDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
                 LegacySalesPromo.Strip(Text(i["Diskon"]), Text(i["DiscPromo"])), Number(i["DiskonRp"]), Flag(i["bPajak"]), Optional(i["PJ_Terproses"]), (int)Number(i["PJ_NoItem"]))).ToList(),
             Flag(header["bPromosi"]));
-        await RequireSameBonusAsync(work, draft);
+        await RequireSamePromoAsync(work, draft, promoDiscount);
         return new StoredSales(draft, versi);
     }
 
     /// <summary>
-    /// Baris bonus dihitung ulang saat disimpan. Kalau hasilnya beda dengan yang tersimpan (mis. bonus diketik
-    /// manual di TokoPro lama), faktur tidak boleh diubah di sini.
+    /// Baris bonus dan diskon faktur promo dihitung ulang saat disimpan. Kalau hasilnya beda dengan yang tersimpan
+    /// (mis. diketik manual di TokoPro lama), faktur tidak boleh diubah di sini.
     /// </summary>
-    private static async Task RequireSameBonusAsync(Work work, SalesDraft draft)
+    private static async Task RequireSamePromoAsync(Work work, SalesDraft draft, string storedDiscount)
     {
         var stored = (await work.Rows("SELECT KodeBarang, Qty, Satuan FROM tbfakturjual_item WHERE NoForm=@noForm AND TingkatPromo='2'"))
             .Select(r => BonusKey(Text(r["KodeBarang"]), Number(r["Qty"]), Text(r["Satuan"]))).Order().ToList();
         var expected = new List<string>();
+        var discount = "";
         if (draft.Promo)
         {
             var customer = await ReadCustomerAsync(work, draft.KodePelanggan);
             var promos = await ReadPromoLinesAsync(work, draft);
             var (_, percent, factor) = await ReadTaxAsync(work, draft.KodePajak);
-            foreach (var bonus in await LegacySalesPromo.ApplyAsync(work, customer, draft, promos, LineNet(draft, promos, percent, factor)))
+            var result = await LegacySalesPromo.ApplyAsync(work, customer, draft, promos, LineNet(draft, promos, percent, factor));
+            discount = result.DiskonFaktur;
+            foreach (var bonus in result.Bonus)
             {
                 var item = await ReadBonusItemAsync(work, bonus, draft.KodePelanggan);
                 expected.Add(BonusKey(bonus.Barang, bonus.Qty, item.Unit));
             }
         }
 
-        Require(stored.SequenceEqual(expected.Order()),
-            "Baris bonus faktur ini berbeda dengan hitungan promo; ubah lewat TokoPro lama.");
+        Require(stored.SequenceEqual(expected.Order()) && storedDiscount == discount,
+            "Bonus atau diskon faktur ini berbeda dengan hitungan promo; ubah lewat TokoPro lama.");
     }
 
     private static string BonusKey(string code, decimal qty, string unit) =>
@@ -138,15 +143,18 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         return (text, percent, Number(tax["FaktorNilaiLain"]));
     }
 
+    /// <summary>Nilai sesudah diskon faktur: persen dari promo, atau bagian dari nominal yang diisi.</summary>
+    private static decimal AfterInvoiceDiscount(decimal gross, decimal subTotal, decimal amount, string percent) =>
+        percent != "" ? gross - DiscountAmount(gross, percent)
+        : subTotal == 0 ? gross : gross - gross * (amount / subTotal);
+
     /// <summary>Nilai bersih satu baris (JumlahHargaNET) dengan diskon yang berlaku saat dipanggil.</summary>
-    private static Func<PromoLine, decimal> LineNet(SalesDraft draft, List<PromoLine> lines, decimal percent, decimal factor)
+    private static Func<PromoLine, string, decimal> LineNet(SalesDraft draft, List<PromoLine> lines, decimal percent, decimal factor)
     {
         decimal Gross(PromoLine l) => l.Qty * (l.Harga - (l.Diskon != "" ? DiscountAmount(l.Harga, l.Diskon) : l.DiskonRp));
-        return line =>
+        return (line, invoiceDiscount) =>
         {
-            var subTotal = lines.Sum(Gross);
-            var gross = Gross(line);
-            var cost = subTotal == 0 ? gross : gross - gross * (draft.Diskon / subTotal);
+            var cost = AfterInvoiceDiscount(Gross(line), lines.Sum(Gross), draft.Diskon, invoiceDiscount);
             return line.Kena ? cost * (100 + percent * factor) / 100 : cost;
         };
     }
@@ -233,7 +241,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         var plain = Text(header["TipeKirim"]) == "I" && Text(header["KodeMU"]) == Text(company["KodeMU"])
             && !Flag(header["bPiutangAwal"]) && !Flag(header["bInclusive"])
             && Text(header["TipePilih"]) is "" or "PJ"
-            && new[] { "Diskon2", "MemprosesKB", "MemprosesKN", "NoPrefix", "SJ_NoForm" }.All(column => Text(header[column]) == "")
+            && (Text(header["Diskon2"]) == "" || Flag(header["bPromosi"]))
+            && new[] { "MemprosesKB", "MemprosesKN", "NoPrefix", "SJ_NoForm" }.All(column => Text(header[column]) == "")
             && new[] { "BiayaKirim", "JumlahVia1", "JumlahVia2", "JumlahSaldo", "JumlahOverpay" }.All(column => Number(header[column]) == 0);
         Require(plain && await work.Row("""
             SELECT NoItem FROM tbfakturjual_item WHERE NoForm=@noForm AND (IFNULL(TingkatPromo,'') NOT IN ('','1','2') OR (IFNULL(TingkatPromo,'')<>'2' AND IFNULL(KetPromo,'')<>'') OR IFNULL(KodePaket,'')<>''
@@ -383,9 +392,9 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         var (percentText, percent, factor) = await ReadTaxAsync(work, draft.KodePajak);
 
         var promos = await ReadPromoLinesAsync(work, draft);
-        List<PromoBonus> bonuses = draft.Promo
+        var (bonuses, promoDiscount) = draft.Promo
             ? await LegacySalesPromo.ApplyAsync(work, customer, draft, promos, LineNet(draft, promos, percent, factor))
-            : [];
+            : new PromoResult([], "");
 
         var lines = new List<Line>();
         foreach (var (item, promo) in draft.Items.Zip(promos))
@@ -461,8 +470,10 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         }
 
         var subTotal = lines.Sum(l => l.Gross);
-        Require(draft.Diskon <= subTotal, "Total Nett tidak boleh minus.");
-        var afterDiscount = subTotal - draft.Diskon;
+        // Diskon faktur dari promo menggantikan nominal yang diisi, seperti di TokoPro lama.
+        var discountTotal = promoDiscount != "" ? DiscountAmount(subTotal, promoDiscount) : draft.Diskon;
+        Require(discountTotal <= subTotal, "Total Nett tidak boleh minus.");
+        var afterDiscount = subTotal - discountTotal;
         var anyTaxed = lines[0].Taxed;
         var dpp = draft.KodePajak is null ? 0 : anyTaxed ? Math.Round(afterDiscount * factor) : Math.Round(afterDiscount);
         var taxTotal = anyTaxed ? Math.Round(afterDiscount * percent * factor / 100) : 0;
@@ -490,8 +501,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         if (!sameTotal) Warn(await OverLimitWarningAsync(work, company, settings, draft, total), Text(company["iTransaksi_BilaOverlimitPiutang"]));
 
         var warning = warnings.Count == 0 ? null : string.Join(" | ", warnings);
-        var totals = new SalesTotals(subTotal, draft.Diskon, dpp, taxTotal, total, lines.Take(paid).Select(l => l.Gross).ToList(), warning,
-            approvals > 0, lines.Take(paid).Select(l => l.Promo.Diskon).ToList(), free);
+        var totals = new SalesTotals(subTotal, discountTotal, dpp, taxTotal, total, lines.Take(paid).Select(l => l.Gross).ToList(), warning,
+            approvals > 0, lines.Take(paid).Select(l => l.Promo.Diskon).ToList(), free, promoDiscount);
         if (!save) return totals;
 
         Require(approvals == 0 || approver is not null, "Perlu password user yang berhak (faktur jatuh tempo atau limit piutang).");
@@ -504,7 +515,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             ["tgl"] = date, ["sb"] = draft.KodeSyaratBayar, ["pelanggan"] = draft.KodePelanggan, ["alamat"] = address,
             ["sales"] = draft.KodeSalesman, ["gudang"] = draft.KodeGudang,
             ["jasa"] = string.IsNullOrEmpty(draft.KodeJasaKirim) ? null : draft.KodeJasaKirim,
-            ["mataUang"] = company["KodeMU"], ["sub"] = subTotal, ["diskon"] = draft.Diskon, ["pajak"] = draft.KodePajak,
+            ["mataUang"] = company["KodeMU"], ["sub"] = subTotal, ["diskon"] = discountTotal, ["diskon2"] = promoDiscount, ["pajak"] = draft.KodePajak,
             ["persen"] = percentText, ["dpp"] = dpp, ["totalPajak"] = taxTotal, ["total"] = total, ["catatan"] = draft.Catatan, ["promo"] = draft.Promo ? "1" : "0",
             ["tipePilih"] = lines.Any(l => l.OrderNo != "") ? "PJ" : "",
             ["po"] = string.Join(" ", lines.Where(l => l.OrderNo != "").Select(l => l.OrderNo + ";").Distinct()),
@@ -513,7 +524,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         await work.Run("""
             UPDATE tbfakturjual SET TglForm=@tgl, bPromosi=@promo, NoPrefix='', KodeSB=@sb, KodePelanggan=@pelanggan, AlamatTujuan=@alamat, KodeSalesman=@sales,
               KodeGudang=@gudang, KodeJasaKirim=@jasa, TipeKirim='I', StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
-              SubTotal=@sub, Diskon2='', TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
+              SubTotal=@sub, Diskon2=@diskon2, TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
               DPP=@dpp, TotalPajak=@totalPajak, BiayaKirim=0, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan,
               TipePilih=@tipePilih, MemprosesPO=@po, MemprosesKB='', MemprosesKN='', bLunas='0',
               KodeAkunVia1=NULL, KodeAkunVia2=NULL, KodeAkunSaldo=NULL, JumlahVia1=0, JumlahVia2=0, JumlahSaldo=0, JumlahOverpay=0
@@ -530,7 +541,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var cost = subTotal == 0 ? line.Gross : line.Gross - line.Gross * (draft.Diskon / subTotal);
+            var cost = AfterInvoiceDiscount(line.Gross, subTotal, discountTotal, promoDiscount);
             var net = Money(line.Taxed ? cost * (100 + percent * factor) / 100 : cost);
             var moved = line.Stock ? -line.QtyK : 0;
             await work.Run("""
