@@ -1,32 +1,32 @@
 @{
     const string baseCls =
-        "flex w-full max-w-[11rem] items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] font-medium leading-tight text-slate-700 transition";
-    var enabledCls = $"{baseCls} hover:bg-slate-100";
-    var disabledCls = $"{baseCls} cursor-not-allowed text-slate-400 opacity-60 hover:bg-transparent";
+        "flex h-6 items-center gap-1.5 whitespace-nowrap rounded px-1.5 text-left text-[11px] font-medium transition-colors";
+    var enabledCls = $"{baseCls} text-slate-800 hover:bg-sky-50";
+    var disabledCls = $"{baseCls} cursor-default text-slate-400";
 }
 
 @if (!string.IsNullOrEmpty(Href))
 {
-    <NavLink href="@Href" class="@enabledCls" ActiveClass="bg-sky-100 text-slate-900">
+    <NavLink href="@Href" class="@enabledCls" ActiveClass="bg-sky-100 ring-1 ring-inset ring-sky-300">
         @if (Icon is not null)
         {
-            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-500">
+            <span class="flex h-4 w-4 shrink-0 items-center justify-center text-sky-700 [&>svg]:h-4 [&>svg]:w-4">
                 @Icon
             </span>
         }
-        <span class="min-w-0 flex-1 truncate">@Text</span>
+        <span>@Text</span>
     </NavLink>
 }
 else
 {
-    <span class="@disabledCls" title="Belum tersedia di versi web">
+    <span class="@disabledCls" title="@($"{Text}: belum tersedia di versi web")" aria-disabled="true">
         @if (Icon is not null)
         {
-            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-dashed border-slate-200 bg-slate-50/80 text-slate-400">
+            <span class="flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">
                 @Icon
             </span>
         }
-        <span class="min-w-0 flex-1 truncate">@Text</span>
+        <span>@Text</span>
     </span>
 }
 
