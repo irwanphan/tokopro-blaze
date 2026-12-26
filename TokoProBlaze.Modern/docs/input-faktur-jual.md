@@ -8,8 +8,8 @@ Faktur kredit baru, mata uang utama, barang dikirim bersama faktur, pajak di lua
 
 Bisa juga diambil dari pesanan jual, seluruhnya atau sebagian.
 
-Belum didukung (simpan lewat TokoPro lama): promo selain diskon persen dan bonus barang, paket, bayar langsung, biaya kirim,
-diskon faktur persen, harga termasuk pajak, nomor seri, campuran barang kena dan tidak kena pajak.
+Belum didukung (simpan lewat TokoPro lama): promo selain diskon dan bonus barang, paket, bayar langsung, biaya kirim,
+diskon faktur persen di luar promo, harga termasuk pajak, nomor seri, campuran barang kena dan tidak kena pajak.
 
 ## Tabel yang ditulis
 
@@ -71,7 +71,12 @@ Kode: `LegacySalesPromo`, aturan dari `tbbatasanpromosi`.
 - Baris pemicu ditandai `TingkatPromo='1'`. Seperti TokoPro lama, saat gabung hanya baris dengan barang pertama di
   daftar promo yang ditandai.
 - Bonus tidak diketik di layar; dihitung ulang setiap pratinjau dan simpan.
-- Promo lain (diskon faktur, gabungan satuan, barang multi-satuan) membuat faktur ditolak bila
+- `<DISC FAKTUR>` (mis. NJA COD 2%): syarat `TOTAL NET` atau kuantitas dari barang yang cocok, tetapi diskonnya
+  berlaku untuk **seluruh faktur** dan menggantikan nominal yang diisi. Disimpan sebagai `Diskon2` (persen) dan
+  `TotalDiskon2`; baris pertama ditandai `#DISC_FAK`. Nilai tiap baris dibulatkan ke rupiah sesudah diskon.
+- Bila ada bonus `TOTAL NET` sesudah diskon faktur dan diskon itu mengubah hasilnya, faktur ditolak: TokoPro lama
+  tidak selalu menghitung ulang nilai baris pada urutan ini.
+- Promo lain (bonus jasa atau poin, gabungan satuan, barang multi-satuan) membuat faktur ditolak bila
   syaratnya bisa terpenuhi, supaya hasilnya tidak diam-diam berbeda.
 
 ## Verifikasi
@@ -98,6 +103,9 @@ kecuali jam di log. Pada salinan: qty diubah lalu dikembalikan menghasilkan data
 FJ/26/12/000006 (SAFF & CO., total 5.335.992, sebelum pajak 4.807.200) dibuat di TokoPro lama dan mendapat bonus
 SF010 dan SF088, lalu ditiru: semua tabel sama persis, kecuali jam di log. Pada salinan: di bawah 5 juta tanpa
 bonus, tingkat 15 juta memberi SF011 2 dan SF002 3, tanpa pajak (4.807.200) tanpa bonus.
+
+FJ/26/12/000007 (LK/108: diskon faktur 2% = 26.961, `<DISC %>` SF TS, bonus CA001 1, total 1.466.387) dibuat di
+TokoPro lama, lalu ditiru: semua tabel sama persis, kecuali jam di log.
 
 ## Belum diverifikasi
 
