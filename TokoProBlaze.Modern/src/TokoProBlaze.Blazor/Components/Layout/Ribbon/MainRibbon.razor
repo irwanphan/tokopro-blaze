@@ -104,6 +104,8 @@
             _activeTab = "pembelian";
         else if (path.Contains("/penjualan/", StringComparison.Ordinal) || path.EndsWith("/faktur-jual", StringComparison.Ordinal))
             _activeTab = "penjualan";
+        else if (path.Contains("/keuangan/", StringComparison.Ordinal))
+            _activeTab = "keuangan";
         else if (path.Length == 0 || path == "/" || path.EndsWith("/not-found", StringComparison.Ordinal))
             _activeTab = "inventori";
     }
