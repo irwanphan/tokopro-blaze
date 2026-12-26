@@ -18,6 +18,9 @@ public sealed class PurchaseApiClient(HttpClient httpClient)
         await httpClient.GetFromJsonAsync<List<PurchaseItemOption>>(
             $"/api/purchase-input/items?q={Uri.EscapeDataString(search ?? "")}", cancellationToken) ?? [];
 
+    public async Task<List<PurchaseOrder>> OpenOrdersAsync(string supplier) =>
+        await httpClient.GetFromJsonAsync<List<PurchaseOrder>>($"/api/purchase-input/orders?supplier={Uri.EscapeDataString(supplier)}") ?? [];
+
     public Task<(PurchaseTotals? Totals, string? Error)> PreviewAsync(PurchaseDraft draft, int? versi) =>
         SendAsync(versi is null ? "preview" : $"preview?versi={versi}", draft);
 
