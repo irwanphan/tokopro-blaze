@@ -7,6 +7,7 @@
         <h1 class="text-2xl font-semibold text-slate-900">@Title @No</h1>
         <div class="flex gap-2 text-sm">
             <a class="rounded-lg px-3 py-1.5 ring-1 ring-slate-300" href="@ListHref">Kembali ke daftar</a>
+            @Actions
             <a class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" href="perancang/@Type?no=@Uri.EscapeDataString(No)">Cetak</a>
         </div>
     </div>
@@ -63,6 +64,7 @@
 @code {
     private sealed record Column(string Label, string Key, bool Number);
 
+    [Parameter] public RenderFragment? Actions { get; set; }
     [Parameter, EditorRequired] public string Type { get; set; } = "";
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public string ListHref { get; set; } = "";
