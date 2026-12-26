@@ -26,7 +26,7 @@ public sealed class SalesApiClient(HttpClient httpClient)
         await ReadAsync<StoredSales>(await httpClient.GetAsync($"/api/sales-input/invoice?no={Uri.EscapeDataString(noForm)}"));
 
     public async Task<(SalesTotals? Totals, string? Error)> PreviewAsync(SalesDraft draft, int? versi) =>
-        await ReadAsync<SalesTotals>(await httpClient.PostAsJsonAsync($"/api/sales-input/preview?versi={versi}", draft));
+        await ReadAsync<SalesTotals>(await httpClient.PostAsJsonAsync(versi is null ? "/api/sales-input/preview" : $"/api/sales-input/preview?versi={versi}", draft));
 
     public async Task<(SalesTotals? Totals, string? Error)> SaveAsync(SalesDraft draft, string? password, int? versi) =>
         await ReadAsync<SalesTotals>(await httpClient.PostAsJsonAsync(
