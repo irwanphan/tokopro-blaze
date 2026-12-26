@@ -27,9 +27,9 @@ public sealed class ReceiptApiClient(HttpClient httpClient)
     }
 
     /// <returns>Null kalau tersimpan, selain itu alasan penolakannya.</returns>
-    public async Task<string?> SaveAsync(ReceiptDraft draft, int? versi)
+    public async Task<string?> SaveAsync(ReceiptDraft draft, int? versi, string? password)
     {
-        using var response = await httpClient.PostAsJsonAsync(versi is null ? "/api/receipts/save" : $"/api/receipts/update?versi={versi}", draft);
+        using var response = await httpClient.PostAsJsonAsync(versi is null ? "/api/receipts/save" : $"/api/receipts/update?versi={versi}", new { Draft = draft, Password = password });
         return response.IsSuccessStatusCode ? null : await ErrorAsync(response);
     }
 
