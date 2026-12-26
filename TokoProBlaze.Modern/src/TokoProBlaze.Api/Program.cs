@@ -60,6 +60,12 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesRepository(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPurchaseWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPurchaseLookup(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
