@@ -2,44 +2,45 @@
 @implements IDisposable
 @inject NavigationManager Nav
 
-<header class="sticky top-0 z-40 isolate border-b border-slate-300 bg-gradient-to-b from-sky-100 via-sky-50 to-slate-100 shadow-sm">
+<header class="sticky top-0 z-40 isolate border-b border-slate-300 bg-white shadow-sm">
     @* Utility bar *@
-    <div class="relative flex h-10 items-center justify-between border-b border-sky-200/80 bg-gradient-to-r from-slate-800 via-slate-800 to-slate-900 px-3 text-white">
+    <div class="grid h-10 grid-cols-[1fr_auto_1fr] items-center gap-2 bg-slate-800 px-3 text-white">
         <div class="flex items-center gap-2">
-            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-sky-500 text-sm font-bold shadow-inner" title="TokoProBlaze">$</span>
-            <div class="hidden items-center gap-1 sm:flex">
-                <RibbonToolbarIcon Label="Keamanan" />
-                <RibbonToolbarIcon Label="Paket" />
-                <RibbonToolbarIcon Label="Grafik" />
-                <RibbonToolbarIcon Label="Pengaturan" />
-                <a href="keluar" aria-label="Keluar"><RibbonToolbarIcon Label="Keluar" Danger="true" /></a>
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-500 text-sm font-bold" title="TokoProBlaze">$</span>
+            <div class="hidden items-center gap-0.5 border-l border-white/15 pl-2 md:flex">
+                <RibbonToolbarIcon Label="Keamanan" Icon="@RibbonIcons.Shield" />
+                <RibbonToolbarIcon Label="Paket" Icon="@RibbonIcons.Package" />
+                <RibbonToolbarIcon Label="Grafik" Icon="@RibbonIcons.Chart" />
+                <RibbonToolbarIcon Label="Pengaturan" Icon="@RibbonIcons.Gear" />
+                <RibbonToolbarIcon Label="Tema" Icon="@RibbonIcons.Theme" />
             </div>
         </div>
-        <span class="absolute left-1/2 hidden -translate-x-1/2 text-sm font-semibold tracking-wide text-slate-100 sm:block">TokoProBlaze</span>
-        <div class="flex items-center gap-2 text-xs text-slate-300">
-            <NavLink href="" class="rounded px-2 py-1 hover:bg-white/10 hover:text-white" Match="NavLinkMatch.All">Beranda</NavLink>
+        <span class="text-sm font-semibold tracking-wide text-slate-100"><span class="hidden sm:inline">TokoProBlaze</span></span>
+        <div class="flex min-w-0 items-center justify-end gap-1 text-xs text-slate-300">
+            <NavLink href="" class="flex h-7 items-center rounded px-2 hover:bg-white/10 hover:text-white" ActiveClass="bg-white/10 text-white" Match="NavLinkMatch.All">Beranda</NavLink>
             <AuthorizeView>
-                <a href="keluar" class="rounded px-2 py-1 hover:bg-white/10 hover:text-white" title="Keluar">@context.User.Identity?.Name · Keluar</a>
+                <span class="flex h-7 min-w-0 items-center gap-1.5 border-l border-white/15 pl-2" title="@context.User.Identity?.Name">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-600 text-[11px] font-semibold uppercase text-white">@Inisial(context.User.Identity?.Name)</span>
+                    <span class="max-w-[10rem] truncate font-medium text-slate-100">@context.User.Identity?.Name</span>
+                </span>
+                <a href="keluar" class="flex h-7 shrink-0 items-center gap-1 rounded px-2 hover:bg-white/10 hover:text-white [&>svg]:h-3.5 [&>svg]:w-3.5">
+                    @RibbonIcons.Power
+                    Keluar
+                </a>
             </AuthorizeView>
         </div>
     </div>
 
     @* Module tabs *@
-    <div class="flex items-stretch gap-0 px-1 pt-1">
-        <button type="button" class="@TabClass("inventori")" @onclick='() => SelectTab("inventori")'>Inventori</button>
-        <button type="button" class="@TabClass("penjualan")" @onclick='() => SelectTab("penjualan")'>Penjualan</button>
-        <button type="button" class="@TabClass("pembelian")" @onclick='() => SelectTab("pembelian")'>Pembelian</button>
-        <button type="button" class="@TabClass("keuangan")" @onclick='() => SelectTab("keuangan")'>Keuangan</button>
-        <button type="button" class="@TabClass("aset")" @onclick='() => SelectTab("aset")'>Aset Tetap</button>
-        <button type="button" class="@TabClass("akuntansi")" @onclick='() => SelectTab("akuntansi")'>Akuntansi</button>
-        <button type="button" class="@TabClass("pajak")" @onclick='() => SelectTab("pajak")'>Pajak</button>
-        <div class="ml-auto flex items-center pr-2">
-            <span class="flex h-8 w-8 cursor-default items-center justify-center rounded-full bg-gradient-to-br from-amber-400 via-rose-400 to-indigo-500 text-[10px] font-bold text-white shadow" title="Tema">▼</span>
-        </div>
+    <div class="flex overflow-x-auto border-b border-slate-200 bg-sky-50 px-2 pt-1 [scrollbar-width:none]">
+        @foreach (var (id, teks) in Tabs)
+        {
+            <button type="button" class="@TabClass(id)" aria-pressed="@(_activeTab == id ? "true" : "false")" @onclick="() => SelectTab(id)">@teks</button>
+        }
     </div>
 
-    @* Ribbon body *@
-    <div class="border-t border-sky-200/60 bg-white px-2 py-2">
+    @* Ribbon body: satu baris; di layar sempit digeser ke samping, tidak membungkus. *@
+    <div class="overflow-x-auto bg-white px-1 py-1.5 [scrollbar-width:thin]">
         @switch (_activeTab)
         {
             case "inventori":
@@ -68,6 +69,12 @@
 </header>
 
 @code {
+    private static readonly (string Id, string Teks)[] Tabs =
+    [
+        ("inventori", "Inventori"), ("penjualan", "Penjualan"), ("pembelian", "Pembelian"), ("keuangan", "Keuangan"),
+        ("aset", "Aset Tetap"), ("akuntansi", "Akuntansi"), ("pajak", "Pajak"),
+    ];
+
     private string _activeTab = "inventori";
 
     protected override void OnInitialized()
@@ -105,11 +112,13 @@
 
     private string TabClass(string id)
     {
-        var active = _activeTab == id;
-        return active
-            ? "relative border-t-4 border-sky-600 bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm"
-            : "border-t-4 border-transparent bg-sky-100/70 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-white/90 hover:text-slate-900";
+        const string dasar = "-mb-px shrink-0 whitespace-nowrap rounded-t-md border border-b-0 px-4 py-1.5 text-[13px] font-medium transition-colors";
+        return _activeTab == id
+            ? $"{dasar} border-slate-200 bg-white text-sky-800 shadow-[inset_0_3px_0_0_#0284c7]"
+            : $"{dasar} border-transparent text-slate-600 hover:bg-white/70 hover:text-slate-900";
     }
+
+    private static string Inisial(string? nama) => string.IsNullOrWhiteSpace(nama) ? "?" : nama.Trim()[..1];
 
     public void Dispose()
     {
