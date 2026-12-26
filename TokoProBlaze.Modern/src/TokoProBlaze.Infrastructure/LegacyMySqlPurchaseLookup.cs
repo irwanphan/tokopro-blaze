@@ -9,6 +9,11 @@ public sealed record PurchaseItemOption(string Kode, string Nama, bool Pajak, st
 public sealed record PurchaseOptions(
     List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse);
 
+public sealed record PurchaseOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, decimal DiskonRp, bool Pajak);
+public sealed record PurchaseOrder(
+    string NoForm, DateTime TglForm, string KodeGudang, string? KodePajak, decimal Diskon,
+    List<PurchaseOrderLine> Lines, List<PurchaseItemOption> Items);
+
 /// <summary>Data pilihan untuk layar input faktur beli. Hanya SELECT.</summary>
 public sealed class LegacyMySqlPurchaseLookup(string connectionString)
 {
@@ -38,6 +43,43 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
         QueryAsync(
             ItemColumns + " WHERE IFNULL(bNonAktif,'0')<>'1' AND (Kode LIKE @q OR Nama LIKE @q) ORDER BY Kode=@exact DESC, Nama LIMIT 30",
             MapItem, cancellationToken, ("q", "%" + search.Trim() + "%"), ("exact", search.Trim()));
+
+    /// <summary>Pesanan pemasok yang masih terbuka, dengan sisa qty tiap barisnya.</summary>
+    public async Task<List<PurchaseOrder>> OpenOrdersAsync(string supplier, CancellationToken cancellationToken)
+    {
+        var rows = await QueryAsync(
+            """
+            SELECT p.NoForm, p.TglForm, p.KodeGudang, p.KodePajak, p.TotalDiskon2,
+              i.NoItem, i.KodeBarang, i.Qty, i.QtyK, i.QtyTerprosesK, i.Satuan, i.HargaSatuan, i.DiskonRp, i.bPajak, i.bClosed
+            FROM tbpesanbeli p JOIN tbpesanbeli_item i ON i.NoForm=p.NoForm
+            WHERE p.KodePemasok=@pemasok AND p.Status IN ('A','U') AND p.bInclusive<>'1' AND IFNULL(p.Diskon2,'')=''
+            ORDER BY p.TglForm DESC, p.NoForm DESC, i.NoItem
+            """,
+            r =>
+            {
+                var qty = Number(r, 7);
+                var qtyK = Number(r, 8);
+                var factor = qty == 0 || qtyK == 0 ? 1 : qtyK / qty;
+                var line = new PurchaseOrderLine((int)Number(r, 5), Text(r, 6), Flag(r, 14) ? 0 : (qtyK - Number(r, 9)) / factor,
+                    Text(r, 10), Number(r, 11), Number(r, 12), Flag(r, 13));
+                return (NoForm: Text(r, 0), Date: r.GetDateTime(1), Warehouse: Text(r, 2), Tax: Optional(r, 3), Discount: Number(r, 4),
+                    Processed: Number(r, 9) != 0, Line: line);
+            },
+            cancellationToken, ("pemasok", supplier));
+
+        var orders = new List<PurchaseOrder>();
+        foreach (var group in rows.GroupBy(r => r.NoForm))
+        {
+            var first = group.First();
+            var lines = group.Select(r => r.Line).Where(l => l.Sisa > 0).ToList();
+            if (lines.Count == 0) continue;
+            // Diskon pesanan hanya ikut pada faktur pertama, seperti TokoPro lama.
+            orders.Add(new PurchaseOrder(first.NoForm, first.Date, first.Warehouse, first.Tax, group.Any(r => r.Processed) ? 0 : first.Discount,
+                lines, await ItemsByCodeAsync(lines.Select(l => l.KodeBarang), cancellationToken)));
+        }
+
+        return orders;
+    }
 
     /// <summary>Barang pada faktur tersimpan, termasuk yang sekarang sudah nonaktif.</summary>
     public async Task<List<PurchaseItemOption>> ItemsByCodeAsync(IEnumerable<string> codes, CancellationToken cancellationToken)
