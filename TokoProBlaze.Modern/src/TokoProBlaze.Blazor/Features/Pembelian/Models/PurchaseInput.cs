@@ -9,7 +9,7 @@ public sealed record PurchaseOptions(
 public sealed record PurchaseDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, decimal DiskonRp, bool? Pajak);
 public sealed record PurchaseDraft(
     string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
-    string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items);
+    string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items, string NoFakturPajak = "");
 public sealed record PurchaseTotals(decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah);
 
 public sealed record StoredPurchase(PurchaseDraft Draft, int Versi, List<PurchaseItemOption> Items);
