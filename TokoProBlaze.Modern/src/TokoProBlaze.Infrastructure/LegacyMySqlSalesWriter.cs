@@ -476,7 +476,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         var afterDiscount = subTotal - discountTotal;
         var anyTaxed = lines[0].Taxed;
         var dpp = draft.KodePajak is null ? 0 : anyTaxed ? Math.Round(afterDiscount * factor) : Math.Round(afterDiscount);
-        var taxTotal = anyTaxed ? Math.Round(afterDiscount * percent * factor / 100) : 0;
+        var taxTotal = anyTaxed ? Money(afterDiscount * percent * factor / 100) : 0;
         var total = afterDiscount + taxTotal;
 
         // Seperti TokoPro lama: saat ubah, persetujuan hanya diminta lagi kalau jatuh tempo, pelanggan, atau totalnya berubah.
