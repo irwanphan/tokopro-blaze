@@ -1,0 +1,337 @@
+@page "/penjualan/faktur/baru"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject SalesApiClient Sales
+@inject NavigationManager Nav
+
+<PageTitle>Faktur Penjualan Baru</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi daftar pilihan butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Faktur Penjualan Baru</h1>
+        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama, barang dikirim bersama faktur, tanpa pesanan dan promo. Selain itu simpan lewat TokoPro lama.</p>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-3">
+            <label class="flex flex-col gap-1">No. Faktur
+                <input class="@Field" value="@noForm" @onchange="e => Change(() => noForm = Text(e))" />
+            </label>
+            <label class="flex flex-col gap-1">Tanggal
+                <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+            </label>
+            <label class="flex flex-col gap-1">Gudang
+                <select class="@Field" value="@warehouse" @onchange="e => Change(() => warehouse = Text(e))">
+                    @foreach (var kode in options.Warehouses)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Pelanggan
+                <select class="@Field" value="@customer?.Kode" @onchange="ChangeCustomer">
+                    <option value="">(pilih pelanggan)</option>
+                    @foreach (var item in options.Customers)
+                    {
+                        <option value="@item.Kode">@item.Nama (@item.Kode)</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Salesman
+                <select class="@Field" value="@salesman" @onchange="e => Change(() => salesman = Text(e))">
+                    <option value="">(pilih salesman)</option>
+                    @foreach (var kode in options.Salesmen)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Kirim via
+                <select class="@Field" value="@courier" @onchange="e => Change(() => courier = Text(e))">
+                    <option value="">(tanpa)</option>
+                    @foreach (var kode in options.Couriers)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Syarat Bayar
+                <select class="@Field" value="@term" @onchange="e => Change(() => term = Text(e))">
+                    <option value="">(tanpa)</option>
+                    @foreach (var kode in options.PaymentTerms)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Pajak
+                <select class="@Field" value="@tax" @onchange="e => Change(() => tax = Text(e))">
+                    <option value="">(tanpa pajak)</option>
+                    @foreach (var kode in options.Taxes)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Catatan
+                <input class="@Field" value="@remark" @onchange="e => Change(() => remark = Text(e))" />
+            </label>
+        </div>
+
+        @if (customer?.Inclusive == true)
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                Pelanggan ini biasanya memakai harga termasuk pajak, yang belum didukung.
+            </div>
+        }
+
+        <div class="rounded-lg border border-slate-200 bg-white p-3">
+            @if (customer is null)
+            {
+                <p class="text-sm text-slate-500">Pilih pelanggan dulu; harga dan diskon mengikuti kode harganya.</p>
+            }
+            else
+            {
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-slate-500">
+                            <th class="w-2/5 py-1">Barang</th>
+                            <th>Qty</th>
+                            <th>Satuan</th>
+                            <th>Harga</th>
+                            <th>Diskon %</th>
+                            <th class="text-center">Pajak</th>
+                            <th class="text-right">Jumlah</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var n = 0; n < lines.Count; n++)
+                        {
+                            var line = lines[n];
+                            var index = lines.Take(n).Count(l => l.Item is not null);
+                            <tr @key="line" class="border-t border-slate-100 align-middle">
+                                <td class="py-1 pr-2">
+                                    <MudAutocomplete T="SalesItemOption" Value="line.Item" ValueChanged="v => ChooseItem(line, v)"
+                                                     SearchFunc="SearchItems" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
+                                                     Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
+                                                     MaxItems="30" ResetValueOnEmptyText="true" />
+                                </td>
+                                <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.Qty)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
+                                <td class="pr-2">
+                                    <select class="@Field" value="@line.Satuan" @onchange="e => ChooseUnit(line, Text(e))">
+                                        @foreach (var unit in line.Item?.Units ?? [])
+                                        {
+                                            <option value="@unit.Satuan">@unit.Satuan</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.Harga)" @onchange="e => Change(() => line.Harga = Parse(e))" /></td>
+                                <td class="pr-2"><input class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right" value="@line.Diskon" @onchange="e => Change(() => { line.Diskon = Text(e); line.DiskonRp = 0; })" /></td>
+                                <td class="text-center">
+                                    <input type="checkbox" checked="@line.Pajak" disabled="@(tax == "")" @onchange="e => Change(() => line.Pajak = e.Value is true)" />
+                                </td>
+                                <td class="text-right tabular-nums">@Money(line.Item is null ? 0 : index < totals?.Jumlah.Count ? totals.Jumlah[index] : null)</td>
+                                <td class="text-right">
+                                    <button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Change(() => Remove(line))">×</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <button type="button" class="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" @onclick="() => lines.Add(new())">+ Baris</button>
+            }
+        </div>
+
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="max-w-xl space-y-2">
+                @if (problem is not null)
+                {
+                    <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+                }
+                @if (totals?.Peringatan is { } warning)
+                {
+                    <div class="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        <div class="max-h-32 overflow-auto">@warning</div>
+                        <label class="flex flex-wrap items-center gap-2">Password user yang berhak
+                            <input type="password" autocomplete="off" class="@Field" @bind="password" />
+                        </label>
+                    </div>
+                }
+                <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50"
+                        disabled="@(saving || totals is null)" @onclick="Save">@(saving ? "Menyimpan…" : "Simpan faktur")</button>
+                <a href="penjualan/faktur" class="ml-3 text-sm text-slate-600">Batal</a>
+            </div>
+            <div class="w-72 space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-sm tabular-nums">
+                <div class="flex justify-between"><span>Sub Total</span><span>@Money(totals?.SubTotal)</span></div>
+                <div class="flex items-center justify-between">
+                    <span>Diskon Faktur</span>
+                    <input type="number" min="0" step="any" class="@($"{Number} w-32")" value="@Plain(discount)" @onchange="e => Change(() => discount = Parse(e))" />
+                </div>
+                <div class="flex justify-between"><span>DPP</span><span>@Money(totals?.Dpp)</span></div>
+                <div class="flex justify-between"><span>Pajak</span><span>@Money(totals?.Pajak)</span></div>
+                <div class="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>Total Nett</span><span>@Money(totals?.Total)</span></div>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private const string Number = "w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-right";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    private SalesOptions? options;
+    private SalesCustomer? customer;
+    private readonly List<SalesLine> lines = [new()];
+    private DateTime date = DateTime.Today;
+    private string noForm = "", suggested = "", warehouse = "", salesman = "", courier = "", term = "", tax = "", remark = "", password = "";
+    private decimal discount;
+    private SalesTotals? totals;
+    private string? problem, loadError;
+    private bool saving;
+    private int version;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Sales.OptionsAsync();
+            warehouse = loaded.Warehouse;
+            noForm = suggested = await Sales.NextNumberAsync(date);
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+    private static decimal Parse(ChangeEventArgs e) => decimal.TryParse(Text(e), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+    private static string Plain(decimal value) => value.ToString("0.##", Invariant);
+    private static string Money(decimal? value) => value?.ToString("N0", Id) ?? "-";
+
+    private Task<IEnumerable<SalesItemOption>> SearchItems(string? search, CancellationToken cancellationToken) =>
+        Sales.ItemsAsync(search, customer?.KodeHarga ?? "", cancellationToken);
+
+    private Task Change(Action apply)
+    {
+        apply();
+        return Recalculate();
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(Text(e), Invariant, out var value)) return;
+        date = value;
+        var next = await Sales.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+        await Recalculate();
+    }
+
+    private Task ChangeCustomer(ChangeEventArgs e) => Change(() =>
+    {
+        customer = options!.Customers.FirstOrDefault(c => c.Kode == Text(e));
+        salesman = customer is not null && options.Salesmen.Contains(customer.Salesman) ? customer.Salesman : "";
+        courier = customer?.KodeJasaKirim ?? "";
+        term = customer?.KodeSyaratBayar ?? "";
+        tax = customer?.KodePajak ?? "";
+        password = "";
+        // Harga mengikuti pelanggan, jadi baris lama dibuang.
+        lines.Clear();
+        lines.Add(new());
+    });
+
+    private Task ChooseItem(SalesLine line, SalesItemOption? item) => Change(() =>
+    {
+        line.Item = item;
+        line.Pajak = item?.Pajak ?? false;
+        SetUnit(line, item?.Satuan ?? "");
+        if (item is not null && lines[^1] == line) lines.Add(new());
+    });
+
+    private Task ChooseUnit(SalesLine line, string unit) => Change(() => SetUnit(line, unit));
+
+    private static void SetUnit(SalesLine line, string name)
+    {
+        var unit = line.Item?.Units.FirstOrDefault(u => u.Satuan == name);
+        line.Satuan = name;
+        line.Harga = unit?.Harga ?? 0;
+        line.Diskon = unit?.Diskon ?? "";
+        line.DiskonRp = unit?.DiskonRp ?? 0;
+    }
+
+    private void Remove(SalesLine line)
+    {
+        lines.Remove(line);
+        if (lines.Count == 0) lines.Add(new());
+    }
+
+    private SalesDraft Draft() => new(
+        noForm, date, customer?.Kode ?? "", salesman, warehouse, term == "" ? null : term, tax == "" ? null : tax,
+        courier == "" ? null : courier, discount, remark,
+        lines.Where(l => l.Item is not null)
+            .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak))
+            .ToList());
+
+    // Angka total dihitung server dengan rumus yang sama dengan simpan.
+    private async Task Recalculate()
+    {
+        var current = ++version;
+        totals = null;
+        problem = null;
+        if (customer is null || lines.All(l => l.Item is null)) return;
+        if (salesman == "")
+        {
+            problem = "Salesman belum dipilih.";
+            return;
+        }
+
+        try
+        {
+            var (result, error) = await Sales.PreviewAsync(Draft());
+            if (current != version) return;
+            totals = result;
+            problem = error;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak bisa dihubungi: {ex.Message}";
+        }
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        var draft = Draft();
+        try
+        {
+            var (result, error) = await Sales.SaveAsync(draft, password == "" ? null : password);
+            if (result is not null)
+            {
+                Nav.NavigateTo($"penjualan/faktur/detail?no={Uri.EscapeDataString(draft.NoForm)}");
+                return;
+            }
+
+            problem = error;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftar faktur sebelum menyimpan lagi.";
+        }
+        password = "";
+        saving = false;
+    }
+}
