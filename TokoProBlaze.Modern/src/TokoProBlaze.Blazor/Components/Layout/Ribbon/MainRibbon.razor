@@ -95,7 +95,7 @@
             _activeTab = "pembelian";
         else if (path.Contains("/pembelian/", StringComparison.Ordinal) || path.EndsWith("/faktur-beli", StringComparison.Ordinal))
             _activeTab = "pembelian";
-        else if (path.EndsWith("/faktur-jual", StringComparison.Ordinal))
+        else if (path.Contains("/penjualan/", StringComparison.Ordinal) || path.EndsWith("/faktur-jual", StringComparison.Ordinal))
             _activeTab = "penjualan";
         else if (path.Length == 0 || path == "/" || path.EndsWith("/not-found", StringComparison.Ordinal))
             _activeTab = "inventori";
