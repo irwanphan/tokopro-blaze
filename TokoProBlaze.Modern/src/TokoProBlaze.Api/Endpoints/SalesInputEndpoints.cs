@@ -15,7 +15,7 @@ public static class SalesInputEndpoints
         Items = (draft.Items ?? []).Select(i => i with { Diskon = i.Diskon?.Trim() ?? "" }).ToList(),
     };
 
-    private static async Task<IResult> Guarded(Func<Task<SalesTotals>> action)
+    private static async Task<IResult> Guarded<T>(Func<Task<T>> action)
     {
         try
         {
@@ -27,6 +27,12 @@ public static class SalesInputEndpoints
         }
     }
 
+    private static async Task<string?> ApproverAsync(string? password, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
+        string.IsNullOrEmpty(password)
+            ? null
+            : await users.FindApproverAsync(password, "LL_OVERPAYPIUTANG", cancellationToken)
+                ?? throw new PurchaseRejectedException("Password salah atau usernya tidak berhak.");
+
     public static void MapSalesInput(this RouteGroupBuilder api)
     {
         var input = api.MapGroup("/sales-input");
@@ -36,19 +42,30 @@ public static class SalesInputEndpoints
             Results.Ok(new { number = await lookup.NextNumberAsync(date, cancellationToken) }));
         input.MapGet("/items", async (string? q, string? harga, LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
             Results.Ok(await lookup.ItemsAsync(q ?? "", harga ?? "", cancellationToken)));
-        input.MapPost("/preview", (SalesDraft draft, LegacyMySqlSalesWriter writer, CancellationToken cancellationToken) =>
-            Guarded(() => writer.PreviewAsync(Clean(draft), cancellationToken)));
-        input.MapPost("/save", (SalesSaveRequest request, HttpContext http, LegacyMySqlSalesWriter writer, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
+        input.MapGet("/orders", async (string customer, string? harga, LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
+            Results.Ok(await lookup.OpenOrdersAsync(customer, harga ?? "", cancellationToken)));
+        input.MapGet("/invoice", (string no, LegacyMySqlSalesWriter writer, LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
-                string? approver = null;
-                if (!string.IsNullOrEmpty(request.Password))
-                {
-                    approver = await users.FindApproverAsync(request.Password, "LL_OVERPAYPIUTANG", cancellationToken)
-                        ?? throw new PurchaseRejectedException("Password salah atau usernya tidak berhak.");
-                }
-
-                return await writer.SaveAsync(Clean(request.Draft), http.UserId(), "BLAZE-WEB", approver, cancellationToken);
+                var stored = await writer.LoadAsync(no, cancellationToken);
+                var options = await lookup.OptionsAsync(cancellationToken);
+                var price = options.Customers.FirstOrDefault(c => c.Kode == stored.Draft.KodePelanggan)?.KodeHarga ?? "";
+                var items = await lookup.ItemsByCodeAsync(stored.Draft.Items.Select(i => i.KodeBarang).Distinct().ToList(), price, cancellationToken);
+                return new { stored.Draft, stored.Versi, Items = items };
+            }));
+        input.MapPost("/preview", (SalesDraft draft, int? versi, LegacyMySqlSalesWriter writer, CancellationToken cancellationToken) =>
+            Guarded(() => writer.PreviewAsync(Clean(draft), versi, cancellationToken)));
+        input.MapPost("/save", (SalesSaveRequest request, HttpContext http, LegacyMySqlSalesWriter writer, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
+            Guarded(async () => await writer.SaveAsync(Clean(request.Draft), http.UserId(), "BLAZE-WEB",
+                await ApproverAsync(request.Password, users, cancellationToken), cancellationToken)));
+        input.MapPost("/update", (SalesSaveRequest request, int versi, HttpContext http, LegacyMySqlSalesWriter writer, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
+            Guarded(async () => await writer.UpdateAsync(Clean(request.Draft), versi, http.UserId(), "BLAZE-WEB",
+                await ApproverAsync(request.Password, users, cancellationToken), cancellationToken)));
+        input.MapPost("/delete", (string no, int versi, HttpContext http, LegacyMySqlSalesWriter writer, CancellationToken cancellationToken) =>
+            Guarded(async () =>
+            {
+                await writer.DeleteAsync(no, versi, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return new { no };
             }));
     }
 }
