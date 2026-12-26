@@ -57,6 +57,9 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseRepository(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlSalesRepository(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
@@ -74,6 +77,7 @@ app.MapHealth();
 var api = app.MapGroup("/api").RequireToken();
 api.MapDocument();
 api.MapPurchase();
+api.MapSales();
 api.MapMaster();
 
 app.Run();
