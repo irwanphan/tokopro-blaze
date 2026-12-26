@@ -11,6 +11,9 @@ public sealed record PurchaseDraft(
     string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items);
 
+/// <summary>Faktur tersimpan yang boleh diubah; Versi dipakai untuk mendeteksi perubahan oleh user lain.</summary>
+public sealed record StoredPurchase(PurchaseDraft Draft, int Versi);
+
 public sealed record PurchaseTotals(decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah);
 
 /// <summary>Faktur ditolak; pesannya aman ditampilkan ke user. Tidak ada yang tertulis.</summary>
@@ -27,14 +30,72 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
     private sealed record Line(PurchaseDraftItem Draft, Item Item, bool Taxed, decimal QtyK, decimal Gross);
 
     /// <summary>Pemeriksaan dan hitungan yang sama dengan simpan, tanpa menulis apa pun.</summary>
-    public Task<PurchaseTotals> PreviewAsync(PurchaseDraft draft, CancellationToken cancellationToken = default) =>
-        RunAsync(draft, "", "", save: false, cancellationToken);
+    /// <param name="versi">Diisi kalau yang dihitung adalah perubahan faktur tersimpan.</param>
+    public async Task<PurchaseTotals> PreviewAsync(PurchaseDraft draft, int? versi = null, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, draft.NoForm, cancellationToken);
+        return await RunAsync(work, draft, "", "", save: false, versi);
+    }
 
-    public async Task<PurchaseTotals> SaveAsync(PurchaseDraft draft, string userId, string workstation, CancellationToken cancellationToken = default)
+    public Task<PurchaseTotals> SaveAsync(PurchaseDraft draft, string userId, string workstation, CancellationToken cancellationToken = default) =>
+        WriteAsync(draft, userId, workstation, null, cancellationToken);
+
+    public Task<PurchaseTotals> UpdateAsync(PurchaseDraft draft, int versi, string userId, string workstation, CancellationToken cancellationToken = default) =>
+        WriteAsync(draft, userId, workstation, versi, cancellationToken);
+
+    /// <summary>Membaca faktur untuk diubah atau dihapus; ditolak kalau tidak boleh.</summary>
+    public async Task<StoredPurchase> LoadAsync(string noForm, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
+        var (header, versi) = await ReadEditableAsync(work);
+        var items = await work.Rows(
+            "SELECT KodeBarang, Qty, Satuan, HargaSatuan, DiskonRp, bPajak FROM tbfakturbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var draft = new PurchaseDraft(
+            noForm, Convert.ToDateTime(header["TglForm"], CultureInfo.InvariantCulture), Text(header["KodePemasok"]), Text(header["KodeGudang"]),
+            Optional(header["KodeSB"]), Optional(header["KodePajak"]), Number(header["TotalDiskon2"]), Text(header["NotaPemasok"]), Text(header["Catatan"]),
+            items.Select(i => new PurchaseDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
+                Number(i["DiskonRp"]), Text(i["bPajak"]) is "1" or "True")).ToList());
+        return new StoredPurchase(draft, versi);
+    }
+
+    public async Task DeleteAsync(string noForm, int versi, string userId, string workstation, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
+        var (header, stored) = await ReadEditableAsync(work);
+        Require(stored == versi, ChangedByOther);
+        var company = await ReadCompanyAsync(work);
+        var date = Convert.ToDateTime(header["TglForm"], CultureInfo.InvariantCulture).Date;
+        await RequireOpenPeriodAsync(work, company, date);
+        SetCostParameters(work, company, date);
+
+        var items = await work.Row(
+            "SELECT CONCAT('<item>',GROUP_CONCAT(CONCAT(KodeBarang,'=',Qty+'',' ',Satuan) SEPARATOR ';'),'</item>') item FROM tbfakturbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var log = $"{await SummaryAsync(work, header)}|{Text(items!["item"])}";
+
+        foreach (var sql in PurchaseHppSql.UpdatePurchasePrice(excludeThisInvoice: true))
+        {
+            await work.Run(sql);
+        }
+
+        await ReturnStockAsync(work);
+        await work.Run("DELETE FROM tbju WHERE NoForm=CONCAT('FB/',@noForm)");
+        await work.Run("DELETE FROM tbfakturbeli WHERE NoForm=@noForm AND TipeForm='FB'");
+        await work.Run("DELETE FROM tbfakturpajak WHERE NoForm=@noForm AND TipeForm='FB'");
+        await work.Run("UPDATE tbumum SET TglReposting=@tgl WHERE TglReposting>@tgl");
+        // Versi negatif menandai faktur yang sudah dihapus.
+        await work.Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('FB', @noForm, -1) ON DUPLICATE KEY UPDATE Versi=-(ABS(Versi)+1)");
+        await LogAsync(work, userId, workstation, "HAPUS", date, log, "");
+        await work.CommitAsync();
+    }
+
+    private async Task<PurchaseTotals> WriteAsync(PurchaseDraft draft, string userId, string workstation, int? versi, CancellationToken cancellationToken)
     {
         try
         {
-            return await RunAsync(draft, userId, workstation, save: true, cancellationToken);
+            await using var work = await Work.OpenAsync(connectionString, draft.NoForm, cancellationToken);
+            var totals = await RunAsync(work, draft, userId, workstation, save: true, versi);
+            await work.CommitAsync();
+            return totals;
         }
         catch (MySqlException ex) when (ex.ErrorCode == MySqlErrorCode.DuplicateKeyEntry)
         {
@@ -43,46 +104,61 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         }
     }
 
-    private async Task<PurchaseTotals> RunAsync(PurchaseDraft draft, string userId, string workstation, bool save, CancellationToken cancellationToken)
+    private const string ChangedByOther = "Faktur ini sudah diubah user lain. Buka ulang lalu ulangi.";
+
+    private static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+    private static string? Optional(object value) => Text(value) is { Length: > 0 } text ? text : null;
+    private static decimal Number(object value) => value is DBNull || Text(value) == "" ? 0 : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+
+    private static void Require(bool ok, string message)
     {
-        var builder = new MySqlConnectionStringBuilder(connectionString) { AllowUserVariables = true };
-        await using var connection = new MySqlConnection(builder.ConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        var parameters = new Dictionary<string, object?> { ["noForm"] = draft.NoForm };
+        if (!ok) throw new PurchaseRejectedException(message);
+    }
 
-        MySqlCommand Command(string sql, Dictionary<string, object?>? values = null)
+    /// <summary>
+    /// Faktur yang sudah dipakai transaksi lain ditolak seperti di TokoPro lama. Faktur yang memakai
+    /// fitur di luar layar ini juga ditolak, supaya isinya tidak hilang saat disimpan ulang.
+    /// </summary>
+    private static async Task<(Dictionary<string, object> Header, int Versi)> ReadEditableAsync(Work work)
+    {
+        var header = await work.Row("SELECT * FROM tbfakturbeli WHERE NoForm=@noForm AND TipeForm='FB' FOR UPDATE")
+            ?? throw new PurchaseRejectedException("Faktur tidak ditemukan.");
+
+        foreach (var (sql, used) in new[]
         {
-            var command = new MySqlCommand(sql, connection, transaction) { CommandTimeout = 300 };
-            foreach (var (name, value) in values ?? parameters)
+            ("SELECT NoForm FROM tbterimabarang_item WHERE FB_Terproses=@noForm LIMIT 1", "Terima Barang"),
+            ("SELECT NoForm FROM tbreturbeli WHERE FB_Teretur=@noForm LIMIT 1", "Retur Pembelian"),
+            ("SELECT NoForm FROM tblunasbeli_item WHERE TipeForm='FB' AND NoFaktur=@noForm LIMIT 1", "Pelunasan Hutang"),
+            ("SELECT NoForm FROM tbfakturbeli WHERE DN_NoFB=@noForm AND TipeForm='DN' LIMIT 1", "Debit Note"),
+        })
+        {
+            if (await work.Row(sql) is { } row)
             {
-                command.Parameters.AddWithValue("@" + name, value ?? DBNull.Value);
+                throw new PurchaseRejectedException($"Faktur sudah dipakai {used} {Text(row["NoForm"])}.");
             }
-            return command;
         }
 
-        async Task Run(string sql, Dictionary<string, object?>? values = null)
-        {
-            await using var command = Command(sql, values);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        var company = await ReadCompanyAsync(work);
+        var plain = Text(header["TipeKirim"]) == "I" && Text(header["KodeMU"]) == Text(company["KodeMU"])
+            && Text(header["bHutangAwal"]) is not ("1" or "True") && Text(header["bInclusive"]) is not ("1" or "True")
+            && new[] { "Diskon2", "TipePilih", "MemprosesPB", "MemprosesTB", "MemprosesKN", "NoFakturPajak", "KodeJasaKirim", "TipeFormUseOverpay", "NoPrefix" }
+                .All(column => Text(header[column]) == "")
+            && new[] { "BiayaKirim", "JumlahVia1", "JumlahVia2", "JumlahSaldo", "JumlahOverpay", "TotalFBK" }
+                .All(column => Number(header[column]) == 0);
+        Require(plain && await work.Row("""
+            SELECT NoItem FROM tbfakturbeli_item WHERE NoForm=@noForm AND (IFNULL(Diskon,'')<>'' OR IFNULL(DiskonRp2,0)<>0
+              OR IFNULL(CatatanItem,'')<>'' OR IFNULL(JumlahFBK,0)<>0 OR PB_Terproses IS NOT NULL OR TB_Terproses IS NOT NULL
+              OR KN_Terproses IS NOT NULL OR KodeGudang<>(SELECT KodeGudang FROM tbfakturbeli WHERE NoForm=@noForm)) LIMIT 1
+            """) is null,
+            "Faktur ini memakai fitur yang belum didukung; ubah atau hapus lewat TokoPro lama.");
 
-        async Task<Dictionary<string, object>?> Row(string sql, Dictionary<string, object?>? values = null)
-        {
-            await using var command = Command(sql, values);
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            if (!await reader.ReadAsync(cancellationToken)) return null;
-            return Enumerable.Range(0, reader.FieldCount).ToDictionary(reader.GetName, reader.GetValue, StringComparer.OrdinalIgnoreCase);
-        }
+        var version = await work.Row("SELECT Versi FROM tbversiform WHERE TipeForm='FB' AND NoForm=@noForm");
+        return (header, version is null ? 0 : (int)Number(version["Versi"]));
+    }
 
-        static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
-        static decimal Number(object value) => value is DBNull || Text(value) == "" ? 0 : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
-        static void Require(bool ok, string message)
-        {
-            if (!ok) throw new PurchaseRejectedException(message);
-        }
-
-        var company = await Row("SELECT SettingLain, KodeMU, dtStartingPeriod, KodeGudang FROM tbumum LIMIT 1")
+    private static async Task<Dictionary<string, object>> ReadCompanyAsync(Work work)
+    {
+        var company = await work.Row("SELECT SettingLain, KodeMU, dtStartingPeriod, KodeGudang FROM tbumum LIMIT 1")
             ?? throw new PurchaseRejectedException("Data perusahaan (tbumum) kosong.");
         var settings = Text(company["SettingLain"]);
         foreach (var unsupported in new[] { "Approval", "|bPakaiCabang|", "|Proyek|", "|PAKAIQTYB|", "|bDPPPPNDesimal|", "|HPPMinus|", "|HargaFBNolTidakDihitung|" })
@@ -91,35 +167,90 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
                 $"Pengaturan {unsupported.Trim('|')} belum didukung; simpan lewat TokoPro lama.");
         }
 
+        return company;
+    }
+
+    private static async Task RequireOpenPeriodAsync(Work work, Dictionary<string, object> company, DateTime date)
+    {
+        Require(date >= Convert.ToDateTime(company["dtStartingPeriod"], CultureInfo.InvariantCulture).Date,
+            "Tanggal faktur sebelum awal periode.");
+        Require(await work.Row("SELECT ThnBln FROM tbtutupbuku WHERE TingkatTutup='1' AND ThnBln>=@bulan LIMIT 1",
+                new() { ["bulan"] = date.ToString("yyyyMM", CultureInfo.InvariantCulture) }) is null,
+            "Periode tanggal faktur sudah tutup buku.");
+    }
+
+    private static void SetCostParameters(Work work, Dictionary<string, object> company, DateTime date)
+    {
+        work.Parameters["tgl"] = date;
+        work.Parameters["perTgl"] = date.AddDays(-1);
+        work.Parameters["mulai"] = company["dtStartingPeriod"];
+        work.Parameters["gudang"] = company["KodeGudang"];
+        work.Parameters["mataUang"] = company["KodeMU"];
+    }
+
+    private static Task ReturnStockAsync(Work work) => work.Run("""
+        UPDATE tbqty, (SELECT KodeGudang, KodeBarang, IFNULL(SUM(QtyT),0) QtyT, IFNULL(SUM(QtyR),0) QtyR FROM tbfakturbeli_item WHERE NoForm=@noForm GROUP BY KodeGudang, KodeBarang) t1
+        SET tbqty.Qty=tbqty.Qty-t1.QtyT, tbqty.QtyReady=tbqty.QtyReady-t1.QtyR
+        WHERE tbqty.KodeGudang=t1.KodeGudang AND tbqty.KodeBarang=t1.KodeBarang
+        """);
+
+    /// <summary>"Nama pemasok|total|qty (n jenis)" seperti yang dicatat TokoPro.</summary>
+    private static async Task<string> SummaryAsync(Work work, Dictionary<string, object> header)
+    {
+        var supplier = await work.Row("SELECT Nama FROM tbpemasok WHERE Kode=@kode", new() { ["kode"] = Text(header["KodePemasok"]) });
+        var total = Number(header["TotalNET"]).ToString("#,##0", CultureInfo.GetCultureInfo("id-ID"));
+        return $"{(supplier is null ? "" : Text(supplier["Nama"]))}|{total}|{Text(header["TotalQty"])} ({Text(header["TotalJenis"])} jenis)";
+    }
+
+    private static Task LogAsync(Work work, string userId, string workstation, string type, DateTime date, string before, string after) =>
+        work.Run("""
+            INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
+            VALUES (@user, @komputer, 'Faktur Pembelian', CONCAT(@noForm,' [',DATE_FORMAT(@tanggal,'%Y-%m-%d'),']'), @tipe, CURDATE(), CURTIME(), @awal, @akhir)
+            """,
+            new() { ["user"] = userId, ["komputer"] = workstation, ["noForm"] = work.Parameters["noForm"], ["tanggal"] = date, ["tipe"] = type, ["awal"] = before, ["akhir"] = after });
+
+    private async Task<PurchaseTotals> RunAsync(Work work, PurchaseDraft draft, string userId, string workstation, bool save, int? versi)
+    {
+        var edit = versi is not null;
+        Dictionary<string, object>? before = null;
+        var beforeLog = "";
+        var beforeDate = DateTime.MinValue;
+        if (edit)
+        {
+            (before, var stored) = await ReadEditableAsync(work);
+            Require(stored == versi, ChangedByOther);
+            beforeDate = Convert.ToDateTime(before["TglForm"], CultureInfo.InvariantCulture).Date;
+            beforeLog = $"{draft.NoForm} [{beforeDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}]|{await SummaryAsync(work, before)}";
+        }
+
+        var company = await ReadCompanyAsync(work);
+        if (edit) await RequireOpenPeriodAsync(work, company, beforeDate);
+
         Require(!string.IsNullOrWhiteSpace(draft.NoForm), "No Form belum diisi.");
         Require(draft.Items.Count > 0, "Barang belum diisi.");
         Require(draft.Diskon >= 0, "Diskon tidak boleh minus.");
-        Require(await Row("SELECT NoForm FROM tbfakturbeli WHERE NoForm=@noForm") is null, $"No Form '{draft.NoForm}' sudah digunakan.");
-        Require(draft.NotaPemasok == "" || await Row(
-            "SELECT NoForm FROM tbfakturbeli WHERE NotaPemasok=@nota AND KodePemasok=@pemasok LIMIT 1",
-            new() { ["nota"] = draft.NotaPemasok, ["pemasok"] = draft.KodePemasok }) is null,
+        Require(edit || await work.Row("SELECT NoForm FROM tbfakturbeli WHERE NoForm=@noForm") is null, $"No Form '{draft.NoForm}' sudah digunakan.");
+        Require(draft.NotaPemasok == "" || await work.Row(
+            "SELECT NoForm FROM tbfakturbeli WHERE NotaPemasok=@nota AND KodePemasok=@pemasok AND NoForm<>@noForm LIMIT 1",
+            new() { ["nota"] = draft.NotaPemasok, ["pemasok"] = draft.KodePemasok, ["noForm"] = draft.NoForm }) is null,
             $"Nota Pemasok '{draft.NotaPemasok}' sudah ada.");
-        var supplier = await Row("SELECT Nama FROM tbpemasok WHERE Kode=@kode", new() { ["kode"] = draft.KodePemasok })
+        var supplier = await work.Row("SELECT Nama FROM tbpemasok WHERE Kode=@kode", new() { ["kode"] = draft.KodePemasok })
             ?? throw new PurchaseRejectedException("Pemasok tidak ditemukan.");
-        Require(await Row("SELECT Kode FROM tbgudang WHERE Kode=@kode", new() { ["kode"] = draft.KodeGudang }) is not null, "Gudang tidak ditemukan.");
+        Require(await work.Row("SELECT Kode FROM tbgudang WHERE Kode=@kode", new() { ["kode"] = draft.KodeGudang }) is not null, "Gudang tidak ditemukan.");
         if (draft.KodeSyaratBayar is not null)
         {
-            Require(await Row("SELECT Kode FROM tbsyaratbayar WHERE Kode=@kode", new() { ["kode"] = draft.KodeSyaratBayar }) is not null,
+            Require(await work.Row("SELECT Kode FROM tbsyaratbayar WHERE Kode=@kode", new() { ["kode"] = draft.KodeSyaratBayar }) is not null,
                 "Syarat bayar tidak ditemukan.");
         }
 
-        Require(draft.TglForm.Date >= Convert.ToDateTime(company["dtStartingPeriod"], CultureInfo.InvariantCulture).Date,
-            "Tanggal faktur sebelum awal periode.");
-        Require(await Row("SELECT ThnBln FROM tbtutupbuku WHERE TingkatTutup='1' AND ThnBln>=@bulan LIMIT 1",
-                new() { ["bulan"] = draft.TglForm.ToString("yyyyMM", CultureInfo.InvariantCulture) }) is null,
-            "Periode tanggal faktur sudah tutup buku.");
+        await RequireOpenPeriodAsync(work, company, draft.TglForm.Date);
 
         var percent = 0m;
         var factor = 1m;
         var percentText = "";
         if (draft.KodePajak is not null)
         {
-            var tax = await Row("SELECT PersenPajak, FaktorNilaiLain FROM tbpajak WHERE Kode=@kode", new() { ["kode"] = draft.KodePajak })
+            var tax = await work.Row("SELECT PersenPajak, FaktorNilaiLain FROM tbpajak WHERE Kode=@kode", new() { ["kode"] = draft.KodePajak })
                 ?? throw new PurchaseRejectedException("Kode pajak tidak ditemukan.");
             percentText = Text(tax["PersenPajak"]);
             Require(decimal.TryParse(percentText, NumberStyles.Number, CultureInfo.InvariantCulture, out percent),
@@ -130,7 +261,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         var lines = new List<Line>();
         foreach (var draftItem in draft.Items)
         {
-            var row = await Row(
+            var row = await work.Row(
                 "SELECT Nama, KodeTipeBarang, bPajakBeli, bSerialNumber, bTglExpired, Satuan1, Satuan2, Satuan3, Satuan4, QtyBagi1, QtyBagi2, QtyBagi3 FROM tbbarang WHERE Kode=@kode",
                 new() { ["kode"] = draftItem.KodeBarang })
                 ?? throw new PurchaseRejectedException($"Barang '{draftItem.KodeBarang}' tidak ditemukan.");
@@ -148,7 +279,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
             var qtyK = draftItem.Qty * (item.Factors[unit] == 0 ? 1 : item.Factors[unit]);
             if (item.Type == "BRG")
             {
-                Require(await Row("SELECT KodeBarang FROM tbqty WHERE KodeBarang=@barang AND KodeGudang=@gudang LIMIT 1",
+                Require(await work.Row("SELECT KodeBarang FROM tbqty WHERE KodeBarang=@barang AND KodeGudang=@gudang LIMIT 1",
                         new() { ["barang"] = draftItem.KodeBarang, ["gudang"] = draft.KodeGudang }) is not null,
                     $"'{item.Name}' belum terdaftar di gudang ini.");
             }
@@ -174,23 +305,26 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         if (!save) return totals;
 
         var date = draft.TglForm.Date;
-        parameters["tgl"] = date;
-        parameters["perTgl"] = date.AddDays(-1);
-        parameters["mulai"] = company["dtStartingPeriod"];
-        parameters["gudang"] = company["KodeGudang"];
-        parameters["mataUang"] = company["KodeMU"];
+        SetCostParameters(work, company, date);
+        // Tanggal nota pemasok tidak ada di layar; saat ubah dipertahankan.
+        var supplierDate = before is null ? date : Convert.ToDateTime(before["TglPemasok"], CultureInfo.InvariantCulture).Date;
 
-        var header = new Dictionary<string, object?>(parameters)
+        var header = new Dictionary<string, object?>(work.Parameters)
         {
+            ["tglPemasok"] = supplierDate,
             ["nota"] = draft.NotaPemasok, ["sb"] = draft.KodeSyaratBayar, ["pemasok"] = draft.KodePemasok,
             ["gudangFaktur"] = draft.KodeGudang, ["pajak"] = draft.KodePajak, ["persen"] = percentText,
             ["sub"] = subTotal, ["diskon"] = draft.Diskon, ["dpp"] = dpp, ["totalPajak"] = taxTotal, ["total"] = total,
             ["catatan"] = draft.Catatan,
         };
 
-        await Run("INSERT INTO tbfakturbeli (NoForm, TglForm, TglPemasok, TipeForm, bHutangAwal, bCetak, TipeFormUseOverpay, NoFormUseOverpay) VALUES (@noForm, @tgl, @tgl, 'FB', '0', '0', '', '')", header);
-        await Run("""
-            UPDATE tbfakturbeli SET NoPrefix='', NotaPemasok=@nota, NoFakturPajak='', KodeSB=@sb, KodePemasok=@pemasok,
+        if (!edit)
+        {
+            await work.Run("INSERT INTO tbfakturbeli (NoForm, TglForm, TglPemasok, TipeForm, bHutangAwal, bCetak, TipeFormUseOverpay, NoFormUseOverpay) VALUES (@noForm, @tgl, @tglPemasok, 'FB', '0', '0', '', '')", header);
+        }
+
+        await work.Run("""
+            UPDATE tbfakturbeli SET TglForm=@tgl, TglPemasok=@tglPemasok, NoPrefix='', NotaPemasok=@nota, NoFakturPajak='', KodeSB=@sb, KodePemasok=@pemasok,
               KodeGudang=@gudangFaktur, KodeJasaKirim=NULL, TipeKirim='I', StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
               SubTotal=@sub, Diskon2='', TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
               DPP=@dpp, TotalPajak=@totalPajak, BiayaKirim=0, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan,
@@ -199,13 +333,25 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
               JumlahOverpay=0, TotalFBK=0, bPostingHutangEkspedisi='0'
             WHERE NoForm=@noForm
             """, header);
-        await Run("""
+        await work.Run("""
             UPDATE tbfakturbeli tbt, tbsyaratbayar tbsb
             SET tbt.Termin=tbsb.HariJT, tbt.JatuhTempo=DATE_ADD(tbt.TglPemasok, INTERVAL tbsb.HariJT DAY),
                 tbt.TglDiskonSB=DATE_ADD(tbt.TglPemasok, INTERVAL tbsb.HariDiskon DAY), tbt.DiskonSB=tbt.TotalNET-fDiskon(tbt.TotalNET,tbsb.Diskon)
             WHERE tbt.KodeSB=tbsb.Kode AND tbt.KodeSB IS NOT NULL AND tbt.NoForm=@noForm
             """);
-        await Run("UPDATE tbfakturbeli tbt SET tbt.Termin=0, tbt.JatuhTempo=tbt.TglPemasok, tbt.TglDiskonSB=tbt.TglPemasok, tbt.DiskonSB=0 WHERE tbt.KodeSB IS NULL AND tbt.NoForm=@noForm");
+        await work.Run("UPDATE tbfakturbeli tbt SET tbt.Termin=0, tbt.JatuhTempo=tbt.TglPemasok, tbt.TglDiskonSB=tbt.TglPemasok, tbt.DiskonSB=0 WHERE tbt.KodeSB IS NULL AND tbt.NoForm=@noForm");
+
+        if (edit)
+        {
+            // Urutan TokoPro: harga beli dihitung tanpa faktur ini, stok lama ditarik, baru item diganti.
+            foreach (var sql in PurchaseHppSql.UpdatePurchasePrice(excludeThisInvoice: true))
+            {
+                await work.Run(sql);
+            }
+
+            await ReturnStockAsync(work);
+            await work.Run("DELETE FROM tbfakturbeli_item WHERE NoForm=@noForm");
+        }
 
         for (var i = 0; i < lines.Count; i++)
         {
@@ -214,7 +360,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
             var cost = subTotal == 0 ? line.Gross : line.Gross - line.Gross * (draft.Diskon / subTotal);
             var net = Money(line.Taxed ? cost * (100 + percent * factor) / 100 : cost);
             var movesStock = line.Item.Type == "BRG";
-            await Run("""
+            await work.Run("""
                 INSERT INTO tbfakturbeli_item (NoForm, NoItem, KodeGudang, KodeBarang, KodeInput, NamaBarang, Qty, Satuan, HargaSatuan,
                   Diskon, DiskonRp, bPajak, JumlahHarga, DiskonRp2, JumlahHargaNET, HargaBeliNET, NETDiskonItem, NETDiskonFaktur,
                   TglExpired, PersenFBK, JumlahFBK, bClosed, QtyK, HargaSatuanK, QtyTerimaK, PB_Terproses, PB_NoItem,
@@ -231,21 +377,21 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
                 });
         }
 
-        await Run("""
+        await work.Run("""
             UPDATE tbqty, (SELECT KodeGudang, KodeBarang, IFNULL(SUM(QtyT),0) QtyT, IFNULL(SUM(QtyR),0) QtyR FROM tbfakturbeli_item WHERE NoForm=@noForm GROUP BY KodeGudang, KodeBarang) t1
             SET tbqty.Qty=tbqty.Qty+t1.QtyT, tbqty.QtyReady=tbqty.QtyReady+t1.QtyR
             WHERE tbqty.KodeGudang=t1.KodeGudang AND tbqty.KodeBarang=t1.KodeBarang
             """);
-        await Run("UPDATE tbbarang SET bBaruBeli='1' WHERE Kode IN (SELECT KodeBarang FROM tbfakturbeli_item WHERE NoForm=@noForm)");
-        await Run("UPDATE tbfakturbeli SET bLunas=IF(TotalNET-JumlahVia1-JumlahVia2-FB_JUMLUNAS(NoForm,'')<=0,'1','0') WHERE NoForm=@noForm AND TipeForm='FB'");
-        await Run("""
+        await work.Run("UPDATE tbbarang SET bBaruBeli='1' WHERE Kode IN (SELECT KodeBarang FROM tbfakturbeli_item WHERE NoForm=@noForm)");
+        await work.Run("UPDATE tbfakturbeli SET bLunas=IF(TotalNET-JumlahVia1-JumlahVia2-FB_JUMLUNAS(NoForm,'')<=0,'1','0') WHERE NoForm=@noForm AND TipeForm='FB'");
+        await work.Run("""
             UPDATE tbfakturbeli SET
               TotalQty=(SELECT GROUP_CONCAT(QtySat SEPARATOR ', ') FROM
                          (SELECT CONCAT(SUM(tbitem.Qty)+'',' ',tbitem.Satuan) AS QtySat FROM tbfakturbeli_item AS tbitem WHERE tbitem.NoForm=@noForm GROUP BY tbitem.Satuan) AS tb1),
               TotalJenis=(SELECT IFNULL(COUNT(DISTINCT(tbitem.KodeBarang)),0) FROM tbfakturbeli_item AS tbitem WHERE tbitem.NoForm=@noForm)
             WHERE NoForm=@noForm
             """);
-        await Run("""
+        await work.Run("""
             UPDATE tbfakturbeli AS tbt, tbfakturbeli_item AS tbitem
             SET tbitem.NETDiskonItem=(tbitem.DiskonRp*tbitem.Qty)+tbitem.DiskonRp2,
                 tbitem.NETDiskonFaktur=IF(tbt.SubTotal=0,0,(tbitem.JumlahHarga-tbitem.DiskonRp2)*tbt.TotalDiskon2/tbt.SubTotal)
@@ -253,23 +399,93 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
             """);
         foreach (var sql in PurchaseHppSql.UpdateHpp().Concat(PurchaseHppSql.UpdatePurchasePrice()))
         {
-            await Run(sql);
+            await work.Run(sql);
         }
 
         // Faktur kredit tidak dijurnal saat simpan; TokoPro membuatnya saat posting.
-        await Run("UPDATE tbumum SET TglReposting=@tgl WHERE TglReposting>@tgl");
-        await Run("DELETE FROM tbju WHERE NoForm=CONCAT('FB/',@noForm)");
-        await Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('FB', @noForm, 1) ON DUPLICATE KEY UPDATE Versi=Versi+1");
+        await work.Run("UPDATE tbumum SET TglReposting=@tgl WHERE TglReposting>@tgl");
+        await work.Run("DELETE FROM tbju WHERE NoForm=CONCAT('FB/',@noForm)");
+        await work.Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('FB', @noForm, 1) ON DUPLICATE KEY UPDATE Versi=ABS(Versi)+1");
 
-        var summary = await Row("SELECT TotalQty, TotalJenis FROM tbfakturbeli WHERE NoForm=@noForm") ?? [];
-        var log = $"{Text(supplier["Nama"])}|{total.ToString("#,##0", CultureInfo.GetCultureInfo("id-ID"))}|{Text(summary["TotalQty"])} ({Text(summary["TotalJenis"])} jenis)";
-        await Run("""
-            INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
-            VALUES (@user, @komputer, 'Faktur Pembelian', CONCAT(@noForm,' [',DATE_FORMAT(@tgl,'%Y-%m-%d'),']'), 'BARU', CURDATE(), CURTIME(), @log, '')
-            """,
-            new() { ["user"] = userId, ["komputer"] = workstation, ["noForm"] = draft.NoForm, ["tgl"] = date, ["log"] = log });
+        var saved = await work.Row("SELECT KodePemasok, TotalNET, TotalQty, TotalJenis FROM tbfakturbeli WHERE NoForm=@noForm");
+        var summary = await SummaryAsync(work, saved!);
+        if (edit)
+        {
+            await LogAsync(work, userId, workstation, "UBAH", date, beforeLog,
+                $"{draft.NoForm} [{date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}]|{summary}");
+        }
+        else
+        {
+            await LogAsync(work, userId, workstation, "BARU", date, summary, "");
+        }
 
-        await transaction.CommitAsync(cancellationToken);
         return totals;
+    }
+
+    /// <summary>Satu koneksi dan satu transaksi; tanpa commit, semuanya dibatalkan.</summary>
+    private sealed class Work : IAsyncDisposable
+    {
+        private readonly MySqlConnection connection;
+        private readonly CancellationToken cancellationToken;
+        private MySqlTransaction transaction = null!;
+
+        private Work(MySqlConnection connection, string noForm, CancellationToken cancellationToken)
+        {
+            this.connection = connection;
+            this.cancellationToken = cancellationToken;
+            Parameters = new() { ["noForm"] = noForm };
+        }
+
+        public Dictionary<string, object?> Parameters { get; }
+
+        public static async Task<Work> OpenAsync(string connectionString, string noForm, CancellationToken cancellationToken)
+        {
+            var builder = new MySqlConnectionStringBuilder(connectionString) { AllowUserVariables = true };
+            var work = new Work(new MySqlConnection(builder.ConnectionString), noForm, cancellationToken);
+            await work.connection.OpenAsync(cancellationToken);
+            work.transaction = await work.connection.BeginTransactionAsync(cancellationToken);
+            return work;
+        }
+
+        private MySqlCommand Command(string sql, Dictionary<string, object?>? values)
+        {
+            var command = new MySqlCommand(sql, connection, transaction) { CommandTimeout = 300 };
+            foreach (var (name, value) in values ?? Parameters)
+            {
+                command.Parameters.AddWithValue("@" + name, value ?? DBNull.Value);
+            }
+
+            return command;
+        }
+
+        public async Task Run(string sql, Dictionary<string, object?>? values = null)
+        {
+            await using var command = Command(sql, values);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        public async Task<List<Dictionary<string, object>>> Rows(string sql, Dictionary<string, object?>? values = null)
+        {
+            await using var command = Command(sql, values);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var rows = new List<Dictionary<string, object>>();
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add(Enumerable.Range(0, reader.FieldCount).ToDictionary(reader.GetName, reader.GetValue, StringComparer.OrdinalIgnoreCase));
+            }
+
+            return rows;
+        }
+
+        public async Task<Dictionary<string, object>?> Row(string sql, Dictionary<string, object?>? values = null) =>
+            (await Rows(sql, values)).FirstOrDefault();
+
+        public Task CommitAsync() => transaction.CommitAsync(cancellationToken);
+
+        public async ValueTask DisposeAsync()
+        {
+            await transaction.DisposeAsync();
+            await connection.DisposeAsync();
+        }
     }
 }
