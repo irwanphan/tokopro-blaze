@@ -7,6 +7,7 @@ using TokoProBlaze.Blazor.Features.Akun.Services;
 using TokoProBlaze.Blazor.Features.Laporan.Services;
 using TokoProBlaze.Blazor.Features.Master.Services;
 using TokoProBlaze.Blazor.Features.Pembelian.Services;
+using TokoProBlaze.Blazor.Features.Penjualan.Services;
 using TokoProBlaze.Blazor.Features.Umum.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,6 +29,7 @@ AddApiClient(builder.Services, http => new CustomerApiClient(http));
 AddApiClient(builder.Services, http => new ProductApiClient(http));
 AddApiClient(builder.Services, http => new SupplierApiClient(http));
 AddApiClient(builder.Services, http => new PurchaseApiClient(http));
+AddApiClient(builder.Services, http => new SalesApiClient(http));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
