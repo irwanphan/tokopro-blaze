@@ -30,4 +30,6 @@ retur positif, retur melebihi faktur, tanpa akun, versi lama).
 
 Simpan baru sudah dibandingkan dengan TokoPro lama (`LB/26/12/000001`: faktur lunas dengan diskon 674, dipotong satu
 retur): semua tabel sama, beda hanya jam dan nama komputer di `tblog`.
-**Belum dibandingkan: ubah, hapus, dan pembayaran nol.**
+Ubah (`LB/26/12/000001` jadi 1.500.000 tanpa diskon) dan simpan lalu hapus (`LB/26/12/000002`) juga sudah
+dibandingkan, hasilnya sama.
+**Belum dibandingkan: pembayaran nol (retur menutup seluruh faktur) dan diskon lebih besar dari bayar.**
