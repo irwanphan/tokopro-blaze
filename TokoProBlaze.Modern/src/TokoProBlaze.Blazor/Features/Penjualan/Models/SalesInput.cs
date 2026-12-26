@@ -11,9 +11,10 @@ public sealed record SalesOptions(
 public sealed record SalesDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon, decimal DiskonRp, bool? Pajak, string? Pesanan, int PesananItem);
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
-    string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items);
+    string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false);
 public sealed record SalesTotals(
-    decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, string? Peringatan);
+    decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, string? Peringatan,
+    bool PerluPassword, List<string> DiskonBaris);
 
 public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak);
 public sealed record SalesOrder(
