@@ -23,13 +23,16 @@ internal sealed class PromoLine
 
 internal sealed record PromoBonus(string Barang, decimal Qty, string Satuan, string KodePromo, string KetPromo);
 
+/// <param name="DiskonFaktur">Persen diskon faktur dari promo; "" kalau tidak ada.</param>
+internal sealed record PromoResult(List<PromoBonus> Bonus, string DiskonFaktur);
+
 /// <summary>
-/// Promo diskon persen dan bonus barang dari tbbatasanpromosi, meniru tombol Promosi (klikPromosi/HitungPromosi) TokoPro lama.
-/// Promo jenis lain (mis. diskon faktur) ditolak bila bisa terpicu, supaya hasilnya tidak diam-diam beda.
+/// Promo diskon baris, diskon faktur persen, dan bonus barang dari tbbatasanpromosi, meniru tombol Promosi (klikPromosi/HitungPromosi) TokoPro lama.
+/// Promo jenis lain (mis. bonus jasa atau poin) ditolak bila bisa terpicu, supaya hasilnya tidak diam-diam beda.
 /// </summary>
 internal static class LegacySalesPromo
 {
-    public static async Task<List<PromoBonus>> ApplyAsync(Work work, IReadOnlyDictionary<string, object> customer, SalesDraft draft, List<PromoLine> lines, Func<PromoLine, decimal> net)
+    public static async Task<PromoResult> ApplyAsync(Work work, IReadOnlyDictionary<string, object> customer, SalesDraft draft, List<PromoLine> lines, Func<PromoLine, string, decimal> net)
     {
         var to = new Dictionary<string, string>
         {
@@ -46,6 +49,7 @@ internal static class LegacySalesPromo
             "SELECT * FROM tbbatasanpromosi WHERE TglDari<=@tgl AND TglSampai>=@tgl AND INSTR(Kode,'[2]')=0 ORDER BY Kode",
             new() { ["tgl"] = draft.TglForm.Date });
         var bonuses = new List<PromoBonus>();
+        var invoiceDiscount = "";
         foreach (var rule in rules)
         {
             var target = to.GetValueOrDefault(Text(rule["JenisKepada"]), "");
@@ -86,15 +90,18 @@ internal static class LegacySalesPromo
 
                 var byQty = condition == "KUANTITAS" && Text(rule[$"Syarat{level}_Satuan"]) == "Satuan 1"
                     && matched.All(l => Text(l.Item["Satuan2"]) == "");
-                var supported = bonus is "<DISC %>" or "<DISC +>"
-                    ? byQty && !combined
-                    : bonus == "BRG" && gabung is "" or "0" or "1" && (byQty || condition == "TOTAL NET");
+                var supported = bonus switch
+                {
+                    "<DISC %>" or "<DISC +>" => byQty && !combined,
+                    "BRG" or "<DISC FAKTUR>" => gabung is "" or "0" or "1" && (byQty || condition == "TOTAL NET"),
+                    _ => false,
+                };
                 supported = supported && !code.Contains(':') && second is null;
                 if (!supported)
                 {
                     var least = multiple ? Math.Max(from, per) : from;
                     var reachable = condition == "TOTAL NET"
-                        ? matched.Sum(net) >= least
+                        ? matched.Sum(l => net(l, "")) >= least
                         : matched.Sum(l => l.Qty) >= least;
                     if (reachable) throw Unsupported(code);
                     continue;
@@ -106,13 +113,35 @@ internal static class LegacySalesPromo
                 foreach (var unit in units)
                 {
                     // Total belanja = jumlah baris sesudah diskon dan pajak, seperti JumlahHargaNET di grid TokoPro.
-                    var measure = condition == "TOTAL NET" ? unit.Sum(net) : Math.Floor(unit.Sum(l => l.Qty));
-                    if (measure < from || measure > until) continue;
+                    var measure = condition == "TOTAL NET" ? unit.Sum(l => net(l, "")) : Math.Floor(unit.Sum(l => l.Qty));
+                    bool Reached(decimal value) => value >= from && value <= until;
+                    decimal Times(decimal value) => multiple && per != 0 ? Math.Truncate(value / per) : 1;
+                    // Sesudah diskon faktur, TokoPro tidak selalu menghitung ulang nilai baris; hasil di dekat batas ditolak.
+                    if (condition == "TOTAL NET" && invoiceDiscount != "")
+                    {
+                        var after = unit.Sum(l => net(l, invoiceDiscount));
+                        if (Reached(after) != Reached(measure) || Times(after) != Times(measure)) throw Unsupported(code);
+                    }
+
+                    if (!Reached(measure)) continue;
+
+                    if (bonus == "<DISC FAKTUR>")
+                    {
+                        if (!decimal.TryParse(amount.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent) || percent > 100)
+                        {
+                            throw Unsupported(code);
+                        }
+
+                        // Berlaku untuk seluruh faktur; TokoPro menandainya di baris pertama.
+                        invoiceDiscount = amount;
+                        if (!lines[0].DiscPromo.Contains("#DISC_FAK")) lines[0].DiscPromo += "#DISC_FAK";
+                        if (!lines[0].KodePromo.Contains("#" + code)) lines[0].KodePromo += "#" + code;
+                        continue;
+                    }
 
                     if (bonus == "BRG")
                     {
-                        var times = multiple && per != 0 ? Math.Truncate(measure / per) : 1;
-                        var free = times * decimal.Parse(amount.Replace(',', '.'), CultureInfo.InvariantCulture);
+                        var free = Times(measure) * decimal.Parse(amount.Replace(',', '.'), CultureInfo.InvariantCulture);
                         if (free <= 0) continue;
 
                         bonuses.Add(new PromoBonus(Text(rule[$"Bonus{level}_Value"]), free, Text(rule[$"Bonus{level}_Satuan"]),
@@ -146,7 +175,7 @@ internal static class LegacySalesPromo
             }
         }
 
-        return bonuses;
+        return new PromoResult(bonuses, invoiceDiscount);
     }
 
     /// <summary>Membuang tambahan "+x" dari promo sebelumnya, supaya tidak dobel saat dihitung ulang.</summary>
@@ -163,7 +192,7 @@ internal static class LegacySalesPromo
     }
 
     private static PurchaseRejectedException Unsupported(string code) =>
-        new($"Promo '{code}' belum didukung (mis. diskon faktur). Matikan Promo, atau simpan lewat TokoPro lama.");
+        new($"Promo '{code}' belum didukung (mis. bonus jasa atau poin). Matikan Promo, atau simpan lewat TokoPro lama.");
 
     private static string[] Values(object value) => Text(value).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     private static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
