@@ -18,21 +18,39 @@ public sealed class PurchaseApiClient(HttpClient httpClient)
         await httpClient.GetFromJsonAsync<List<PurchaseItemOption>>(
             $"/api/purchase-input/items?q={Uri.EscapeDataString(search ?? "")}", cancellationToken) ?? [];
 
-    public Task<(PurchaseTotals? Totals, string? Error)> PreviewAsync(PurchaseDraft draft) => SendAsync("preview", draft);
+    public Task<(PurchaseTotals? Totals, string? Error)> PreviewAsync(PurchaseDraft draft, int? versi) =>
+        SendAsync(versi is null ? "preview" : $"preview?versi={versi}", draft);
 
-    public Task<(PurchaseTotals? Totals, string? Error)> SaveAsync(PurchaseDraft draft) => SendAsync("save", draft);
+    public Task<(PurchaseTotals? Totals, string? Error)> SaveAsync(PurchaseDraft draft, int? versi) =>
+        SendAsync(versi is null ? "save" : $"update?versi={versi}", draft);
+
+    public async Task<(StoredPurchase? Invoice, string? Error)> LoadAsync(string no)
+    {
+        using var response = await httpClient.GetAsync($"/api/purchase-input/invoice?no={Uri.EscapeDataString(no)}");
+        return response.IsSuccessStatusCode
+            ? (await response.Content.ReadFromJsonAsync<StoredPurchase>(), null)
+            : (null, await ErrorAsync(response));
+    }
+
+    public async Task<string?> DeleteAsync(string no, int versi)
+    {
+        using var response = await httpClient.PostAsync($"/api/purchase-input/delete?no={Uri.EscapeDataString(no)}&versi={versi}", null);
+        return response.IsSuccessStatusCode ? null : await ErrorAsync(response);
+    }
 
     private async Task<(PurchaseTotals?, string?)> SendAsync(string action, PurchaseDraft draft)
     {
         using var response = await httpClient.PostAsJsonAsync($"/api/purchase-input/{action}", draft);
         if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<PurchaseTotals>(), null);
-        if (response.StatusCode == HttpStatusCode.BadRequest)
-        {
-            return (null, (await response.Content.ReadFromJsonAsync<ErrorReply>())?.Message ?? "Faktur ditolak.");
-        }
-
-        return (null, $"Server menjawab {(int)response.StatusCode}.");
+        return (null, await ErrorAsync(response));
     }
+
+    private static async Task<string> ErrorAsync(HttpResponseMessage response) => response.StatusCode switch
+    {
+        HttpStatusCode.BadRequest => (await response.Content.ReadFromJsonAsync<ErrorReply>())?.Message ?? "Faktur ditolak.",
+        HttpStatusCode.Forbidden => "Anda tidak punya hak melihat harga beli.",
+        _ => $"Server menjawab {(int)response.StatusCode}.",
+    };
 
     private sealed record NumberReply(string Number);
     private sealed record ErrorReply(string Message);
