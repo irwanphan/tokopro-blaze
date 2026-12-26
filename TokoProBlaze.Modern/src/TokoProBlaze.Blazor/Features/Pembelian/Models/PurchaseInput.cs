@@ -1,0 +1,24 @@
+namespace TokoProBlaze.Blazor.Features.Pembelian.Models;
+
+public sealed record PurchaseSupplier(string Kode, string Nama, string? KodeSyaratBayar, string? KodePajak, bool Inclusive);
+public sealed record PurchaseUnit(string Satuan, decimal Harga);
+public sealed record PurchaseItemOption(string Kode, string Nama, bool Pajak, string Satuan, List<PurchaseUnit> Units);
+public sealed record PurchaseOptions(
+    List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse);
+
+public sealed record PurchaseDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, decimal DiskonRp, bool? Pajak);
+public sealed record PurchaseDraft(
+    string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
+    string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items);
+public sealed record PurchaseTotals(decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah);
+
+/// <summary>Satu baris di layar input.</summary>
+public sealed class PurchaseLine
+{
+    public PurchaseItemOption? Item { get; set; }
+    public decimal Qty { get; set; } = 1;
+    public string Satuan { get; set; } = "";
+    public decimal Harga { get; set; }
+    public decimal DiskonRp { get; set; }
+    public bool Pajak { get; set; }
+}
