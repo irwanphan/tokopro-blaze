@@ -8,12 +8,19 @@ public sealed record SalesOptions(
     List<SalesCustomer> Customers, List<string> Salesmen, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes,
     List<string> Couriers, string Warehouse);
 
-public sealed record SalesDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon, decimal DiskonRp, bool? Pajak);
+public sealed record SalesDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon, decimal DiskonRp, bool? Pajak, string? Pesanan, int PesananItem);
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items);
 public sealed record SalesTotals(
     decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, string? Peringatan);
+
+public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak);
+public sealed record SalesOrder(
+    string NoForm, DateTime TglForm, string Salesman, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
+    decimal Diskon, string Catatan, List<SalesOrderLine> Lines, List<SalesItemOption> Items);
+
+public sealed record StoredSales(SalesDraft Draft, int Versi, List<SalesItemOption> Items);
 
 /// <summary>Satu baris di layar input.</summary>
 public sealed class SalesLine
@@ -25,4 +32,6 @@ public sealed class SalesLine
     public string Diskon { get; set; } = "";
     public decimal DiskonRp { get; set; }
     public bool Pajak { get; set; }
+    public string? Pesanan { get; set; }
+    public int PesananItem { get; set; }
 }
