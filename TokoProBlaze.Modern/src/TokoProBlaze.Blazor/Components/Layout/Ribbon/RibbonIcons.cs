@@ -44,8 +44,12 @@ public static class RibbonIcons
     public static readonly RenderFragment Inbox = Svg("<path d=\"M22 12h-6l-2 3H10L8 12H2\"/><path d=\"M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z\"/>");
     public static readonly RenderFragment Outbox = Svg("<path d=\"M22 12h-6l-2-3H10L8 12H2\"/><path d=\"M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z\"/>");
     public static readonly RenderFragment Cash = Svg("<rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"2\"/><path d=\"M2 10h20\"/>");
-    public static readonly RenderFragment Swap = Svg("<path d=\"M16 3h5v5M4 21V16M16 3l-4 4M8 21l4-4\"/><path d=\"M8 3H3v5M20 16v5h-5M8 3l4 4M16 21l-4-4\"/>");
+    public static readonly RenderFragment Swap = Svg("<path d=\"M4 8h15l-4-4M20 16H5l4 4\"/>");
     public static readonly RenderFragment Chart = Svg("<path d=\"M3 3v18h18\"/><path d=\"M7 16l4-4 4 4 5-7\"/>");
     public static readonly RenderFragment Book = Svg("<path d=\"M4 19.5A2.5 2.5 0 016.5 17H20\"/><path d=\"M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z\"/>");
     public static readonly RenderFragment Lock = Svg("<rect x=\"3\" y=\"11\" width=\"18\" height=\"11\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0110 0v4\"/>");
+    public static readonly RenderFragment Shield = Svg("<path d=\"M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z\"/>");
+    public static readonly RenderFragment Gear = Svg("<circle cx=\"12\" cy=\"12\" r=\"3\"/><circle cx=\"12\" cy=\"12\" r=\"7\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1\"/>");
+    public static readonly RenderFragment Theme = Svg("<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 000 18z\" fill=\"currentColor\"/>");
+    public static readonly RenderFragment Power = Svg("<path d=\"M12 3v9M6.6 6.6a8 8 0 1010.8 0\"/>");
 }
