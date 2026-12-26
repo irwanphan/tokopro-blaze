@@ -466,7 +466,20 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             var stock = await work.Row("SELECT IFNULL(SUM(QtyReady),0) QtyReady FROM tbqty WHERE KodeBarang=@barang AND KodeGudang=@gudang",
                 new() { ["barang"] = group.Key, ["gudang"] = draft.KodeGudang });
             var ready = Number(stock!["QtyReady"]);
-            Require(group.Sum(l => l.QtyK) <= ready, $"Stok '{group.First().Name}' tidak cukup (tersedia {ready:0.##}).");
+            // Dengan ProteksiPJ, baris yang tidak diambil dari pesanan tidak boleh memakai stok yang sudah dipesan.
+            var ordered = 0m;
+            if (settings.Contains("|ProteksiPJ|") && group.Any(l => l.Draft.Pesanan is null))
+            {
+                var waiting = await work.Row("""
+                    SELECT IFNULL(SUM(i.QtyK-i.QtyTerprosesK),0) N FROM tbpesanjual t, tbpesanjual_item i
+                    WHERE t.NoForm=i.NoForm AND t.bClosed='0' AND i.bClosed='0' AND i.QtyK>i.QtyTerprosesK AND i.KodeBarang=@barang
+                      AND t.Status<>'' AND t.Status<>'M'
+                    """, new() { ["barang"] = group.Key });
+                ordered = Number(waiting!["N"]);
+            }
+
+            Require(group.Sum(l => l.QtyK) <= ready - ordered,
+                $"Stok '{group.First().Name}' tidak cukup (tersedia {ready:0.##}{(ordered > 0 ? $", sudah dipesan {ordered:0.##}" : "")}).");
         }
 
         var subTotal = lines.Sum(l => l.Gross);
