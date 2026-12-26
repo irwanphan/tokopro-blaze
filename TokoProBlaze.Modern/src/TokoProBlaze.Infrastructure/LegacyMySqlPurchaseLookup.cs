@@ -36,25 +36,36 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
 
     public Task<List<PurchaseItemOption>> ItemsAsync(string search, CancellationToken cancellationToken) =>
         QueryAsync(
-            """
-            SELECT Kode, Nama, bPajakBeli, SatuanDef, HargaBeli_I, Satuan1, Satuan2, Satuan3, Satuan4, QtyBagi1, QtyBagi2, QtyBagi3
-            FROM tbbarang
-            WHERE IFNULL(bNonAktif,'0')<>'1' AND (Kode LIKE @q OR Nama LIKE @q)
-            ORDER BY Kode=@exact DESC, Nama LIMIT 30
-            """,
-            r =>
-            {
-                decimal[] factors = [Number(r, 9), Number(r, 10), Number(r, 11), 1];
-                var largest = factors[0] == 0 ? 1 : factors[0];
-                var price = Number(r, 4);
-                var units = Enumerable.Range(0, 4)
-                    .Where(i => Text(r, 5 + i) != "")
-                    .Select(i => new PurchaseUnit(Text(r, 5 + i), Math.Round(price * (factors[i] == 0 ? 1 : factors[i]) / largest, 2)))
-                    .ToList();
-                var preferred = units.FirstOrDefault(u => u.Satuan.Equals(Text(r, 3), StringComparison.OrdinalIgnoreCase)) ?? units.FirstOrDefault();
-                return new PurchaseItemOption(Text(r, 0), Text(r, 1), Flag(r, 2), preferred?.Satuan ?? "", units);
-            },
-            cancellationToken, ("q", "%" + search.Trim() + "%"), ("exact", search.Trim()));
+            ItemColumns + " WHERE IFNULL(bNonAktif,'0')<>'1' AND (Kode LIKE @q OR Nama LIKE @q) ORDER BY Kode=@exact DESC, Nama LIMIT 30",
+            MapItem, cancellationToken, ("q", "%" + search.Trim() + "%"), ("exact", search.Trim()));
+
+    /// <summary>Barang pada faktur tersimpan, termasuk yang sekarang sudah nonaktif.</summary>
+    public async Task<List<PurchaseItemOption>> ItemsByCodeAsync(IEnumerable<string> codes, CancellationToken cancellationToken)
+    {
+        var items = new List<PurchaseItemOption>();
+        foreach (var code in codes.Distinct())
+        {
+            items.AddRange(await QueryAsync(ItemColumns + " WHERE Kode=@kode", MapItem, cancellationToken, ("kode", code)));
+        }
+
+        return items;
+    }
+
+    private const string ItemColumns =
+        "SELECT Kode, Nama, bPajakBeli, SatuanDef, HargaBeli_I, Satuan1, Satuan2, Satuan3, Satuan4, QtyBagi1, QtyBagi2, QtyBagi3 FROM tbbarang";
+
+    private static PurchaseItemOption MapItem(MySqlDataReader r)
+    {
+        decimal[] factors = [Number(r, 9), Number(r, 10), Number(r, 11), 1];
+        var largest = factors[0] == 0 ? 1 : factors[0];
+        var price = Number(r, 4);
+        var units = Enumerable.Range(0, 4)
+            .Where(i => Text(r, 5 + i) != "")
+            .Select(i => new PurchaseUnit(Text(r, 5 + i), Math.Round(price * (factors[i] == 0 ? 1 : factors[i]) / largest, 2)))
+            .ToList();
+        var preferred = units.FirstOrDefault(u => u.Satuan.Equals(Text(r, 3), StringComparison.OrdinalIgnoreCase)) ?? units.FirstOrDefault();
+        return new PurchaseItemOption(Text(r, 0), Text(r, 1), Flag(r, 2), preferred?.Satuan ?? "", units);
+    }
 
     private async Task<List<T>> QueryAsync<T>(string sql, Func<MySqlDataReader, T> map, CancellationToken cancellationToken, params (string, object)[] parameters)
     {
