@@ -10,7 +10,7 @@
     <div>
         <a href="keuangan/pelunasan-piutang" class="text-sm text-sky-700">← Daftar pelunasan</a>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur satu pelanggan, dibayar lewat satu akun kas atau bank. Diskon, giro, uang muka dan lebih bayar masih lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur satu pelanggan, dibayar lewat satu akun kas atau bank. Diskon diisi nominalnya. Diskon persen, giro, uang muka dan lebih bayar masih lewat TokoPro lama.</p>
     </div>
 
     @if (saved is not null)
@@ -81,17 +81,17 @@
             }
             else
             {
-                <table class="w-full text-sm">
+                <table class="w-full text-sm [&_td]:px-1.5 [&_th]:px-1.5 [&_td]:whitespace-nowrap">
                     <thead>
                         <tr class="text-left text-slate-500">
                             <th class="py-1">Lunas</th>
                             <th>No. Faktur</th>
                             <th>Tanggal</th>
                             <th>Jatuh tempo</th>
-                            <th>Salesman</th>
                             <th class="text-right">Nilai faktur</th>
                             <th class="text-right">Sisa piutang</th>
                             <th class="pl-3 text-right">Jumlah bayar</th>
+                            <th class="pl-3 text-right">Diskon</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -100,36 +100,43 @@
                             var number = row.Invoice.NoFaktur;
                             <tr @key="number" class="border-t border-slate-100">
                                 <td class="py-1">
-                                    <input type="checkbox" aria-label="Lunasi @number" checked="@(row.Bayar == row.Invoice.Sisa)"
+                                    <input type="checkbox" aria-label="Lunasi @number" checked="@(row.Bayar + row.Diskon >= row.Invoice.Sisa)"
                                            disabled="@(row.Invoice.Halangan is not null)"
-                                           @onchange="e => row.Bayar = e.Value is true ? row.Invoice.Sisa : 0" />
+                                           @onchange="e => Settle(row, e.Value is true)" />
                                 </td>
                                 <td>
                                     @number
+                                    <div class="text-xs text-slate-500">@row.Invoice.Salesman</div>
                                     @if (row.Invoice.Halangan is not null)
                                     {
-                                        <div class="text-xs text-amber-700">@row.Invoice.Halangan</div>
+                                        <div class="whitespace-normal text-xs text-amber-700">@row.Invoice.Halangan</div>
                                     }
                                 </td>
                                 <td>@row.Invoice.TglForm.ToString("dd/MM/yyyy")</td>
                                 <td>@row.Invoice.JatuhTempo.ToString("dd/MM/yyyy")</td>
-                                <td>@row.Invoice.Salesman</td>
                                 <td class="text-right tabular-nums">@Money(row.Invoice.Total)</td>
                                 <td class="text-right tabular-nums">@Money(row.Invoice.Sisa)</td>
                                 <td class="pl-3 text-right">
-                                    <input type="number" min="0" step="any" aria-label="Jumlah bayar @number" class="@Field w-36 text-right"
+                                    <input type="number" min="0" step="any" aria-label="Jumlah bayar @number" class="@Field w-28 text-right"
                                            value="@(row.Bayar == 0 ? "" : row.Bayar.ToString("0.########", Invariant))"
                                            disabled="@(row.Invoice.Halangan is not null)"
-                                           @onchange="e => row.Bayar = decimal.TryParse(Text(e), System.Globalization.NumberStyles.Number, Invariant, out var v) ? v : 0" />
+                                           @onchange="e => row.Bayar = Amount(e)" />
+                                </td>
+                                <td class="pl-3 text-right">
+                                    <input type="number" min="0" step="any" aria-label="Diskon @number" class="@Field w-24 text-right"
+                                           value="@(row.Diskon == 0 ? "" : row.Diskon.ToString("0.########", Invariant))"
+                                           disabled="@(row.Invoice.Halangan is not null)"
+                                           @onchange="e => row.Diskon = Amount(e)" />
                                 </td>
                             </tr>
                         }
                     </tbody>
                     <tfoot>
                         <tr class="border-t border-slate-200 font-semibold">
-                            <td colspan="6" class="py-2">Total</td>
+                            <td colspan="5" class="py-2">Total</td>
                             <td class="text-right tabular-nums">@Money(rows.Sum(r => r.Invoice.Sisa))</td>
                             <td class="text-right tabular-nums">@Money(Total)</td>
+                            <td class="text-right tabular-nums">@Money(rows.Sum(r => r.Diskon))</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -139,6 +146,15 @@
         @if (problem is not null)
         {
             <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        @if (NeedsPassword)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                <label class="flex items-center gap-2">Diskon lebih besar dari jumlah bayar. Password pemeriksa pelunasan
+                    <input type="password" autocomplete="off" class="@Field" value="@password" @onchange="e => password = Text(e)" />
+                </label>
+            </div>
         }
 
         @if (confirmDelete)
@@ -176,6 +192,7 @@
     {
         public OpenInvoice Invoice { get; } = invoice;
         public decimal Bayar { get; set; }
+        public decimal Diskon { get; set; }
     }
 
     [SupplyParameterFromQuery] private string? No { get; set; }
@@ -194,6 +211,21 @@
     private int version;
 
     private decimal Total => rows?.Sum(r => r.Bayar) ?? 0;
+    private bool NeedsPassword => rows?.Any(r => r.Diskon > r.Bayar) == true;
+    private string password = "";
+
+    private static decimal Amount(ChangeEventArgs e) =>
+        decimal.TryParse(Text(e), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    /// <summary>Seperti centang di TokoPro: kekurangan bayar jadi diskon, atau sisa sesudah diskon jadi bayar.</summary>
+    private static void Settle(Row row, bool settled)
+    {
+        var due = row.Invoice.Sisa;
+        if (!settled) (row.Bayar, row.Diskon) = (0, 0);
+        else if (row.Bayar != 0) row.Diskon = Math.Max(due - row.Bayar, 0);
+        else if (row.Diskon != 0) row.Bayar = Math.Max(due - row.Diskon, 0);
+        else row.Bayar = due;
+    }
 
     private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
     private static string Money(decimal value) => value.ToString("#,##0.##", Indonesian);
@@ -234,8 +266,8 @@
         if (!string.IsNullOrEmpty(draft.KodeKolektor) && !loaded.Collectors.Contains(draft.KodeKolektor)) loaded.Collectors.Add(draft.KodeKolektor);
         (date, depositDate, customer, remark) = (draft.TglForm, draft.TglSetor, draft.KodePelanggan, draft.Catatan);
         (collector, account) = (draft.KodeKolektor ?? "", draft.KodeAkun);
-        var paid = draft.Items.ToDictionary(i => i.NoFaktur, i => i.Bayar);
-        rows = stored.Invoices.Select(i => new Row(i) { Bayar = paid.GetValueOrDefault(i.NoFaktur) }).ToList();
+        var paid = draft.Items.ToDictionary(i => i.NoFaktur);
+        rows = stored.Invoices.Select(i => new Row(i) { Bayar = paid.GetValueOrDefault(i.NoFaktur)?.Bayar ?? 0, Diskon = paid.GetValueOrDefault(i.NoFaktur)?.Diskon ?? 0 }).ToList();
         versi = stored.Versi;
         options = loaded;
     }
@@ -270,12 +302,12 @@
     {
         var current = ++version;
         if (customer == "") return;
-        var typed = rows?.ToDictionary(r => r.Invoice.NoFaktur, r => r.Bayar) ?? [];
+        var typed = rows?.ToDictionary(r => r.Invoice.NoFaktur) ?? [];
         try
         {
             var invoices = await Receipts.OpenInvoicesAsync(customer, date);
             if (current != version) return;
-            rows = invoices.Select(i => new Row(i) { Bayar = i.Halangan is null ? typed.GetValueOrDefault(i.NoFaktur) : 0 }).ToList();
+            rows = invoices.Select(i => new Row(i) { Bayar = i.Halangan is null ? typed.GetValueOrDefault(i.NoFaktur)?.Bayar ?? 0 : 0, Diskon = i.Halangan is null ? typed.GetValueOrDefault(i.NoFaktur)?.Diskon ?? 0 : 0 }).ToList();
             loadError = null;
         }
         catch (HttpRequestException ex)
@@ -290,11 +322,12 @@
         saving = true;
         saved = problem = null;
         var draft = new ReceiptDraft(noForm, date, depositDate, customer, collector == "" ? null : collector, account, remark,
-            rows.Where(r => r.Bayar != 0).Select(r => new ReceiptItem(r.Invoice.NoFaktur, r.Bayar)).ToList());
+            rows.Where(r => r.Bayar != 0 || r.Diskon != 0).Select(r => new ReceiptItem(r.Invoice.NoFaktur, r.Bayar, r.Diskon)).ToList());
         var total = Total;
         try
         {
-            problem = await Receipts.SaveAsync(draft, versi);
+            problem = await Receipts.SaveAsync(draft, versi, NeedsPassword && password != "" ? password : null);
+            password = "";
             if (problem is null && Editing)
             {
                 Nav.NavigateTo("keuangan/pelunasan-piutang");
