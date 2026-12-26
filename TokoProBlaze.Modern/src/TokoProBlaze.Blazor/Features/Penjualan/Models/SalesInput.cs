@@ -1,0 +1,28 @@
+namespace TokoProBlaze.Blazor.Features.Penjualan.Models;
+
+public sealed record SalesCustomer(
+    string Kode, string Nama, string? KodeSyaratBayar, string? KodePajak, bool Inclusive, string Salesman, string? KodeJasaKirim, string KodeHarga);
+public sealed record SalesUnit(string Satuan, decimal Harga, string Diskon, decimal DiskonRp);
+public sealed record SalesItemOption(string Kode, string Nama, bool Pajak, string Satuan, List<SalesUnit> Units);
+public sealed record SalesOptions(
+    List<SalesCustomer> Customers, List<string> Salesmen, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes,
+    List<string> Couriers, string Warehouse);
+
+public sealed record SalesDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon, decimal DiskonRp, bool? Pajak);
+public sealed record SalesDraft(
+    string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
+    string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items);
+public sealed record SalesTotals(
+    decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, string? Peringatan);
+
+/// <summary>Satu baris di layar input.</summary>
+public sealed class SalesLine
+{
+    public SalesItemOption? Item { get; set; }
+    public decimal Qty { get; set; } = 1;
+    public string Satuan { get; set; } = "";
+    public decimal Harga { get; set; }
+    public string Diskon { get; set; } = "";
+    public decimal DiskonRp { get; set; }
+    public bool Pajak { get; set; }
+}
