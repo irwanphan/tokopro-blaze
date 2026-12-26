@@ -3,8 +3,17 @@ using TokoProBlaze.Infrastructure;
 
 namespace TokoProBlaze.Api.Endpoints;
 
+/// <param name="Password">Password user berhak, hanya untuk diskon yang lebih besar dari bayarnya.</param>
+public sealed record ReceiptSaveRequest(ReceiptDraft Draft, string? Password);
+
 public static class ReceiptEndpoints
 {
+    private static async Task<string?> ApproverAsync(string? password, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
+        string.IsNullOrEmpty(password)
+            ? null
+            : await users.FindApproverAsync(password, "LL_PERIKSALUNAS", cancellationToken)
+                ?? throw new PurchaseRejectedException("Password salah atau usernya tidak berhak.");
+
     public static void MapReceipts(this RouteGroupBuilder api)
     {
         var receipts = api.MapGroup("/receipts");
@@ -18,10 +27,18 @@ public static class ReceiptEndpoints
             Results.Ok(await writer.ListAsync(from, to, cancellationToken)));
         receipts.MapGet("/item", (string no, LegacyMySqlReceiptWriter writer, CancellationToken cancellationToken) =>
             Guarded(() => writer.LoadAsync(no, cancellationToken)));
-        receipts.MapPost("/save", (ReceiptDraft draft, HttpContext http, LegacyMySqlReceiptWriter writer, CancellationToken cancellationToken) =>
-            Guarded(async () => new { total = await writer.SaveAsync(Clean(draft), http.UserId(), "BLAZE-WEB", cancellationToken) }));
-        receipts.MapPost("/update", (ReceiptDraft draft, int versi, HttpContext http, LegacyMySqlReceiptWriter writer, CancellationToken cancellationToken) =>
-            Guarded(async () => new { total = await writer.UpdateAsync(Clean(draft), versi, http.UserId(), "BLAZE-WEB", cancellationToken) }));
+        receipts.MapPost("/save", (ReceiptSaveRequest request, HttpContext http, LegacyMySqlReceiptWriter writer, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
+            Guarded(async () => new
+            {
+                total = await writer.SaveAsync(Clean(request.Draft), http.UserId(), "BLAZE-WEB",
+                    await ApproverAsync(request.Password, users, cancellationToken), cancellationToken),
+            }));
+        receipts.MapPost("/update", (ReceiptSaveRequest request, int versi, HttpContext http, LegacyMySqlReceiptWriter writer, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
+            Guarded(async () => new
+            {
+                total = await writer.UpdateAsync(Clean(request.Draft), versi, http.UserId(), "BLAZE-WEB",
+                    await ApproverAsync(request.Password, users, cancellationToken), cancellationToken),
+            }));
         receipts.MapPost("/delete", (string no, int versi, HttpContext http, LegacyMySqlReceiptWriter writer, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
