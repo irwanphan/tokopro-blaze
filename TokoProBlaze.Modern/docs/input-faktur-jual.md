@@ -8,7 +8,7 @@ Faktur kredit baru, mata uang utama, barang dikirim bersama faktur, pajak di lua
 
 Bisa juga diambil dari pesanan jual, seluruhnya atau sebagian.
 
-Belum didukung (simpan lewat TokoPro lama): promo selain diskon persen, paket, bayar langsung, biaya kirim,
+Belum didukung (simpan lewat TokoPro lama): promo selain diskon persen dan bonus barang, paket, bayar langsung, biaya kirim,
 diskon faktur persen, harga termasuk pajak, nomor seri, campuran barang kena dan tidak kena pajak.
 
 ## Tabel yang ditulis
@@ -34,7 +34,8 @@ menyimpan ulang dalam satu transaksi. Versi di `tbversiform` naik; hapus membuat
 Ditolak:
 
 - Faktur sudah dipakai kirim barang, penagihan, retur, pelunasan, credit note, atau lebih bayar.
-- Faktur memakai fitur di luar layar ini (bonus barang promo, paket, bayar langsung, diskon persen, dll.), supaya isinya tidak hilang.
+- Faktur memakai fitur di luar layar ini (paket, bayar langsung, diskon persen, dll.), supaya isinya tidak hilang.
+- Baris bonus yang tersimpan berbeda dengan hitungan promo (mis. diketik manual di TokoPro lama): tidak bisa diubah.
 - User tanpa hak ubah/hapus `FJ`, atau faktur sudah dicetak dan user tidak punya `LL_UBAHCETAK`.
 - Periode sudah tutup buku, atau faktur sudah diubah user lain.
 
@@ -60,10 +61,17 @@ limit piutang kalau pelanggan atau total faktur berubah.
 Centang **Promosi Penjualan** (sama dengan tombol di TokoPro lama; tidak diterapkan otomatis).
 Kode: `LegacySalesPromo`, aturan dari `tbbatasanpromosi`.
 
-- Yang didukung: `<DISC %>` (mengganti diskon baris) dan `<DISC +>` (menambah, mis. `8,25+3`), syarat kuantitas
-  satuan terkecil, tidak digabung.
-- Promo lain (bonus barang, diskon faktur, total belanja, gabungan, barang multi-satuan) membuat faktur ditolak
-  bila syaratnya bisa terpenuhi, supaya hasilnya tidak diam-diam berbeda.
+- Syarat yang didukung: kuantitas satuan terkecil, untuk barang satu satuan.
+- `<DISC %>` (mengganti diskon baris) dan `<DISC +>` (menambah, mis. `8,25+3`): tanpa gabung, dihitung per baris.
+- `BRG` (bonus barang): tanpa gabung (per baris) atau gabung 1 (qty semua barang dalam daftar promo dijumlahkan),
+  dengan atau tanpa kelipatan. Contoh: beli 24 gratis 1, dibeli 50 mendapat 2.
+- Baris bonus ditulis sesudah baris barang: `TingkatPromo='2'`, `KetPromo` berisi nomor baris pemicu (`#1#2`), harga
+  dari daftar harga pelanggan, diskon 100, jumlah 0. Stoknya berkurang dan ikut dicek.
+- Baris pemicu ditandai `TingkatPromo='1'`. Seperti TokoPro lama, saat gabung hanya baris dengan barang pertama di
+  daftar promo yang ditandai.
+- Bonus tidak diketik di layar; dihitung ulang setiap pratinjau dan simpan.
+- Promo lain (diskon faktur, total belanja, gabungan satuan, barang multi-satuan) membuat faktur ditolak bila
+  syaratnya bisa terpenuhi, supaya hasilnya tidak diam-diam berbeda.
 
 ## Verifikasi
 
@@ -82,6 +90,10 @@ FJ/26/12/000003 (`8,25+3`) dan FJ/26/12/000004 (`25`) dibuat di TokoPro lama den
 item, stok dan versi sama persis. Di layar: promo pada NP105 memberi 25%, disimpan dengan password, dibuka lagi lewat
 Ubah. Penolakan limit piutang diuji lewat mesin.
 
+FJ/26/12/000005 (CA001 30 + CA002 20, bonus CA001 2) dibuat di TokoPro lama, lalu ditiru: semua tabel sama persis,
+kecuali jam di log. Pada salinan: qty diubah lalu dikembalikan menghasilkan data yang sama, 23 pcs tanpa bonus,
+24 pcs bonus 1, bonus tanpa stok ditolak. Di layar: ubah, simpan, dan hapus faktur berbonus (stok kembali).
+
 ## Belum diverifikasi
 
 - Ubah dan hapus faktur yang sudah dicetak, dan ubah pelanggan atau tanggal pada faktur lama.
@@ -90,4 +102,5 @@ Ubah. Penolakan limit piutang diuji lewat mesin.
 - Persetujuan hanya menerima password; PIN sekali pakai TokoPro lama belum didukung.
 - Harga khusus per pelanggan (`tbhargaperpelanggan`, kosong di data contoh) belum dibaca.
 - Persetujuan limit piutang dengan password (database contoh memakai mode tolak).
-- Ubah faktur berpromo, dan promo pada faktur yang diambil dari pesanan.
+- Ubah faktur berpromo dibandingkan dengan TokoPro lama, dan promo pada faktur yang diambil dari pesanan.
+- Bonus tanpa gabung, bonus satuan besar, dan bonus pada faktur tanpa pajak.
