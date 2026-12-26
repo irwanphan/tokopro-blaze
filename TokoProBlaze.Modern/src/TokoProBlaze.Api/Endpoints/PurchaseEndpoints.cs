@@ -13,7 +13,7 @@ public static class PurchaseEndpoints
         Items = draft.Items ?? [],
     };
 
-    private static async Task<IResult> Guarded(Func<Task<PurchaseTotals>> action)
+    private static async Task<IResult> Guarded<T>(Func<Task<T>> action)
     {
         try
         {
@@ -40,8 +40,23 @@ public static class PurchaseEndpoints
             Results.Ok(new { number = await lookup.NextNumberAsync(date, cancellationToken) }));
         input.MapGet("/items", async (string? q, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
             Results.Ok(await lookup.ItemsAsync(q ?? "", cancellationToken)));
-        input.MapPost("/preview", (PurchaseDraft draft, LegacyMySqlPurchaseWriter writer, CancellationToken cancellationToken) =>
-            Guarded(() => writer.PreviewAsync(Clean(draft), cancellationToken)));
+        input.MapGet("/invoice", (string no, LegacyMySqlPurchaseWriter writer, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
+            Guarded(async () =>
+            {
+                var stored = await writer.LoadAsync(no, cancellationToken);
+                var items = await lookup.ItemsByCodeAsync(stored.Draft.Items.Select(i => i.KodeBarang), cancellationToken);
+                return new { stored.Draft, stored.Versi, Items = items };
+            }));
+        input.MapPost("/preview", (PurchaseDraft draft, int? versi, LegacyMySqlPurchaseWriter writer, CancellationToken cancellationToken) =>
+            Guarded(() => writer.PreviewAsync(Clean(draft), versi, cancellationToken)));
+        input.MapPost("/update", (PurchaseDraft draft, int versi, HttpContext http, LegacyMySqlPurchaseWriter writer, CancellationToken cancellationToken) =>
+            Guarded(() => writer.UpdateAsync(Clean(draft), versi, http.UserId(), "BLAZE-WEB", cancellationToken)));
+        input.MapPost("/delete", (string no, int versi, HttpContext http, LegacyMySqlPurchaseWriter writer, CancellationToken cancellationToken) =>
+            Guarded(async () =>
+            {
+                await writer.DeleteAsync(no, versi, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return new { no };
+            }));
         input.MapPost("/save", (PurchaseDraft draft, HttpContext http, LegacyMySqlPurchaseWriter writer, CancellationToken cancellationToken) =>
             Guarded(() => writer.SaveAsync(Clean(draft), http.UserId(), "BLAZE-WEB", cancellationToken)));
     }
