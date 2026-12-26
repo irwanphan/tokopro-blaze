@@ -1,7 +1,27 @@
 @page "/pembelian/faktur/detail"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject PurchaseApiClient Purchases
+@inject NavigationManager Nav
 
-<DetailDokumen Type="faktur-beli" Title="Faktur Pembelian" ListHref="pembelian/faktur" HeaderFields="Fields" No="@No" />
+@if (problem is not null)
+{
+    <div class="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+}
+@if (confirmVersion is not null)
+{
+    <div class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <span>Hapus faktur @Number? Stok dan harga beli dikembalikan, dan tidak bisa dibatalkan.</span>
+        <button type="button" class="rounded-lg bg-rose-600 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Delete">Ya, hapus</button>
+        <button type="button" class="rounded-lg px-3 py-1.5 ring-1 ring-slate-300" disabled="@busy" @onclick="() => confirmVersion = null">Batal</button>
+    </div>
+}
+
+<DetailDokumen Type="faktur-beli" Title="Faktur Pembelian" ListHref="pembelian/faktur" HeaderFields="Fields" No="@Number">
+    <Actions>
+        <a class="rounded-lg px-3 py-1.5 ring-1 ring-slate-300" href="pembelian/faktur/ubah?no=@Uri.EscapeDataString(Number)">Ubah</a>
+        <button type="button" class="rounded-lg px-3 py-1.5 text-rose-700 ring-1 ring-rose-300" disabled="@busy" @onclick="AskDelete">Hapus</button>
+    </Actions>
+</DetailDokumen>
 
 @code {
     private static readonly (string Label, string Key)[] Fields =
@@ -11,5 +31,51 @@
         ("Biaya kirim", "BiayaKirim"), ("Total nett", "TotalNET"), ("Catatan", "Catatan"),
     ];
 
-    [SupplyParameterFromQuery] private string No { get; set; } = "";
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    // Saat berpindah halaman, komponen digambar sekali lagi dengan query yang sudah kosong.
+    private string Number => No ?? "";
+
+    private int? confirmVersion;
+    private string? problem;
+    private bool busy;
+
+    // Diperiksa dulu, supaya alasan penolakan muncul sebelum user diminta konfirmasi.
+    private async Task AskDelete()
+    {
+        busy = true;
+        confirmVersion = null;
+        try
+        {
+            var (invoice, error) = await Purchases.LoadAsync(Number);
+            confirmVersion = invoice?.Versi;
+            problem = error;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak bisa dihubungi: {ex.Message}";
+        }
+        busy = false;
+    }
+
+    private async Task Delete()
+    {
+        if (busy || confirmVersion is not { } versi) return;
+        busy = true;
+        try
+        {
+            problem = await Purchases.DeleteAsync(Number, versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo("pembelian/faktur");
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftar faktur sebelum mencoba lagi.";
+        }
+        confirmVersion = null;
+        busy = false;
+    }
 }
