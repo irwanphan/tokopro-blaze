@@ -125,7 +125,7 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
 
         var items = await work.Row(
             "SELECT CONCAT('<item>',GROUP_CONCAT(CONCAT(KodeBarang,'=',Qty+'',' ',Satuan) SEPARATOR ';'),'</item>') item FROM tbreturjual_item WHERE NoForm=@noForm ORDER BY NoItem");
-        var log = $"{await SummaryAsync(work, header)}|{Text(items!["item"])}";
+        var log = $"{noForm} [{date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}]|{await SummaryAsync(work, header)}|{Text(items!["item"])}";
 
         await work.Run("UPDATE tbbg SET TipeFormOUT='', NoFormOUT='', Kepada='' WHERE TipeFormOUT='RJ' AND NoFormOUT=@noForm");
         await TakeBackStockAsync(work);
@@ -399,7 +399,7 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
         var afterDiscount = subTotal - discount;
         var anyTaxed = lines[0].Taxed;
         var dpp = taxCode is null ? 0 : anyTaxed ? Math.Round(afterDiscount * factor) : Math.Round(afterDiscount);
-        var taxTotal = anyTaxed ? Math.Round(afterDiscount * percent * factor / 100) : 0;
+        var taxTotal = anyTaxed ? Money(afterDiscount * percent * factor / 100) : 0;
         var total = afterDiscount + taxTotal;
 
         var totals = new SalesReturnTotals(subTotal, discount, dpp, taxTotal, total);
