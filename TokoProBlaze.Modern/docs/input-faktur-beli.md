@@ -131,3 +131,24 @@ dengan simpan tanpa menulis, jadi total di layar sama dengan yang tersimpan.
 Diuji lewat browser ke `dbnjalocal_baru`: faktur dengan isi yang sama dengan 000003
 tersimpan sebagai FB/26/12/000004 dengan total dan nilai per baris yang sama.
 
+## Ubah dan hapus
+
+Layar: tombol "Ubah" dan "Hapus" di halaman detail faktur beli.
+
+Dibandingkan dengan TokoPro lama (26 Des 2026): ubah qty FB/26/12/000003 lalu hapus
+FB/26/12/000002. Faktur, item, stok, master barang, `tbversiform` dan teks log sama.
+
+Urutan ubah: header, harga beli dihitung tanpa faktur ini, stok lama ditarik, item diganti,
+stok, HPP dan harga beli. Hapus menandai `tbversiform.Versi` menjadi -(versi+1).
+Versi juga dipakai untuk menolak simpan kalau faktur sudah diubah user lain.
+
+Ditolak: faktur yang sudah dipakai Terima Barang, Retur, Pelunasan Hutang atau Debit Note;
+serta faktur dengan isian di luar layar (pembayaran langsung, biaya kirim, diskon persen,
+nomor faktur pajak, pajak inclusive, catatan per barang, PB/TB/KN, gudang per baris).
+Nomor faktur tidak bisa diganti. Tanggal nota pemasok dipertahankan.
+
+Belum ada patokannya:
+
+- Nomor yang pernah dihapus lalu dipakai lagi (versi dibuat positif, dugaan).
+- Hapus faktur yang tidak punya baris di `tbversiform` (ditulis -1, dugaan).
+
