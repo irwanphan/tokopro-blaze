@@ -6,13 +6,19 @@ public sealed record PurchaseItemOption(string Kode, string Nama, bool Pajak, st
 public sealed record PurchaseOptions(
     List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse);
 
-public sealed record PurchaseDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, decimal DiskonRp, bool? Pajak);
+public sealed record PurchaseDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, decimal DiskonRp, bool? Pajak,
+    string? Pesanan = null, int PesananItem = 0);
 public sealed record PurchaseDraft(
     string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items, string NoFakturPajak = "");
 public sealed record PurchaseTotals(decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah);
 
 public sealed record StoredPurchase(PurchaseDraft Draft, int Versi, List<PurchaseItemOption> Items);
+
+public sealed record PurchaseOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, decimal DiskonRp, bool Pajak);
+public sealed record PurchaseOrder(
+    string NoForm, DateTime TglForm, string KodeGudang, string? KodePajak, decimal Diskon,
+    List<PurchaseOrderLine> Lines, List<PurchaseItemOption> Items);
 
 /// <summary>Satu baris di layar input.</summary>
 public sealed class PurchaseLine
@@ -23,4 +29,6 @@ public sealed class PurchaseLine
     public decimal Harga { get; set; }
     public decimal DiskonRp { get; set; }
     public bool Pajak { get; set; }
+    public string? Pesanan { get; set; }
+    public int PesananItem { get; set; }
 }
