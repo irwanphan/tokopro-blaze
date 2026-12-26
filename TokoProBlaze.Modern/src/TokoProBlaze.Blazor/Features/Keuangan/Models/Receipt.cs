@@ -6,4 +6,6 @@ public sealed record ReceiptDraft(
 public sealed record OpenInvoice(string NoFaktur, DateTime TglForm, DateTime JatuhTempo, string Salesman, decimal Total, decimal Sisa, string? Halangan);
 public sealed record ReceiptCustomer(string Kode, string Nama);
 public sealed record ReceiptAccount(string Kode, string Nama);
+public sealed record ReceiptRow(string NoForm, DateTime TglForm, DateTime TglSetor, string Pelanggan, string Kolektor, string Akun, decimal Total, decimal Diskon, string Catatan);
+public sealed record StoredReceipt(ReceiptDraft Draft, int Versi, List<OpenInvoice> Invoices);
 public sealed record ReceiptOptions(List<ReceiptCustomer> Customers, List<ReceiptAccount> Accounts, List<string> Collectors, bool WajibKolektor);
