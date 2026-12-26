@@ -141,13 +141,13 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         var company = await ReadCompanyAsync(work);
         var plain = Text(header["TipeKirim"]) == "I" && Text(header["KodeMU"]) == Text(company["KodeMU"])
             && Text(header["bHutangAwal"]) is not ("1" or "True") && Text(header["bInclusive"]) is not ("1" or "True")
-            && new[] { "Diskon2", "TipePilih", "MemprosesPB", "MemprosesTB", "MemprosesKN", "NoFakturPajak", "KodeJasaKirim", "TipeFormUseOverpay", "NoPrefix" }
+            && new[] { "Diskon2", "TipePilih", "MemprosesPB", "MemprosesTB", "MemprosesKN", "NoFakturPajak", "TipeFormUseOverpay", "NoPrefix" }
                 .All(column => Text(header[column]) == "")
             && new[] { "BiayaKirim", "JumlahVia1", "JumlahVia2", "JumlahSaldo", "JumlahOverpay", "TotalFBK" }
                 .All(column => Number(header[column]) == 0);
         Require(plain && await work.Row("""
             SELECT NoItem FROM tbfakturbeli_item WHERE NoForm=@noForm AND (IFNULL(Diskon,'')<>'' OR IFNULL(DiskonRp2,0)<>0
-              OR IFNULL(CatatanItem,'')<>'' OR IFNULL(JumlahFBK,0)<>0 OR PB_Terproses IS NOT NULL OR TB_Terproses IS NOT NULL
+              OR IFNULL(CatatanItem,'')<>'' OR IFNULL(TglExpired,'9999-12-31')<>'9999-12-31' OR IFNULL(JumlahFBK,0)<>0 OR PB_Terproses IS NOT NULL OR TB_Terproses IS NOT NULL
               OR KN_Terproses IS NOT NULL OR KodeGudang<>(SELECT KodeGudang FROM tbfakturbeli WHERE NoForm=@noForm)) LIMIT 1
             """) is null,
             "Faktur ini memakai fitur yang belum didukung; ubah atau hapus lewat TokoPro lama.");
@@ -270,8 +270,8 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
                 [Number(row["QtyBagi1"]), Number(row["QtyBagi2"]), Number(row["QtyBagi3"]), 1]);
 
             Require(item.Type is "BRG" or "NON" or "JAS", $"Tipe barang '{item.Type}' belum didukung.");
-            Require(Text(row["bSerialNumber"]) is not ("1" or "True") && Text(row["bTglExpired"]) is not ("1" or "True"),
-                $"'{item.Name}' memakai nomor seri atau tanggal kedaluwarsa; belum didukung.");
+            // Barang bertanggal kedaluwarsa disimpan tanpa tanggal, sama seperti TokoPro lama bila kolomnya dikosongkan.
+            Require(Text(row["bSerialNumber"]) is not ("1" or "True"), $"'{item.Name}' memakai nomor seri; belum didukung.");
             Require(draftItem.Qty > 0, "Qty belum diisi.");
             Require(draftItem.HargaSatuan >= 0 && draftItem.DiskonRp >= 0 && draftItem.DiskonRp <= draftItem.HargaSatuan, "Harga atau diskon salah.");
             var unit = Array.FindIndex(item.Units, u => u != "" && u.Equals(draftItem.Satuan, StringComparison.OrdinalIgnoreCase));
@@ -309,8 +309,15 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         // Tanggal nota pemasok tidak ada di layar; saat ubah dipertahankan.
         var supplierDate = before is null ? date : Convert.ToDateTime(before["TglPemasok"], CultureInfo.InvariantCulture).Date;
 
+        // Jasa kirim mengikuti data pemasok; saat ubah dengan pemasok yang sama, isian lama dipertahankan.
+        var courierSource = before is not null && Text(before["KodePemasok"]) == draft.KodePemasok
+            ? before
+            : await work.Row("SELECT KodeJasaKirim FROM tbpemasok WHERE Kode=@kode", new() { ["kode"] = draft.KodePemasok });
+        var courier = courierSource is null ? "" : Text(courierSource["KodeJasaKirim"]);
+
         var header = new Dictionary<string, object?>(work.Parameters)
         {
+            ["jasaKirim"] = courier == "" ? null : courier,
             ["tglPemasok"] = supplierDate,
             ["nota"] = draft.NotaPemasok, ["sb"] = draft.KodeSyaratBayar, ["pemasok"] = draft.KodePemasok,
             ["gudangFaktur"] = draft.KodeGudang, ["pajak"] = draft.KodePajak, ["persen"] = percentText,
@@ -325,7 +332,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
 
         await work.Run("""
             UPDATE tbfakturbeli SET TglForm=@tgl, TglPemasok=@tglPemasok, NoPrefix='', NotaPemasok=@nota, NoFakturPajak='', KodeSB=@sb, KodePemasok=@pemasok,
-              KodeGudang=@gudangFaktur, KodeJasaKirim=NULL, TipeKirim='I', StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
+              KodeGudang=@gudangFaktur, KodeJasaKirim=@jasaKirim, TipeKirim='I', StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
               SubTotal=@sub, Diskon2='', TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
               DPP=@dpp, TotalPajak=@totalPajak, BiayaKirim=0, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan,
               TipePilih='', MemprosesPB='', MemprosesTB='', MemprosesKN='', bLunas='0',
