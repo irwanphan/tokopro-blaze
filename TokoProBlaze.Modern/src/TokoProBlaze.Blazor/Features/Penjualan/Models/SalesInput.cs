@@ -14,7 +14,8 @@ public sealed record SalesDraft(
     string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false);
 public sealed record SalesTotals(
     decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, string? Peringatan,
-    bool PerluPassword, List<string> DiskonBaris);
+    bool PerluPassword, List<string> DiskonBaris, List<SalesBonus> Bonus);
+public sealed record SalesBonus(string KodeBarang, string Nama, decimal Qty, string Satuan, string Promo);
 
 public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak);
 public sealed record SalesOrder(
