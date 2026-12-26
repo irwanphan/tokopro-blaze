@@ -10,6 +10,7 @@ public static class PurchaseEndpoints
         NoForm = draft.NoForm?.Trim() ?? "",
         NotaPemasok = draft.NotaPemasok?.Trim() ?? "",
         Catatan = draft.Catatan?.Trim() ?? "",
+        NoFakturPajak = draft.NoFakturPajak?.Trim() ?? "",
         Items = draft.Items ?? [],
     };
 
