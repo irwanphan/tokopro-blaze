@@ -9,7 +9,7 @@ public sealed record SalesDraftItem(
 /// <summary>Faktur jual baru: kredit, mata uang utama, dikirim bersama faktur, promo diskon dan bonus barang.</summary>
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
-    string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false);
+    string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false, string NoPO = "");
 
 /// <param name="DiskonBaris">Diskon tiap baris sesudah promo.</param>
 public sealed record SalesTotals(
