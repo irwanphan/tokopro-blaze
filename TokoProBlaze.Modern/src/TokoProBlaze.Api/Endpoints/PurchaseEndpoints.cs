@@ -41,6 +41,8 @@ public static class PurchaseEndpoints
             Results.Ok(new { number = await lookup.NextNumberAsync(date, cancellationToken) }));
         input.MapGet("/items", async (string? q, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
             Results.Ok(await lookup.ItemsAsync(q ?? "", cancellationToken)));
+        input.MapGet("/orders", async (string supplier, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
+            Results.Ok(await lookup.OpenOrdersAsync(supplier, cancellationToken)));
         input.MapGet("/invoice", (string no, LegacyMySqlPurchaseWriter writer, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
