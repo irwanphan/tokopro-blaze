@@ -1,0 +1,93 @@
+# Rancangan input Faktur Beli (tahap 1)
+
+Status: rancangan, belum ada kode. Sumber: `SIMPAN` di `Transaksi/frmFakturBeli.vb` dan `docs/alur-pembelian.md`.
+
+## Lingkup tahap 1
+
+Masuk: faktur **baru**, mata uang utama, kredit (belum dibayar), tanpa pesanan/penerimaan/konsinyasi,
+tipe terima **I** (diterima dengan faktur) saja, diskon dan pajak
+(termasuk/belum termasuk harga), syarat bayar.
+
+Belum: ubah dan hapus, pembayaran tunai/transfer/giro, DP dan overpay, debet note, biaya-biaya,
+nomor seri, mata uang asing, proyek, aset tetap.
+
+Aplikasi harus **menolak** menyimpan kalau database memakai approval atau fitur lain yang belum
+ditangani, bukan menyimpan sebagian.
+
+## Validasi (dari TokoPro lama)
+
+- No Form terisi dan belum dipakai; Nota Pemasok belum ada.
+- Pemasok, gudang, mata uang dan minimal satu barang terisi.
+- Qty terisi, satuan sesuai barang, Total Nett tidak minus.
+
+## Yang ditulis saat simpan, berurutan
+
+1. `INSERT` kepala `tbfakturbeli` (`TipeForm='FB'`), lalu `UPDATE` semua kolomnya.
+2. `tbfakturpajak` mengikuti nomor dan tanggal.
+3. Termin, jatuh tempo dan diskon syarat bayar dari `tbsyaratbayar`.
+4. Baris `tbfakturbeli_item`.
+5. Padanan `QTY_RETURN` lalu `QTY_CALC` (stok).
+6. Padanan `UpdateHPP` dan `UpdateHargaBeli`.
+7. Padanan `PostingGL` (jurnal `tbju`).
+8. Catatan log.
+
+Semuanya dalam **satu transaksi**. Fungsi `cKSP` hanya ada di DLL, jadi ditulis ulang dari hasil
+dekompilasi dan harus dibuktikan sama lewat perbandingan.
+
+## Cara membuktikan
+
+Dua salinan database dengan isi awal sama: `dbnjalocal_lama` diisi lewat TokoPro lama,
+`dbnjalocal_baru` lewat Blazor. Faktur yang sama diinput di keduanya, lalu semua tabel dibandingkan.
+Perbedaan yang boleh hanya waktu dan catatan log.
+
+Kasus minimal: satu barang tanpa pajak; beberapa barang dengan diskon dan pajak belum termasuk;
+pajak sudah termasuk; satuan kedua; tanggal mundur (HPP dihitung ulang).
+
+## Patokan 1: barang non-stok (26/12/2026)
+
+`FB/26/12/000001` diinput lewat TokoPro lama di `dbnjalocal_lama`: barang `CB` (tipe `NON`), qty 1,
+kredit, tanpa nilai pajak. Seluruh perubahan dibanding database asli:
+
+| Tabel | Perubahan |
+|---|---|
+| `tbfakturbeli` | 1 baris baru. `StatusKirim='P'`, `Termin`/`JatuhTempo` dari syarat bayar pemasok, `KodePajak` tetap terisi walau pajak 0, `TotalJenis='1'`, `TotalQty='1 .'` |
+| `tbfakturbeli_item` | 1 baris baru. `bClosed='1'`, `QtyK`=`QtyTerimaK`=qty, `HargaBeliNET` terisi, `TglExpired=9999-12-31` |
+| `tbbarang` | `HargaBeli_I`, `HargaBeli_NET`, `HargaBeli_FBK` = harga beli; `bBaruBeli='1'` |
+| `tbversiform` | baris baru `FB`, `Versi=1` |
+| `tblog` | catatan `BARU` berisi pemasok, total, dan ringkasan qty |
+| `tbextra` | tanggal auto-update daftar harga (bukan bagian simpan faktur) |
+
+Tidak berubah: `tbqty`, `tbju`, `tbfakturpajak`. Ini karena barangnya non-stok, jadi stok, HPP dan
+jurnal **belum** punya patokan.
+
+## Pemakaian di data nyata (2.440 faktur beli)
+
+Semua tipe `I` dan semua berjurnal. 1.801 berpajak, tidak ada yang pajaknya termasuk harga,
+201 berdiskon faktur, 35 dibayar langsung, 31 memakai biaya-biaya.
+
+## Patokan 2: barang stok dengan PPN 12% DPP nilai lain (26/12/2026)
+
+`FB/26/12/000002`: barang `BX010`, 5 PCS x 37.216, kredit.
+
+| Angka | Nilai | Cara hitung |
+|---|---|---|
+| `SubTotal` | 186.080 | qty x harga |
+| `DPP` | 170.573 | subtotal x `tbpajak.FaktorNilaiLain` (11/12), dibulatkan |
+| `TotalPajak` | 20.469 | DPP sebelum dibulatkan x 12%, dibulatkan |
+| `TotalNET` | 206.549 | subtotal + pajak (bukan DPP + pajak) |
+
+Item: `bPajak='1'`, `JumlahHargaNET`=206.549, `HargaBeliNET`=186.080 (tanpa pajak),
+`HargaSatuanK`=41.310 (dengan pajak, dibulatkan), `HPPK`=37.216 (tanpa pajak),
+`AvgHargaBeliK`=41.309,8 (dengan pajak), `QtyR`=`QtyT`=5.
+
+Selain yang tercatat di patokan 1:
+
+- `tbqty`: `Qty` dan `QtyReady` barang di gudang itu bertambah 5.
+- `tbbarang`: `HargaBeli_VI`, `HargaBeli_NET`, `HargaBeli_FBK` = 41.309,8.
+
+## Jurnal tidak dibuat saat simpan faktur kredit
+
+`SIMPAN` menghapus `tbju` faktur itu, lalu memanggil `PostingGL` **hanya** jika ada pembayaran
+tunai atau bank (`JumlahVia1 + JumlahVia2 <> 0`), dengan catatan "Perlu posting...". Faktur kredit
+dijurnal belakangan oleh proses posting/reposting TokoPro. Karena tahap 1 hanya kredit, **tahap 1
+tidak menulis jurnal**.
