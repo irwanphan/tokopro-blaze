@@ -34,4 +34,5 @@ nomor seri, PPN dibebaskan, harga termasuk pajak, faktur mata uang asing, dan pe
   Semua tabel sama; beda hanya jam dan nama komputer di `tblog`.
 - Ubah dibandingkan: qty ME032 12 → 6 (total 1.434.464). Semua tabel sama, termasuk isi log `UBAH`.
   Di TokoPro lama qty retur hanya bisa diubah lewat tombol "…" di No Faktur.
-- Hapus belum dibandingkan dengan TokoPro lama.
+- Hapus dibandingkan: semua tabel sama. Awalan nomor dan tanggal di log `HAPUS` sempat tertinggal, sudah diperbaiki
+  (juga di Retur Beli).
