@@ -8,7 +8,7 @@ Faktur kredit baru, mata uang utama, barang dikirim bersama faktur, pajak di lua
 
 Bisa juga diambil dari pesanan jual, seluruhnya atau sebagian.
 
-Belum didukung (simpan lewat TokoPro lama): promo, paket, bayar langsung, biaya kirim,
+Belum didukung (simpan lewat TokoPro lama): promo selain diskon persen, paket, bayar langsung, biaya kirim,
 diskon faktur persen, harga termasuk pajak, nomor seri, campuran barang kena dan tidak kena pajak.
 
 ## Tabel yang ditulis
@@ -34,11 +34,12 @@ menyimpan ulang dalam satu transaksi. Versi di `tbversiform` naik; hapus membuat
 Ditolak:
 
 - Faktur sudah dipakai kirim barang, penagihan, retur, pelunasan, credit note, atau lebih bayar.
-- Faktur memakai fitur di luar layar ini (promo, paket, bayar langsung, diskon persen, dll.), supaya isinya tidak hilang.
+- Faktur memakai fitur di luar layar ini (bonus barang promo, paket, bayar langsung, diskon persen, dll.), supaya isinya tidak hilang.
 - User tanpa hak ubah/hapus `FJ`, atau faktur sudah dicetak dan user tidak punya `LL_UBAHCETAK`.
 - Periode sudah tutup buku, atau faktur sudah diubah user lain.
 
-Saat ubah, password jatuh tempo hanya diminta lagi kalau pelanggan atau tanggal jatuh temponya berubah.
+Saat ubah, password jatuh tempo hanya diminta lagi kalau pelanggan atau tanggal jatuh temponya berubah; password
+limit piutang kalau pelanggan atau total faktur berubah.
 
 ## Aturan
 
@@ -50,7 +51,19 @@ Saat ubah, password jatuh tempo hanya diminta lagi kalau pelanggan atau tanggal 
 - Jatuh tempo: kalau pelanggan punya faktur lewat tempo dan `BilaOverduePiutang=2`, simpan butuh password user
   berhak `LL_OVERPAYPIUTANG`; dicatat di `tblog` sebagai `PERMIT`. Nilai 4 menolak.
 - Stok tidak boleh minus, apa pun pengaturan TokoPro.
-- Melebihi limit piutang ditolak.
+- Limit piutang dari `tblimitpiutang`: piutang faktur dan aset dikurangi retur, ditambah giro belum cair bila
+  `bOverlimitCekBG`, ditambah total faktur. Tindakannya menurut `iTransaksi_BilaOverlimitPiutang` (2 password,
+  3 diabaikan, 4 tolak; 1 hanya peringatan).
+
+## Promo
+
+Centang **Promosi Penjualan** (sama dengan tombol di TokoPro lama; tidak diterapkan otomatis).
+Kode: `LegacySalesPromo`, aturan dari `tbbatasanpromosi`.
+
+- Yang didukung: `<DISC %>` (mengganti diskon baris) dan `<DISC +>` (menambah, mis. `8,25+3`), syarat kuantitas
+  satuan terkecil, tidak digabung.
+- Promo lain (bonus barang, diskon faktur, total belanja, gabungan, barang multi-satuan) membuat faktur ditolak
+  bila syaratnya bisa terpenuhi, supaya hasilnya tidak diam-diam berbeda.
 
 ## Verifikasi
 
@@ -65,6 +78,10 @@ Penolakan stok kurang diuji lewat mesin. Ambil dari pesanan sebagian dan penolak
 
 Ubah FJ/26/12/000002 (qty pesanan) dan hapus FJ/26/12/000001 ditiru dan sama persis, termasuk isi log.
 
+FJ/26/12/000003 (`8,25+3`) dan FJ/26/12/000004 (`25`) dibuat di TokoPro lama dengan promo, lalu ditiru: faktur,
+item, stok dan versi sama persis. Di layar: promo pada NP105 memberi 25%, disimpan dengan password, dibuka lagi lewat
+Ubah. Penolakan limit piutang diuji lewat mesin.
+
 ## Belum diverifikasi
 
 - Ubah dan hapus faktur yang sudah dicetak, dan ubah pelanggan atau tanggal pada faktur lama.
@@ -72,4 +89,5 @@ Ubah FJ/26/12/000002 (qty pesanan) dan hapus FJ/26/12/000001 ditiru dan sama per
 - Satuan besar (konversi ke satuan terkecil), diskon faktur, diskon bertingkat, faktur tanpa pajak.
 - Persetujuan hanya menerima password; PIN sekali pakai TokoPro lama belum didukung.
 - Harga khusus per pelanggan (`tbhargaperpelanggan`, kosong di data contoh) belum dibaca.
-- Promo tidak diterapkan otomatis, jadi barang yang sedang promo harus lewat TokoPro lama.
+- Persetujuan limit piutang dengan password (database contoh memakai mode tolak).
+- Ubah faktur berpromo, dan promo pada faktur yang diambil dari pesanan.
