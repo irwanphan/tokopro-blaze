@@ -11,8 +11,9 @@ internal static class PurchaseHppSql
     private const string ItemCodes = "(SELECT KodeBarang FROM tbfakturbeli_item WHERE NoForm=@noForm)";
 
     /// <summary>Baris pembelian/penerimaan terakhir tiap barang ("tHPP").</summary>
-    private static string LastCost(bool untilYesterday, bool forPrice)
+    private static string LastCost(bool untilYesterday, bool forPrice, bool excludeThisInvoice = false)
     {
+        var other = excludeThisInvoice ? " AND t1.NoForm<>@noForm " : "";
         var date = (untilYesterday ? " AND t1.TglForm<=@perTgl " : "") + " AND t1.TglForm>=@mulai ";
         const string From = ", " + ItemCodes + " t999 ";
         const string Match = " AND t2.KodeBarang=t999.KodeBarang ";
@@ -34,7 +35,7 @@ internal static class PurchaseHppSql
                 UNION ALL
                 (SELECT 'FB' TipeForm, CONCAT('9',t1.NoForm) NoForm, t1.TglForm, t2.KodeBarang, t2.JumlahHargaNET, t2.JumlahFBK, t2.HPPK, t2.FBKK, t2.AvgHargaBeliK, t1.KodeMU, t1.KursMU, t2.QtyK, t2.Satuan, t2.HargaSatuan, t2.Diskon, t2.DiskonRp
                  FROM tbfakturbeli t1, tbfakturbeli_item t2 {From}
-                 WHERE t1.NoForm=t2.NoForm AND t1.TipeForm='FB' {date} AND (t1.TipeKirim='I' OR t1.TipeKirim='A') {noZeroPurchase} AND (t2.TB_Terproses IS NULL AND t2.KN_Terproses IS NULL) {noZero} {Match})
+                 WHERE t1.NoForm=t2.NoForm AND t1.TipeForm='FB' {other} {date} AND (t1.TipeKirim='I' OR t1.TipeKirim='A') {noZeroPurchase} AND (t2.TB_Terproses IS NULL AND t2.KN_Terproses IS NULL) {noZero} {Match})
                 UNION ALL
                 (SELECT 'TB' TipeForm, CONCAT('8',t1.NoForm) NoForm, t1.TglForm, t2.KodeBarang, t2.JumlahHargaNET, t2.JumlahFBK, t2.HPPK, t2.FBKK, t2.AvgHargaBeliK, t1.KodeMU, t1.KursMU, t2.QtyK, t2.Satuan, t2.HargaSatuan, t2.Diskon, t2.DiskonRp
                  FROM tbterimabarang t1, tbterimabarang_item t2 {From}
@@ -107,10 +108,11 @@ internal static class PurchaseHppSql
         "tbbarang.Kode IN (SELECT tItem1.KodeBarang FROM tbfakturbeli_item tItem1 WHERE tItem1.NoForm=@noForm AND tItem1.KodeBarang=tbbarang.Kode)";
 
     /// <summary>Harga beli terakhir di master barang dan saldo awal gudang yang masih kosong.</summary>
-    public static IEnumerable<string> UpdatePurchasePrice() =>
+    /// <param name="excludeThisInvoice">Saat ubah dan hapus: kembali ke harga dari pembelian lain.</param>
+    public static IEnumerable<string> UpdatePurchasePrice(bool excludeThisInvoice = false) =>
     [
         $"""
-        UPDATE tbbarang, {LastCost(untilYesterday: false, forPrice: true)}
+        UPDATE tbbarang, {LastCost(untilYesterday: false, forPrice: true, excludeThisInvoice)}
         SET tbbarang.KodeMUHargaBeli=tHPP.KodeMU,
             tbbarang.HargaBeli_I=IF(tHPP.Satuan=tbbarang.Satuan4,tHPP.HargaSatuan*IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1),IF(tHPP.Satuan=tbbarang.Satuan3,tHPP.HargaSatuan*IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1)/IF(tbbarang.QtyBagi3=0,1,tbbarang.QtyBagi3),IF(tHPP.Satuan=tbbarang.Satuan2,tHPP.HargaSatuan*IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1)/IF(tbbarang.QtyBagi2=0,1,tbbarang.QtyBagi2),tHPP.HargaSatuan))),
             tbbarang.Diskon_Beli=tHPP.Diskon,
@@ -118,13 +120,13 @@ internal static class PurchaseHppSql
         WHERE tbbarang.Kode=tHPP.KodeBarang AND tHPP.HargaSatuan<>0 AND {InThisInvoice}
         """,
         $"""
-        UPDATE tbbarang, {LastCost(untilYesterday: false, forPrice: true)}
+        UPDATE tbbarang, {LastCost(untilYesterday: false, forPrice: true, excludeThisInvoice)}
         SET tbbarang.HargaBeli_NET=((tHPP.JumlahHargaNET/tHPP.QtyK)-IF(tHPP.PD_QtyK>0,(tHPP.PD_JumlahHargaNET/tHPP.PD_QtyK),0))*IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1),
             tbbarang.HargaBeli_FBK=(((tHPP.JumlahHargaNET+tHPP.JumlahFBK)/tHPP.QtyK)-IF(tHPP.PD_QtyK>0,((tHPP.PD_JumlahHargaNET+tHPP.PD_JumlahFBK)/tHPP.PD_QtyK),0))*IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1)
         WHERE tbbarang.Kode=tHPP.KodeBarang AND tHPP.HargaSatuan<>0 AND {InThisInvoice}
         """,
         $"""
-        UPDATE tbbarang, {LastCost(untilYesterday: false, forPrice: false)}
+        UPDATE tbbarang, {LastCost(untilYesterday: false, forPrice: false, excludeThisInvoice)}
         SET tbbarang.HargaBeli_VI=IFNULL(tHPP.AvgHargaBeliK+tHPP.FBKK,0)*IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1)/tHPP.KursMU
         WHERE tbbarang.Kode=tHPP.KodeBarang AND {InThisInvoice}
         """,
