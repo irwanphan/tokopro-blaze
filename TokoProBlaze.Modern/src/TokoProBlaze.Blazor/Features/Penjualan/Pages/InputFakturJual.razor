@@ -12,7 +12,7 @@
 <section class="space-y-3">
     <div>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama, barang dikirim bersama faktur, promo diskon persen dan bonus barang. Selain itu simpan lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama, barang dikirim bersama faktur, promo diskon dan bonus barang. Selain itu simpan lewat TokoPro lama.</p>
     </div>
 
     @if (loadError is not null)
@@ -227,8 +227,19 @@
                 <div class="flex justify-between"><span>Sub Total</span><span>@Money(totals?.SubTotal)</span></div>
                 <div class="flex items-center justify-between">
                     <span>Diskon Faktur</span>
-                    <input type="number" min="0" step="any" class="@($"{Number} w-32")" value="@Plain(discount)" @onchange="e => Change(() => discount = Parse(e))" />
+                    @if (totals?.DiskonPromo is { Length: > 0 })
+                    {
+                        <span>@Money(totals.Diskon)</span>
+                    }
+                    else
+                    {
+                        <input type="number" min="0" step="any" class="@($"{Number} w-32")" value="@Plain(discount)" @onchange="e => Change(() => discount = Parse(e))" />
+                    }
                 </div>
+                @if (totals?.DiskonPromo is { Length: > 0 } promoDiscount)
+                {
+                    <div class="text-right text-xs text-emerald-700">promo: @promoDiscount% dari sub total</div>
+                }
                 <div class="flex justify-between"><span>DPP</span><span>@Money(totals?.Dpp)</span></div>
                 <div class="flex justify-between"><span>Pajak</span><span>@Money(totals?.Pajak)</span></div>
                 <div class="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>Total Nett</span><span>@Money(totals?.Total)</span></div>
