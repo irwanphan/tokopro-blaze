@@ -12,15 +12,21 @@ internal sealed class PromoLine
     public string Diskon { get; set; } = "";
     public string KodePromo { get; set; } = "";
     public string DiscPromo { get; set; } = "";
+    /// <summary>"1" = baris pemicu bonus, "2" = baris bonus.</summary>
+    public string TingkatPromo { get; set; } = "";
+    /// <summary>Di baris bonus: nomor baris pemicunya, mis. "#1#2".</summary>
+    public string KetPromo { get; set; } = "";
 }
 
+internal sealed record PromoBonus(string Barang, decimal Qty, string Satuan, string KodePromo, string KetPromo);
+
 /// <summary>
-/// Promo diskon persen dari tbbatasanpromosi, meniru tombol Promosi (klikPromosi/HitungPromosi) TokoPro lama.
-/// Promo jenis lain (bonus barang, diskon faktur) ditolak bila bisa terpicu, supaya hasilnya tidak diam-diam beda.
+/// Promo diskon persen dan bonus barang dari tbbatasanpromosi, meniru tombol Promosi (klikPromosi/HitungPromosi) TokoPro lama.
+/// Promo jenis lain (mis. diskon faktur) ditolak bila bisa terpicu, supaya hasilnya tidak diam-diam beda.
 /// </summary>
 internal static class LegacySalesPromo
 {
-    public static async Task ApplyAsync(Work work, IReadOnlyDictionary<string, object> customer, SalesDraft draft, List<PromoLine> lines)
+    public static async Task<List<PromoBonus>> ApplyAsync(Work work, IReadOnlyDictionary<string, object> customer, SalesDraft draft, List<PromoLine> lines)
     {
         var to = new Dictionary<string, string>
         {
@@ -36,6 +42,7 @@ internal static class LegacySalesPromo
         var rules = await work.Rows(
             "SELECT * FROM tbbatasanpromosi WHERE TglDari<=@tgl AND TglSampai>=@tgl AND INSTR(Kode,'[2]')=0 ORDER BY Kode",
             new() { ["tgl"] = draft.TglForm.Date });
+        var bonuses = new List<PromoBonus>();
         foreach (var rule in rules)
         {
             var target = to.GetValueOrDefault(Text(rule["JenisKepada"]), "");
@@ -50,9 +57,18 @@ internal static class LegacySalesPromo
                 "CUSTOM #1" => "Add1", "CUSTOM #2" => "Add2", "CUSTOM #3" => "Add3", "CUSTOM #4" => "Add4", "CUSTOM #5" => "Add5",
                 _ => throw Unsupported(code),
             };
-            var values = Values(rule["ValueTerjual"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var matched = lines.Where(l => values.Contains(Text(l.Item[column]))).ToList();
+            var values = Values(rule["ValueTerjual"]);
+            var matched = lines.Where(l => values.Contains(Text(l.Item[column]), StringComparer.OrdinalIgnoreCase)).ToList();
             if (matched.Count == 0) continue;
+
+            var gabung = Text(rule["bGabung"]);
+            var combined = gabung is not ("" or "0");
+            // Tanpa gabung TokoPro menghitung tiap baris sendiri; gabung 1 menjumlahkan semua baris yang cocok.
+            var units = combined
+                ? [matched]
+                : values.SelectMany(v => matched.Where(l => Text(l.Item[column]).Equals(v, StringComparison.OrdinalIgnoreCase))).Select(l => new List<PromoLine> { l }).ToList();
+            var second = await work.Row("SELECT Kode FROM tbbatasanpromosi WHERE Kode IN (@a, @b) LIMIT 1",
+                new() { ["a"] = code + "[2]", ["b"] = code + " [2]" });
 
             for (var level = 1; level <= 5; level++)
             {
@@ -62,11 +78,15 @@ internal static class LegacySalesPromo
                 var condition = Text(rule[$"Syarat{level}_Jenis"]);
                 var from = Number(rule[$"Syarat{level}_Dari"]);
                 var until = Number(rule[$"Syarat{level}_Sampai"]);
-                var combined = Text(rule["bGabung"]) is not ("" or "0");
+                var multiple = Flag(rule[$"Syarat{level}_bKelipatan"]);
+                var per = Number(rule[$"Syarat{level}_PerKelipatan"]);
 
-                if (bonus is not ("<DISC %>" or "<DISC +>"))
+                var supported = bonus is "<DISC %>" or "<DISC +>" ? !combined : bonus == "BRG" && gabung is "" or "0" or "1";
+                supported = supported && condition == "KUANTITAS" && Text(rule[$"Syarat{level}_Satuan"]) == "Satuan 1"
+                    && !code.Contains(':') && second is null && matched.All(l => Text(l.Item["Satuan2"]) == "");
+                if (!supported)
                 {
-                    var least = Flag(rule[$"Syarat{level}_bKelipatan"]) ? Math.Max(from, Number(rule[$"Syarat{level}_PerKelipatan"])) : from;
+                    var least = multiple ? Math.Max(from, per) : from;
                     var reachable = condition == "TOTAL NET"
                         ? matched.Sum(l => l.Gross) >= least
                         : matched.Sum(l => l.Qty) >= least;
@@ -74,21 +94,33 @@ internal static class LegacySalesPromo
                     continue;
                 }
 
-                if (condition != "KUANTITAS" || Text(rule[$"Syarat{level}_Satuan"]) != "Satuan 1" || combined || code.Contains(':'))
-                {
-                    throw Unsupported(code);
-                }
+                var amount = Text(rule[$"Bonus{level}_Jumlah"]).Trim();
+                if (amount.Contains(';')) throw Unsupported(code);
 
-                // Tanpa gabung, syarat qty dihitung per nilai (per merek, per kode, dst).
-                foreach (var group in matched.GroupBy(l => Text(l.Item[column]), StringComparer.OrdinalIgnoreCase))
+                foreach (var unit in units)
                 {
-                    if (group.Any(l => Text(l.Item["Satuan2"]) != "")) throw Unsupported(code);
-                    var qty = group.Sum(l => l.Qty);
+                    var qty = Math.Floor(unit.Sum(l => l.Qty));
                     if (qty < from || qty > until) continue;
 
-                    var amount = Text(rule[$"Bonus{level}_Jumlah"]).Trim();
-                    if (amount.Contains(';')) throw Unsupported(code);
-                    foreach (var line in group)
+                    if (bonus == "BRG")
+                    {
+                        var times = multiple && per != 0 ? Math.Truncate(qty / per) : 1;
+                        var free = times * decimal.Parse(amount.Replace(',', '.'), CultureInfo.InvariantCulture);
+                        if (free <= 0) continue;
+
+                        bonuses.Add(new PromoBonus(Text(rule[$"Bonus{level}_Value"]), free, Text(rule[$"Bonus{level}_Satuan"]),
+                            "#" + code, string.Concat(unit.Select(l => "#" + (lines.IndexOf(l) + 1)))));
+                        // Seperti TokoPro: saat gabung, hanya baris bernilai pertama di daftar promo yang ditandai.
+                        var marked = combined ? values[0] : Text(unit[0].Item[column]);
+                        foreach (var line in unit.Where(l => Text(l.Item[column]).Equals(marked, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            line.TingkatPromo = "1";
+                        }
+
+                        continue;
+                    }
+
+                    foreach (var line in unit)
                     {
                         if (bonus == "<DISC %>")
                         {
@@ -106,6 +138,8 @@ internal static class LegacySalesPromo
                 }
             }
         }
+
+        return bonuses;
     }
 
     /// <summary>Membuang tambahan "+x" dari promo sebelumnya, supaya tidak dobel saat dihitung ulang.</summary>
@@ -122,7 +156,7 @@ internal static class LegacySalesPromo
     }
 
     private static PurchaseRejectedException Unsupported(string code) =>
-        new($"Promo '{code}' belum didukung (mis. bonus barang atau diskon faktur). Matikan Promo, atau simpan lewat TokoPro lama.");
+        new($"Promo '{code}' belum didukung (mis. diskon faktur atau bonus dari total belanja). Matikan Promo, atau simpan lewat TokoPro lama.");
 
     private static string[] Values(object value) => Text(value).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     private static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
