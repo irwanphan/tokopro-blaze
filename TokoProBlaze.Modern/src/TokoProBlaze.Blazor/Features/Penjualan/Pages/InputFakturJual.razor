@@ -1,17 +1,18 @@
 @page "/penjualan/faktur/baru"
+@page "/penjualan/faktur/ubah"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject SalesApiClient Sales
 @inject NavigationManager Nav
 
-<PageTitle>Faktur Penjualan Baru</PageTitle>
+<PageTitle>@Heading</PageTitle>
 
 @* Provider di layout tidak interaktif, jadi daftar pilihan butuh provider di halaman ini. *@
 <MudPopoverProvider />
 
 <section class="space-y-3">
     <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Faktur Penjualan Baru</h1>
-        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama, barang dikirim bersama faktur, tanpa pesanan dan promo. Selain itu simpan lewat TokoPro lama.</p>
+        <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama, barang dikirim bersama faktur, tanpa promo. Selain itu simpan lewat TokoPro lama.</p>
     </div>
 
     @if (loadError is not null)
@@ -22,7 +23,7 @@
     {
         <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-3">
             <label class="flex flex-col gap-1">No. Faktur
-                <input class="@Field" value="@noForm" @onchange="e => Change(() => noForm = Text(e))" />
+                <input class="@Field" value="@noForm" readonly="@Editing" @onchange="e => Change(() => noForm = Text(e))" />
             </label>
             <label class="flex flex-col gap-1">Tanggal
                 <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
@@ -99,6 +100,18 @@
             }
             else
             {
+                @if (AvailableOrders.Any())
+                {
+                    <label class="mb-2 flex items-center gap-2 text-sm">Ambil dari pesanan
+                        <select @key="AvailableOrders.Count()" class="@Field" value="" @onchange="e => Change(() => TakeOrder(Text(e)))">
+                            <option value="">(pilih pesanan)</option>
+                            @foreach (var order in AvailableOrders)
+                            {
+                                <option value="@order.NoForm">@order.NoForm · @order.TglForm.ToString("dd/MM/yyyy") · @order.Lines.Count barang</option>
+                            }
+                        </select>
+                    </label>
+                }
                 <table class="w-full text-sm">
                     <thead>
                         <tr class="text-left text-slate-500">
@@ -123,6 +136,10 @@
                                                      SearchFunc="SearchItems" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
                                                      Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
                                                      MaxItems="30" ResetValueOnEmptyText="true" />
+                                    @if (line.Pesanan is not null)
+                                    {
+                                        <div class="text-xs text-slate-500">dari @line.Pesanan</div>
+                                    }
                                 </td>
                                 <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.Qty)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
                                 <td class="pr-2">
@@ -166,8 +183,8 @@
                     </div>
                 }
                 <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50"
-                        disabled="@(saving || totals is null)" @onclick="Save">@(saving ? "Menyimpan…" : "Simpan faktur")</button>
-                <a href="penjualan/faktur" class="ml-3 text-sm text-slate-600">Batal</a>
+                        disabled="@(saving || totals is null)" @onclick="Save">@(saving ? "Menyimpan…" : Editing ? "Simpan perubahan" : "Simpan faktur")</button>
+                <a href="@BackHref" class="ml-3 text-sm text-slate-600">Batal</a>
             </div>
             <div class="w-72 space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-sm tabular-nums">
                 <div class="flex justify-between"><span>Sub Total</span><span>@Money(totals?.SubTotal)</span></div>
@@ -189,8 +206,17 @@
     private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
     private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
 
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/faktur/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Faktur Penjualan {noForm}" : "Faktur Penjualan Baru";
+    private string BackHref => Editing ? $"penjualan/faktur/detail?no={Uri.EscapeDataString(noForm)}" : "penjualan/faktur";
+
+    private int? versi;
     private SalesOptions? options;
     private SalesCustomer? customer;
+    private List<SalesOrder> orders = [];
+    private IEnumerable<SalesOrder> AvailableOrders => orders.Where(o => lines.All(l => l.Pesanan != o.NoForm));
     private readonly List<SalesLine> lines = [new()];
     private DateTime date = DateTime.Today;
     private string noForm = "", suggested = "", warehouse = "", salesman = "", courier = "", term = "", tax = "", remark = "", password = "";
@@ -206,6 +232,12 @@
         {
             var loaded = await Sales.OptionsAsync();
             warehouse = loaded.Warehouse;
+            if (Editing)
+            {
+                await LoadInvoice(loaded);
+                return;
+            }
+
             noForm = suggested = await Sales.NextNumberAsync(date);
             options = loaded;
         }
@@ -213,6 +245,52 @@
         {
             loadError = $"Data tidak bisa diambil: {ex.Message}";
         }
+    }
+
+    private async Task LoadInvoice(SalesOptions loaded)
+    {
+        noForm = No ?? "";
+        var (invoice, error) = await Sales.LoadAsync(noForm);
+        if (invoice is null)
+        {
+            loadError = error;
+            return;
+        }
+
+        var draft = invoice.Draft;
+        customer = loaded.Customers.FirstOrDefault(c => c.Kode == draft.KodePelanggan);
+        if (customer is null)
+        {
+            loadError = "Pelanggan faktur ini sudah nonaktif; ubah lewat TokoPro lama.";
+            return;
+        }
+
+        versi = invoice.Versi;
+        date = draft.TglForm;
+        warehouse = draft.KodeGudang;
+        salesman = draft.KodeSalesman;
+        courier = draft.KodeJasaKirim ?? "";
+        term = draft.KodeSyaratBayar ?? "";
+        tax = draft.KodePajak ?? "";
+        remark = draft.Catatan;
+        discount = draft.Diskon;
+        lines.Clear();
+        lines.AddRange(draft.Items.Select(i => new SalesLine
+        {
+            Item = invoice.Items.FirstOrDefault(o => o.Kode == i.KodeBarang),
+            Qty = i.Qty,
+            Satuan = i.Satuan,
+            Harga = i.HargaSatuan,
+            Diskon = i.Diskon,
+            DiskonRp = i.DiskonRp,
+            Pajak = i.Pajak == true,
+            Pesanan = i.Pesanan,
+            PesananItem = i.PesananItem,
+        }));
+        lines.Add(new());
+        options = loaded;
+        await LoadOrders();
+        await Recalculate();
     }
 
     private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
@@ -233,6 +311,12 @@
     {
         if (!DateTime.TryParse(Text(e), Invariant, out var value)) return;
         date = value;
+        if (Editing)
+        {
+            await Recalculate();
+            return;
+        }
+
         var next = await Sales.NextNumberAsync(date);
         // Nomor yang diketik sendiri tidak ditimpa.
         if (noForm == suggested) noForm = next;
@@ -240,7 +324,7 @@
         await Recalculate();
     }
 
-    private Task ChangeCustomer(ChangeEventArgs e) => Change(() =>
+    private async Task ChangeCustomer(ChangeEventArgs e)
     {
         customer = options!.Customers.FirstOrDefault(c => c.Kode == Text(e));
         salesman = customer is not null && options.Salesmen.Contains(customer.Salesman) ? customer.Salesman : "";
@@ -251,10 +335,59 @@
         // Harga mengikuti pelanggan, jadi baris lama dibuang.
         lines.Clear();
         lines.Add(new());
-    });
+        orders = [];
+        await Recalculate();
+        await LoadOrders();
+    }
+
+    private async Task LoadOrders()
+    {
+        var current = customer;
+        if (current is null) return;
+        try
+        {
+            var loaded = await Sales.OpenOrdersAsync(current.Kode, current.KodeHarga);
+            if (customer == current) orders = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Daftar pesanan tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    // Isian kepala mengikuti pesanan pertama yang diambil.
+    private void TakeOrder(string number)
+    {
+        var order = orders.FirstOrDefault(o => o.NoForm == number);
+        if (order is null) return;
+        if (lines.All(l => l.Pesanan is null))
+        {
+            if (options!.Salesmen.Contains(order.Salesman)) salesman = order.Salesman;
+            courier = order.KodeJasaKirim ?? "";
+            term = order.KodeSyaratBayar ?? "";
+            tax = order.KodePajak ?? "";
+            remark = order.Catatan;
+        }
+        discount += order.Diskon;
+        lines.RemoveAll(l => l.Item is null);
+        lines.AddRange(order.Lines.Select(l => new SalesLine
+        {
+            Item = order.Items.FirstOrDefault(i => i.Kode == l.KodeBarang),
+            Qty = l.Sisa,
+            Satuan = l.Satuan,
+            Harga = l.Harga,
+            Diskon = l.Diskon,
+            DiskonRp = l.DiskonRp,
+            Pajak = l.Pajak,
+            Pesanan = order.NoForm,
+            PesananItem = l.NoItem,
+        }));
+        lines.Add(new());
+    }
 
     private Task ChooseItem(SalesLine line, SalesItemOption? item) => Change(() =>
     {
+        if (item?.Kode != line.Item?.Kode) line.Pesanan = null;
         line.Item = item;
         line.Pajak = item?.Pajak ?? false;
         SetUnit(line, item?.Satuan ?? "");
@@ -282,7 +415,8 @@
         noForm, date, customer?.Kode ?? "", salesman, warehouse, term == "" ? null : term, tax == "" ? null : tax,
         courier == "" ? null : courier, discount, remark,
         lines.Where(l => l.Item is not null)
-            .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak))
+            .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak,
+                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem))
             .ToList());
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
@@ -300,7 +434,7 @@
 
         try
         {
-            var (result, error) = await Sales.PreviewAsync(Draft());
+            var (result, error) = await Sales.PreviewAsync(Draft(), versi);
             if (current != version) return;
             totals = result;
             problem = error;
@@ -318,7 +452,7 @@
         var draft = Draft();
         try
         {
-            var (result, error) = await Sales.SaveAsync(draft, password == "" ? null : password);
+            var (result, error) = await Sales.SaveAsync(draft, password == "" ? null : password, versi);
             if (result is not null)
             {
                 Nav.NavigateTo($"penjualan/faktur/detail?no={Uri.EscapeDataString(draft.NoForm)}");
