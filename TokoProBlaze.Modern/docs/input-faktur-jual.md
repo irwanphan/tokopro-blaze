@@ -61,7 +61,8 @@ limit piutang kalau pelanggan atau total faktur berubah.
 Centang **Promosi Penjualan** (sama dengan tombol di TokoPro lama; tidak diterapkan otomatis).
 Kode: `LegacySalesPromo`, aturan dari `tbbatasanpromosi`.
 
-- Syarat yang didukung: kuantitas satuan terkecil, untuk barang satu satuan.
+- Syarat yang didukung: kuantitas satuan terkecil (barang satu satuan), dan untuk bonus juga `TOTAL NET`
+  (total belanja barang yang cocok, sesudah diskon **dan pajak**).
 - `<DISC %>` (mengganti diskon baris) dan `<DISC +>` (menambah, mis. `8,25+3`): tanpa gabung, dihitung per baris.
 - `BRG` (bonus barang): tanpa gabung (per baris) atau gabung 1 (qty semua barang dalam daftar promo dijumlahkan),
   dengan atau tanpa kelipatan. Contoh: beli 24 gratis 1, dibeli 50 mendapat 2.
@@ -70,7 +71,7 @@ Kode: `LegacySalesPromo`, aturan dari `tbbatasanpromosi`.
 - Baris pemicu ditandai `TingkatPromo='1'`. Seperti TokoPro lama, saat gabung hanya baris dengan barang pertama di
   daftar promo yang ditandai.
 - Bonus tidak diketik di layar; dihitung ulang setiap pratinjau dan simpan.
-- Promo lain (diskon faktur, total belanja, gabungan satuan, barang multi-satuan) membuat faktur ditolak bila
+- Promo lain (diskon faktur, gabungan satuan, barang multi-satuan) membuat faktur ditolak bila
   syaratnya bisa terpenuhi, supaya hasilnya tidak diam-diam berbeda.
 
 ## Verifikasi
@@ -93,6 +94,10 @@ Ubah. Penolakan limit piutang diuji lewat mesin.
 FJ/26/12/000005 (CA001 30 + CA002 20, bonus CA001 2) dibuat di TokoPro lama, lalu ditiru: semua tabel sama persis,
 kecuali jam di log. Pada salinan: qty diubah lalu dikembalikan menghasilkan data yang sama, 23 pcs tanpa bonus,
 24 pcs bonus 1, bonus tanpa stok ditolak. Di layar: ubah, simpan, dan hapus faktur berbonus (stok kembali).
+
+FJ/26/12/000006 (SAFF & CO., total 5.335.992, sebelum pajak 4.807.200) dibuat di TokoPro lama dan mendapat bonus
+SF010 dan SF088, lalu ditiru: semua tabel sama persis, kecuali jam di log. Pada salinan: di bawah 5 juta tanpa
+bonus, tingkat 15 juta memberi SF011 2 dan SF002 3, tanpa pajak (4.807.200) tanpa bonus.
 
 ## Belum diverifikasi
 

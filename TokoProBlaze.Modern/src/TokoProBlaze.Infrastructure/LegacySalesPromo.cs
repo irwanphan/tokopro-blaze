@@ -9,6 +9,9 @@ internal sealed class PromoLine
     public required IReadOnlyDictionary<string, object> Item { get; init; }
     public required decimal Qty { get; init; }
     public required decimal Gross { get; init; }
+    public decimal Harga { get; init; }
+    public decimal DiskonRp { get; init; }
+    public bool Kena { get; init; }
     public string Diskon { get; set; } = "";
     public string KodePromo { get; set; } = "";
     public string DiscPromo { get; set; } = "";
@@ -26,7 +29,7 @@ internal sealed record PromoBonus(string Barang, decimal Qty, string Satuan, str
 /// </summary>
 internal static class LegacySalesPromo
 {
-    public static async Task<List<PromoBonus>> ApplyAsync(Work work, IReadOnlyDictionary<string, object> customer, SalesDraft draft, List<PromoLine> lines)
+    public static async Task<List<PromoBonus>> ApplyAsync(Work work, IReadOnlyDictionary<string, object> customer, SalesDraft draft, List<PromoLine> lines, Func<PromoLine, decimal> net)
     {
         var to = new Dictionary<string, string>
         {
@@ -81,14 +84,17 @@ internal static class LegacySalesPromo
                 var multiple = Flag(rule[$"Syarat{level}_bKelipatan"]);
                 var per = Number(rule[$"Syarat{level}_PerKelipatan"]);
 
-                var supported = bonus is "<DISC %>" or "<DISC +>" ? !combined : bonus == "BRG" && gabung is "" or "0" or "1";
-                supported = supported && condition == "KUANTITAS" && Text(rule[$"Syarat{level}_Satuan"]) == "Satuan 1"
-                    && !code.Contains(':') && second is null && matched.All(l => Text(l.Item["Satuan2"]) == "");
+                var byQty = condition == "KUANTITAS" && Text(rule[$"Syarat{level}_Satuan"]) == "Satuan 1"
+                    && matched.All(l => Text(l.Item["Satuan2"]) == "");
+                var supported = bonus is "<DISC %>" or "<DISC +>"
+                    ? byQty && !combined
+                    : bonus == "BRG" && gabung is "" or "0" or "1" && (byQty || condition == "TOTAL NET");
+                supported = supported && !code.Contains(':') && second is null;
                 if (!supported)
                 {
                     var least = multiple ? Math.Max(from, per) : from;
                     var reachable = condition == "TOTAL NET"
-                        ? matched.Sum(l => l.Gross) >= least
+                        ? matched.Sum(net) >= least
                         : matched.Sum(l => l.Qty) >= least;
                     if (reachable) throw Unsupported(code);
                     continue;
@@ -99,12 +105,13 @@ internal static class LegacySalesPromo
 
                 foreach (var unit in units)
                 {
-                    var qty = Math.Floor(unit.Sum(l => l.Qty));
-                    if (qty < from || qty > until) continue;
+                    // Total belanja = jumlah baris sesudah diskon dan pajak, seperti JumlahHargaNET di grid TokoPro.
+                    var measure = condition == "TOTAL NET" ? unit.Sum(net) : Math.Floor(unit.Sum(l => l.Qty));
+                    if (measure < from || measure > until) continue;
 
                     if (bonus == "BRG")
                     {
-                        var times = multiple && per != 0 ? Math.Truncate(qty / per) : 1;
+                        var times = multiple && per != 0 ? Math.Truncate(measure / per) : 1;
                         var free = times * decimal.Parse(amount.Replace(',', '.'), CultureInfo.InvariantCulture);
                         if (free <= 0) continue;
 
@@ -156,7 +163,7 @@ internal static class LegacySalesPromo
     }
 
     private static PurchaseRejectedException Unsupported(string code) =>
-        new($"Promo '{code}' belum didukung (mis. diskon faktur atau bonus dari total belanja). Matikan Promo, atau simpan lewat TokoPro lama.");
+        new($"Promo '{code}' belum didukung (mis. diskon faktur). Matikan Promo, atau simpan lewat TokoPro lama.");
 
     private static string[] Values(object value) => Text(value).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     private static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";

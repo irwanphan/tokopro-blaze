@@ -87,7 +87,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         {
             var customer = await ReadCustomerAsync(work, draft.KodePelanggan);
             var promos = await ReadPromoLinesAsync(work, draft);
-            foreach (var bonus in await LegacySalesPromo.ApplyAsync(work, customer, draft, promos))
+            var (_, percent, factor) = await ReadTaxAsync(work, draft.KodePajak);
+            foreach (var bonus in await LegacySalesPromo.ApplyAsync(work, customer, draft, promos, LineNet(draft, promos, percent, factor)))
             {
                 var item = await ReadBonusItemAsync(work, bonus, draft.KodePelanggan);
                 expected.Add(BonusKey(bonus.Barang, bonus.Qty, item.Unit));
@@ -112,18 +113,42 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         foreach (var item in draft.Items)
         {
             var info = await work.Row(
-                "SELECT Kode, Nama, KodeTipeBarang, KodeDivisi, KodeMerk, KodeGrup, KodePemasok, Add1, Add2, Add3, Add4, Add5, Satuan2 FROM tbbarang WHERE Kode=@kode",
+                "SELECT Kode, Nama, KodeTipeBarang, KodeDivisi, KodeMerk, KodeGrup, KodePemasok, Add1, Add2, Add3, Add4, Add5, Satuan2, bPajakJual FROM tbbarang WHERE Kode=@kode",
                 new() { ["kode"] = item.KodeBarang })
                 ?? throw new PurchaseRejectedException($"Barang '{item.KodeBarang}' tidak ditemukan.");
             promos.Add(new PromoLine
             {
                 Barang = item.KodeBarang, Item = info, Qty = item.Qty, Gross = item.Qty * item.HargaSatuan,
+                Harga = item.HargaSatuan, DiskonRp = item.DiskonRp, Kena = draft.KodePajak is not null && (item.Pajak ?? Flag(info["bPajakJual"])),
                 // TokoPro lama menulis desimal diskon dengan koma.
                 Diskon = item.Diskon.Trim().Replace('.', ','),
             });
         }
 
         return promos;
+    }
+
+    private static async Task<(string Text, decimal Percent, decimal Factor)> ReadTaxAsync(Work work, string? code)
+    {
+        if (code is null) return ("", 0, 1);
+        var tax = await work.Row("SELECT PersenPajak, FaktorNilaiLain FROM tbpajak WHERE Kode=@kode", new() { ["kode"] = code })
+            ?? throw new PurchaseRejectedException("Kode pajak tidak ditemukan.");
+        var text = Text(tax["PersenPajak"]);
+        Require(decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var percent), "Pajak bertingkat belum didukung.");
+        return (text, percent, Number(tax["FaktorNilaiLain"]));
+    }
+
+    /// <summary>Nilai bersih satu baris (JumlahHargaNET) dengan diskon yang berlaku saat dipanggil.</summary>
+    private static Func<PromoLine, decimal> LineNet(SalesDraft draft, List<PromoLine> lines, decimal percent, decimal factor)
+    {
+        decimal Gross(PromoLine l) => l.Qty * (l.Harga - (l.Diskon != "" ? DiscountAmount(l.Harga, l.Diskon) : l.DiskonRp));
+        return line =>
+        {
+            var subTotal = lines.Sum(Gross);
+            var gross = Gross(line);
+            var cost = subTotal == 0 ? gross : gross - gross * (draft.Diskon / subTotal);
+            return line.Kena ? cost * (100 + percent * factor) / 100 : cost;
+        };
     }
 
     /// <summary>Barang bonus dengan harga dari daftar harga pelanggan (didiskon 100%).</summary>
@@ -355,20 +380,12 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
                 "Syarat bayar tidak ditemukan.");
         }
 
-        var percent = 0m;
-        var factor = 1m;
-        var percentText = "";
-        if (draft.KodePajak is not null)
-        {
-            var tax = await work.Row("SELECT PersenPajak, FaktorNilaiLain FROM tbpajak WHERE Kode=@kode", new() { ["kode"] = draft.KodePajak })
-                ?? throw new PurchaseRejectedException("Kode pajak tidak ditemukan.");
-            percentText = Text(tax["PersenPajak"]);
-            Require(decimal.TryParse(percentText, NumberStyles.Number, CultureInfo.InvariantCulture, out percent), "Pajak bertingkat belum didukung.");
-            factor = Number(tax["FaktorNilaiLain"]);
-        }
+        var (percentText, percent, factor) = await ReadTaxAsync(work, draft.KodePajak);
 
         var promos = await ReadPromoLinesAsync(work, draft);
-        List<PromoBonus> bonuses = draft.Promo ? await LegacySalesPromo.ApplyAsync(work, customer, draft, promos) : [];
+        List<PromoBonus> bonuses = draft.Promo
+            ? await LegacySalesPromo.ApplyAsync(work, customer, draft, promos, LineNet(draft, promos, percent, factor))
+            : [];
 
         var lines = new List<Line>();
         foreach (var (item, promo) in draft.Items.Zip(promos))
