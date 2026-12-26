@@ -144,7 +144,7 @@ Versi juga dipakai untuk menolak simpan kalau faktur sudah diubah user lain.
 
 Ditolak: faktur yang sudah dipakai Terima Barang, Retur, Pelunasan Hutang atau Debit Note;
 serta faktur dengan isian di luar layar (pembayaran langsung, biaya kirim, diskon persen,
-pajak inclusive, catatan per barang, PB/TB/KN, gudang per baris).
+pajak inclusive, catatan per barang, TB/KN, gudang per baris).
 Nomor faktur tidak bisa diganti. Tanggal nota pemasok dipertahankan.
 
 Nomor yang pernah dihapus boleh dipakai lagi (usulan otomatis tetap nomor terakhir + 1, bisa
@@ -157,6 +157,17 @@ diubah. Nomor seri belum didukung.
 Nomor faktur pajak disimpan huruf besar di `tbfakturbeli`. Baris `tbfakturpajak` dibuat dari menu
 Pajak; simpan hanya menyelaraskan nomor dan tanggalnya bila sudah ada. Sudah dibandingkan
 dengan TokoPro lama (isi nomor pada faktur yang belum punya baris `tbfakturpajak`).
+
+## Faktur dari pesanan
+
+Baris menyimpan `PB_Terproses` dan `PB_NoItem`; header `TipePilih='PB'` dan `MemprosesPB='PB/..;'`.
+Sesudah simpan, ubah atau hapus, `QtyTerprosesK` (terima barang + faktur), `bClosed` dan `Status`
+pesanan (A, U, P; status C dibiarkan) dihitung ulang. Simpan baru dari pesanan sudah dibandingkan
+dengan TokoPro lama; ubah dan hapus baru diuji di salinan.
+
+Di layar: pilih pemasok, lalu "Ambil dari pesanan" mengisi sisa qty, harga, gudang, pajak dan
+diskon (diskon hanya pada faktur pertama). Pesanan inclusive atau berdiskon persen tidak
+ditawarkan. Database hasil pindah periode ditolak.
 
 Belum ada patokannya:
 
