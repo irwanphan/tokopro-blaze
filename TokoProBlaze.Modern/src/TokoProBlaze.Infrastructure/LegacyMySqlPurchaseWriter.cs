@@ -348,7 +348,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         var afterDiscount = subTotal - draft.Diskon;
         var anyTaxed = lines[0].Taxed;
         var dpp = draft.KodePajak is null ? 0 : anyTaxed ? Math.Round(afterDiscount * factor) : Math.Round(afterDiscount);
-        var taxTotal = anyTaxed ? Math.Round(afterDiscount * percent * factor / 100) : 0;
+        var taxTotal = anyTaxed ? Money(afterDiscount * percent * factor / 100) : 0;
         var total = afterDiscount + taxTotal;
 
         var totals = new PurchaseTotals(subTotal, draft.Diskon, dpp, taxTotal, total, lines.Select(l => l.Gross).ToList());
