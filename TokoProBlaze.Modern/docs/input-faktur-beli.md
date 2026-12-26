@@ -91,3 +91,43 @@ Selain yang tercatat di patokan 1:
 tunai atau bank (`JumlahVia1 + JumlahVia2 <> 0`), dengan catatan "Perlu posting...". Faktur kredit
 dijurnal belakangan oleh proses posting/reposting TokoPro. Karena tahap 1 hanya kredit, **tahap 1
 tidak menulis jurnal**.
+
+## Hasil uji mesin simpan (26 Des 2026)
+
+Mesin simpan: `LegacyMySqlPurchaseWriter` + `PurchaseHppSql` di Infrastructure.
+Endpoint API dan layarnya dibuat sesudah uji ini, lihat di bawah.
+
+Dua faktur patokan disimpan lewat mesin ke `dbnjalocal_baru`, lalu dibandingkan dengan
+`dbnjalocal_lama`. Yang berbeda hanya `tblog` (jam, komputer, dan baris login) dan
+`tbextra` (penanda yang diubah saat login di TokoPro lama).
+
+Uji tolak: nomor dobel, campuran pajak, satuan salah, diskon berlebih, qty kosong.
+
+Rumus dicocokkan (hanya membaca) dengan faktur beli lama:
+
+- Harga beli per baris: sama di semua baris yang diperiksa.
+- Nilai per baris termasuk pajak: selisih hanya pada nilai pas ,5.
+- DPP dan total 182 faktur berdiskon: sama; pajak beda di 1 faktur (sebab belum diketahui).
+
+Faktur patokan ketiga (FB/26/12/000003) juga sama: dua baris, diskon faktur 10.000,
+PPN 12%, HPP rata-rata untuk barang yang sudah ada stoknya, dan barang baru yang dibeli
+dalam satuan besar (2 dus = 40 pcs). Faktur, item, stok dan master barang identik.
+Selisih lain hanya `tbumum.TingkatanSatuan`, dari preferensi yang diubah di TokoPro lama.
+
+Belum diuji dengan hasil TokoPro lama: diskon per baris (`DiskonRp`), pembelian dalam
+satuan kecil untuk barang bersatuan ganda, dan barang yang sama di dua baris.
+
+Ditolak mesin: campuran barang kena/tidak kena pajak, pajak inclusive (tidak bisa dipilih),
+nomor seri, tanggal kedaluwarsa, cabang, approval, proyek, qty B, DPP desimal,
+pengaturan HPP minus dan harga beli nol.
+
+## Endpoint dan layar input
+
+Layar: `/pembelian/faktur/baru` (tombol "Faktur baru" di daftar faktur).
+API: `/api/purchase-input/{options,next-number,items,preview,save}`, hanya untuk user
+yang boleh melihat harga beli. `preview` menjalankan pemeriksaan dan hitungan yang sama
+dengan simpan tanpa menulis, jadi total di layar sama dengan yang tersimpan.
+
+Diuji lewat browser ke `dbnjalocal_baru`: faktur dengan isi yang sama dengan 000003
+tersimpan sebagai FB/26/12/000004 dengan total dan nilai per baris yang sama.
+
