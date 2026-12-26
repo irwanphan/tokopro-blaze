@@ -66,7 +66,10 @@
             <label class="flex flex-col gap-1">Nota Pemasok
                 <input class="@Field" value="@supplierNote" @onchange="e => Change(() => supplierNote = Text(e))" />
             </label>
-            <label class="flex flex-col gap-1 md:col-span-2">Catatan
+            <label class="flex flex-col gap-1">No. Faktur Pajak
+                <input class="@Field uppercase" maxlength="100" value="@taxNumber" @onchange="e => Change(() => taxNumber = Text(e))" />
+            </label>
+            <label class="flex flex-col gap-1 md:col-span-3">Catatan
                 <input class="@Field" value="@remark" @onchange="e => Change(() => remark = Text(e))" />
             </label>
         </div>
@@ -168,7 +171,7 @@
     private PurchaseSupplier? supplier;
     private readonly List<PurchaseLine> lines = [new()];
     private DateTime date = DateTime.Today;
-    private string noForm = "", suggested = "", warehouse = "", term = "", tax = "", supplierNote = "", remark = "";
+    private string noForm = "", suggested = "", warehouse = "", term = "", tax = "", supplierNote = "", remark = "", taxNumber = "";
     private decimal discount;
     private PurchaseTotals? totals;
     private string? problem, loadError;
@@ -218,6 +221,7 @@
         discount = draft.Diskon;
         supplierNote = draft.NotaPemasok;
         remark = draft.Catatan;
+        taxNumber = draft.NoFakturPajak;
         lines.Clear();
         lines.AddRange(draft.Items.Select(i => new PurchaseLine
         {
@@ -295,7 +299,8 @@
         noForm, date, supplier?.Kode ?? "", warehouse, term == "" ? null : term, tax == "" ? null : tax, discount, supplierNote, remark,
         lines.Where(l => l.Item is not null)
             .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak))
-            .ToList());
+            .ToList(),
+        taxNumber);
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
     private async Task Recalculate()
