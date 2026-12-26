@@ -144,11 +144,21 @@ Versi juga dipakai untuk menolak simpan kalau faktur sudah diubah user lain.
 
 Ditolak: faktur yang sudah dipakai Terima Barang, Retur, Pelunasan Hutang atau Debit Note;
 serta faktur dengan isian di luar layar (pembayaran langsung, biaya kirim, diskon persen,
-nomor faktur pajak, pajak inclusive, catatan per barang, PB/TB/KN, gudang per baris).
+pajak inclusive, catatan per barang, PB/TB/KN, gudang per baris).
 Nomor faktur tidak bisa diganti. Tanggal nota pemasok dipertahankan.
+
+Nomor yang pernah dihapus boleh dipakai lagi (usulan otomatis tetap nomor terakhir + 1, bisa
+diganti manual). Versinya menjadi positif lagi, -2 menjadi 3. Sudah dibandingkan dengan TokoPro lama.
+
+Jasa kirim mengikuti data pemasok; saat ubah dengan pemasok sama, isian lama dipertahankan.
+Barang bertanggal kedaluwarsa disimpan tanpa tanggal. Faktur yang tanggalnya terisi belum bisa
+diubah. Nomor seri belum didukung.
+
+Nomor faktur pajak disimpan huruf besar di `tbfakturbeli`. Baris `tbfakturpajak` dibuat dari menu
+Pajak; simpan hanya menyelaraskan nomor dan tanggalnya bila sudah ada. Sudah dibandingkan
+dengan TokoPro lama (isi nomor pada faktur yang belum punya baris `tbfakturpajak`).
 
 Belum ada patokannya:
 
-- Nomor yang pernah dihapus lalu dipakai lagi (versi dibuat positif, dugaan).
 - Hapus faktur yang tidak punya baris di `tbversiform` (ditulis -1, dugaan).
-
+- Barang dengan tiga atau empat satuan, dan beli dalam satuan tengah.
