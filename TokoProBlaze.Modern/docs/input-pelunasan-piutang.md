@@ -9,11 +9,12 @@ dan jurnal `LJ` di `clsKSP.PostingGL`.
 - Bayar penuh atau sebagian, beberapa faktur sekaligus.
 - Satu akun kas atau bank (rekening kas, aktiva lancar).
 - Mata uang utama.
+- Diskon pelunasan dalam **nominal** per faktur.
 - Ubah dan hapus pelunasan yang memenuhi batasan di atas. Pelanggan dan nomor tidak bisa diganti.
 
 ## Belum didukung (pakai TokoPro lama)
 
-- Diskon pelunasan, termasuk diskon pelunasan cepat (faktur yang masih berhak ditandai dan tidak bisa diisi).
+- Diskon persen (dialog diskon dengan dasar TotalNET/DPP) dan diskon pelunasan cepat (faktur yang masih berhak ditandai dan tidak bisa diisi).
 - Giro/cek, uang muka, lebih bayar, mesin EDC, dua akun sekaligus, kembalian.
 - Retur, credit note, servis, aset, dan giro ditolak di dalam pelunasan.
 - Pelanggan dengan pajak dipungut (tipe pajak 02/03).
@@ -40,6 +41,19 @@ Baris jurnal nomor 2 di TokoPro dipakai laba rugi selisih kurs yang nilainya nol
 - Saat hapus: `bLunas` dihitung tanpa pelunasan ini, jurnal dan pelunasan dihapus, versi jadi negatif, log `HAPUS`.
 - Butuh hak ubah/hapus `LJ`; yang sudah dicetak atau diperiksa butuh `LL_UBAHCETAK`. Periode tutup buku ditolak.
 - Faktur lain milik pelanggan yang belum lunas bisa ditambahkan saat ubah. Perilaku TokoPro untuk ini belum dicek.
+
+## Diskon
+
+- Centang "Lunas" seperti di TokoPro: kalau jumlah bayar sudah diisi, kekurangannya jadi diskon; kalau diskon yang
+  diisi, bayar = sisa dikurangi diskon.
+- Bayar ditambah diskon tidak boleh lebih dari sisa; faktur lunas kalau keduanya menutup sisa.
+- Diskon yang lebih besar dari bayarnya butuh password user berhak `LL_PERIKSALUNAS`, dicatat sebagai `PERMIT`.
+- Disimpan di `JumlahDiskon`, `JumlahDiskon0`, `DiskonPlus`, dan `TotalDiskon`.
+- Jurnal: debet akun `KodeAkunDiskonLunasPiutang` (baris 2), piutang dikredit sebesar bayar + diskon (baris 4).
+
+Sudah dibandingkan dengan TokoPro lama (`LJ/26/12/000002`): disimpan tanpa diskon lalu diubah dengan diskon 7.505
+(lunas) dan 2.000 (tidak lunas). Semua tabel sama; beda hanya jam dan nama komputer di `tblog`.
+Belum dibandingkan: diskon yang lebih besar dari bayar (password pemeriksa pelunasan).
 
 ## Penolakan
 
