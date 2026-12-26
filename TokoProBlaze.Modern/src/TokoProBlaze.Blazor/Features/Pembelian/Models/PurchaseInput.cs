@@ -12,6 +12,8 @@ public sealed record PurchaseDraft(
     string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items);
 public sealed record PurchaseTotals(decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah);
 
+public sealed record StoredPurchase(PurchaseDraft Draft, int Versi, List<PurchaseItemOption> Items);
+
 /// <summary>Satu baris di layar input.</summary>
 public sealed class PurchaseLine
 {
