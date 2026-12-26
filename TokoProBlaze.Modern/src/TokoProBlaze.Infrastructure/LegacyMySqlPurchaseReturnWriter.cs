@@ -97,7 +97,7 @@ public sealed class LegacyMySqlPurchaseReturnWriter(string connectionString)
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
         var items = await work.Rows("SELECT FBTB_NoItem, Qty FROM tbreturbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
-        var discount = Text(header["Diskon2"]);
+        var discount = AsPercent(Text(header["Diskon2"]));
         if (discount == "" && Number(header["TotalDiskon2"]) != 0) discount = Plain(Number(header["TotalDiskon2"]));
         var draft = new PurchaseReturnDraft(noForm, Date(header["TglForm"]), Text(header["KodePemasok"]), Text(header["FB_Teretur"]),
             Text(header["KodeGudang"]), discount, Text(header["Catatan"]),
@@ -209,7 +209,7 @@ public sealed class LegacyMySqlPurchaseReturnWriter(string connectionString)
         }).ToList();
 
         // Diskon faktur diusulkan sebagai persen, supaya sebanding dengan yang diretur.
-        var discount = Text(invoice["Diskon2"]);
+        var discount = AsPercent(Text(invoice["Diskon2"]));
         if (discount == "" && Number(invoice["TotalDiskon2"]) != 0 && Number(invoice["SubTotal"]) != 0)
         {
             discount = Plain(Math.Round(Number(invoice["TotalDiskon2"]) * 100 / Number(invoice["SubTotal"]), 4)) + "%";
@@ -312,11 +312,13 @@ public sealed class LegacyMySqlPurchaseReturnWriter(string connectionString)
         await LegacyMySqlSalesWriter.RequireOpenPeriodAsync(work, company, date);
 
         var beforeLog = "";
+        Dictionary<string, object>? old = null;
         if (edit)
         {
             var (before, current) = await ReadEditableAsync(work);
             Require(current == versi, ChangedByOther);
             await RequireRightAsync(work, userId, "HakUbah", before);
+            old = before;
             Require(Text(before["KodePemasok"]) == draft.KodePemasok && Text(before["FB_Teretur"]) == draft.NoFaktur,
                 "Pemasok dan faktur retur tidak bisa diganti.");
             var beforeDate = Date(before["TglForm"]);
@@ -396,6 +398,15 @@ public sealed class LegacyMySqlPurchaseReturnWriter(string connectionString)
         static decimal Money(decimal value) => Math.Round(value, 0, MidpointRounding.AwayFromZero);
         var subTotal = lines.Sum(l => l.Gross);
         var (discount, discountText) = ParseDiscount(draft.Diskon, subTotal, Money);
+        // "2" dan "2%" sama artinya; tulisan yang sudah ada dipertahankan.
+        foreach (var source in new[] { old, invoice })
+        {
+            if (discountText != "" && source is not null && AsPercent(Text(source["Diskon2"])) == discountText)
+            {
+                discountText = Text(source["Diskon2"]);
+                break;
+            }
+        }
         Require(discount >= 0 && discount <= subTotal, "Diskon melebihi nilai barang yang diretur.");
         var afterDiscount = subTotal - discount;
         var anyTaxed = lines[0].Taxed;
@@ -411,8 +422,8 @@ public sealed class LegacyMySqlPurchaseReturnWriter(string connectionString)
         var values = new Dictionary<string, object?>
         {
             ["noForm"] = draft.NoForm, ["tgl"] = date, ["faktur"] = draft.NoFaktur, ["pemasok"] = draft.KodePemasok,
-            ["alamat"] = string.Join("\r\n", parts).Trim('\r', '\n', ' '), ["gudang"] = draft.KodeGudang,
-            ["jasaKirim"] = Optional(invoice["KodeJasaKirim"]), ["mataUang"] = company["KodeMU"],
+            ["alamat"] = old is null ? string.Join("\r\n", parts).Trim('\r', '\n', ' ') : Text(old["AlamatTujuan"]), ["gudang"] = draft.KodeGudang,
+            ["jasaKirim"] = Optional((old ?? invoice)["KodeJasaKirim"]), ["mataUang"] = company["KodeMU"],
             ["sub"] = subTotal, ["diskonTeks"] = discountText, ["diskon"] = discount, ["pajak"] = taxCode,
             ["persen"] = taxCode is null ? "" : percentText, ["dpp"] = dpp, ["totalPajak"] = taxTotal, ["total"] = total, ["catatan"] = draft.Catatan,
         };
@@ -515,6 +526,9 @@ public sealed class LegacyMySqlPurchaseReturnWriter(string connectionString)
         Require(value <= 100, "Diskon persen melebihi 100%.");
         return (subTotal - money(subTotal * (100 - value) / 100), text);
     }
+
+    /// <summary>Di TokoPro, isian diskon persen boleh tanpa tanda %.</summary>
+    private static string AsPercent(string text) => text == "" || text.EndsWith('%') ? text : text.Replace(',', '.') + "%";
 
     private static string Plain(decimal value) => value.ToString("0.########", CultureInfo.InvariantCulture);
     private static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
