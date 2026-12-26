@@ -1,16 +1,17 @@
 @page "/pembelian/faktur/baru"
+@page "/pembelian/faktur/ubah"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject PurchaseApiClient Purchases
 @inject NavigationManager Nav
 
-<PageTitle>Faktur Pembelian Baru</PageTitle>
+<PageTitle>@Heading</PageTitle>
 
 @* Provider di layout tidak interaktif, jadi daftar pilihan butuh provider di halaman ini. *@
 <MudPopoverProvider />
 
 <section class="space-y-3">
     <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Faktur Pembelian Baru</h1>
+        <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
         <p class="text-sm text-slate-600">Faktur kredit, mata uang utama, barang diterima bersama faktur. Selain itu simpan lewat TokoPro lama.</p>
     </div>
 
@@ -22,7 +23,7 @@
     {
         <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-3">
             <label class="flex flex-col gap-1">No. Faktur
-                <input class="@Field" value="@noForm" @onchange="e => Change(() => noForm = Text(e))" />
+                <input class="@Field read-only:bg-slate-100" value="@noForm" readonly="@Editing" @onchange="e => Change(() => noForm = Text(e))" />
             </label>
             <label class="flex flex-col gap-1">Tanggal
                 <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
@@ -133,8 +134,8 @@
                     <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
                 }
                 <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50"
-                        disabled="@(saving || totals is null)" @onclick="Save">@(saving ? "Menyimpan…" : "Simpan faktur")</button>
-                <a href="pembelian/faktur" class="ml-3 text-sm text-slate-600">Batal</a>
+                        disabled="@(saving || totals is null)" @onclick="Save">@(saving ? "Menyimpan…" : Editing ? "Simpan perubahan" : "Simpan faktur")</button>
+                <a href="@BackHref" class="ml-3 text-sm text-slate-600">Batal</a>
             </div>
             <div class="w-72 space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-sm tabular-nums">
                 <div class="flex justify-between"><span>Sub Total</span><span>@Money(totals?.SubTotal)</span></div>
@@ -156,6 +157,13 @@
     private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
     private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
 
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/faktur/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Faktur {No}" : "Faktur Pembelian Baru";
+    private string BackHref => Editing ? $"pembelian/faktur/detail?no={Uri.EscapeDataString(No ?? "")}" : "pembelian/faktur";
+
+    private int? versi;
     private PurchaseOptions? options;
     private PurchaseSupplier? supplier;
     private readonly List<PurchaseLine> lines = [new()];
@@ -171,9 +179,16 @@
     {
         try
         {
-            options = await Purchases.OptionsAsync();
-            warehouse = options.Warehouse;
+            var loaded = await Purchases.OptionsAsync();
+            if (Editing)
+            {
+                await LoadInvoice(loaded);
+                return;
+            }
+
+            warehouse = loaded.Warehouse;
             noForm = suggested = await Purchases.NextNumberAsync(date);
+            options = loaded;
         }
         catch (HttpRequestException ex)
         {
@@ -181,6 +196,42 @@
                 ? "Anda tidak punya hak melihat harga beli, jadi tidak bisa input faktur beli."
                 : $"Data tidak bisa diambil: {ex.Message}";
         }
+    }
+
+    private async Task LoadInvoice(PurchaseOptions loaded)
+    {
+        var (invoice, error) = await Purchases.LoadAsync(No ?? "");
+        if (invoice is null)
+        {
+            loadError = error;
+            return;
+        }
+
+        var draft = invoice.Draft;
+        versi = invoice.Versi;
+        noForm = draft.NoForm;
+        date = draft.TglForm;
+        warehouse = draft.KodeGudang;
+        supplier = loaded.Suppliers.FirstOrDefault(s => s.Kode == draft.KodePemasok);
+        term = draft.KodeSyaratBayar ?? "";
+        tax = draft.KodePajak ?? "";
+        discount = draft.Diskon;
+        supplierNote = draft.NotaPemasok;
+        remark = draft.Catatan;
+        lines.Clear();
+        lines.AddRange(draft.Items.Select(i => new PurchaseLine
+        {
+            Item = invoice.Items.FirstOrDefault(o => o.Kode == i.KodeBarang),
+            Qty = i.Qty,
+            Satuan = i.Satuan,
+            Harga = i.HargaSatuan,
+            DiskonRp = i.DiskonRp,
+            Pajak = i.Pajak ?? false,
+        }));
+        lines.Add(new());
+        options = loaded;
+        await Recalculate();
+        if (supplier is null) problem = "Pemasok faktur ini sudah nonaktif. Pilih pemasok lain atau ubah lewat TokoPro lama.";
     }
 
     private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
@@ -198,6 +249,12 @@
     {
         if (!DateTime.TryParse(Text(e), Invariant, out var value)) return;
         date = value;
+        if (Editing)
+        {
+            await Recalculate();
+            return;
+        }
+
         var next = await Purchases.NextNumberAsync(date);
         // Nomor yang diketik sendiri tidak ditimpa.
         if (noForm == suggested) noForm = next;
@@ -249,7 +306,7 @@
         if (supplier is null || lines.All(l => l.Item is null)) return;
         try
         {
-            var (result, error) = await Purchases.PreviewAsync(Draft());
+            var (result, error) = await Purchases.PreviewAsync(Draft(), versi);
             if (current != version) return;
             totals = result;
             problem = error;
@@ -267,7 +324,7 @@
         var draft = Draft();
         try
         {
-            var (result, error) = await Purchases.SaveAsync(draft);
+            var (result, error) = await Purchases.SaveAsync(draft, versi);
             if (result is not null)
             {
                 Nav.NavigateTo($"pembelian/faktur/detail?no={Uri.EscapeDataString(draft.NoForm)}");
