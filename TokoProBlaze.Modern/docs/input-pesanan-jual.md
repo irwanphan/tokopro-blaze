@@ -37,7 +37,7 @@ jumlahnya dengan cara desktop, sehingga total bisa bergeser beberapa rupiah.
 - Dibandingkan dengan TokoPro lama: `PJ/26/12/000001` (LK/108, 2 barang, total 940.048). Semua tabel sama; beda hanya
   jam dan nama komputer di `tblog`. Ubah dan hapus belum dibandingkan.
 
-## Catatan untuk Faktur Jual
+## Pengaruh ke Faktur Jual
 
-Dengan `ProteksiPJ`, TokoPro lama juga mengurangi stok tersedia dengan pesanan belum terproses saat membuat
-faktur langsung. Faktur Jual di aplikasi baru belum melakukannya (hanya cek `QtyReady`).
+Dengan `ProteksiPJ`, baris faktur yang tidak diambil dari pesanan (termasuk bonus) hanya boleh memakai stok ready
+dikurangi semua pesanan yang belum terproses. Baris yang diambil dari pesanan dicek terhadap stok ready saja.
