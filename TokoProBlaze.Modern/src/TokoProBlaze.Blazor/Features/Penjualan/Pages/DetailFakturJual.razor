@@ -1,0 +1,15 @@
+@page "/penjualan/faktur/detail"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<DetailDokumen Type="faktur-jual" Title="Faktur Penjualan" ListHref="penjualan/faktur" HeaderFields="Fields" No="@No" />
+
+@code {
+    private static readonly (string Label, string Key)[] Fields =
+    [
+        ("Tanggal", "TglForm"), ("Pelanggan", "NamaPelanggan"), ("Jatuh tempo", "JatuhTempo"), ("Gudang", "KodeGudang"), ("Salesman", "NamaSalesman"),
+        ("Sub total", "SubTotal"), ("Diskon", "TotalDiskon2"), ("DPP", "DPP"), ("Pajak", "TotalPajak"),
+        ("Biaya kirim", "BiayaKirim"), ("Total nett", "TotalNET"), ("Catatan", "Catatan"),
+    ];
+
+    [SupplyParameterFromQuery] private string No { get; set; } = "";
+}
