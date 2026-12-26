@@ -36,6 +36,7 @@ AddApiClient(builder.Services, http => new PaymentApiClient(http));
 AddApiClient(builder.Services, http => new PurchaseReturnApiClient(http));
 AddApiClient(builder.Services, http => new SalesReturnApiClient(http));
 AddApiClient(builder.Services, http => new SalesOrderApiClient(http));
+AddApiClient(builder.Services, http => new PurchaseOrderApiClient(http));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
