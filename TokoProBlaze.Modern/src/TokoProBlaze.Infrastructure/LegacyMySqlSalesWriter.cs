@@ -266,7 +266,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         Require(!printed || Text(user["Akses"]).Contains("|LL_UBAHCETAK|"), "Faktur sudah dicetak; user ini tidak berhak mengubah atau menghapusnya.");
     }
 
-    private static async Task<Dictionary<string, object>> ReadCompanyAsync(Work work)
+    internal static async Task<Dictionary<string, object>> ReadCompanyAsync(Work work)
     {
         var company = await work.Row("SELECT SettingLain, KodeMU, dtStartingPeriod, KodeGudang, PindahDB_Dari, iTransaksi_BilaOverlimitPiutang, bOverlimitCekBG FROM tbumum LIMIT 1")
             ?? throw new PurchaseRejectedException("Data perusahaan (tbumum) kosong.");
@@ -280,7 +280,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         return company;
     }
 
-    private static async Task RequireOpenPeriodAsync(Work work, Dictionary<string, object> company, DateTime date)
+    internal static async Task RequireOpenPeriodAsync(Work work, Dictionary<string, object> company, DateTime date)
     {
         Require(date >= Convert.ToDateTime(company["dtStartingPeriod"], CultureInfo.InvariantCulture).Date, "Tanggal faktur sebelum awal periode.");
         Require(await work.Row("SELECT ThnBln FROM tbtutupbuku WHERE TingkatTutup='1' AND ThnBln>=@bulan LIMIT 1",
