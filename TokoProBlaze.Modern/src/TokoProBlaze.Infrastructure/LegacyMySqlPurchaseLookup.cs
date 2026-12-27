@@ -3,7 +3,7 @@ using MySqlConnector;
 
 namespace TokoProBlaze.Infrastructure;
 
-public sealed record PurchaseSupplier(string Kode, string Nama, string? KodeSyaratBayar, string? KodePajak, bool Inclusive);
+public sealed record PurchaseSupplier(string Kode, string Nama, string? KodeSyaratBayar, string? KodePajak, bool Inclusive, string? KodeJasaKirim = null);
 public sealed record PurchaseUnit(string Satuan, decimal Harga);
 public sealed record PurchaseItemOption(string Kode, string Nama, bool Pajak, string Satuan, List<PurchaseUnit> Units);
 public sealed record PurchaseOptions(
@@ -20,8 +20,8 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
     public async Task<PurchaseOptions> OptionsAsync(CancellationToken cancellationToken)
     {
         var suppliers = await QueryAsync(
-            "SELECT Kode, Nama, KodeSB, KodePajak, bInclusive FROM tbpemasok WHERE IFNULL(bNonAktif,'0')<>'1' ORDER BY Nama",
-            r => new PurchaseSupplier(Text(r, 0), Text(r, 1), Optional(r, 2), Optional(r, 3), Flag(r, 4)), cancellationToken);
+            "SELECT Kode, Nama, KodeSB, KodePajak, bInclusive, KodeJasaKirim FROM tbpemasok WHERE IFNULL(bNonAktif,'0')<>'1' ORDER BY Nama",
+            r => new PurchaseSupplier(Text(r, 0), Text(r, 1), Optional(r, 2), Optional(r, 3), Flag(r, 4), Optional(r, 5)), cancellationToken);
         var warehouses = await QueryAsync("SELECT Kode FROM tbgudang WHERE IFNULL(bNonAktif,'0')<>'1' ORDER BY Kode", r => Text(r, 0), cancellationToken);
         var terms = await QueryAsync("SELECT Kode FROM tbsyaratbayar ORDER BY HariJT, Kode", r => Text(r, 0), cancellationToken);
         var taxes = await QueryAsync("SELECT Kode FROM tbpajak ORDER BY Kode", r => Text(r, 0), cancellationToken);
@@ -38,6 +38,9 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
             r => Convert.ToInt64(r.GetValue(0), CultureInfo.InvariantCulture), cancellationToken, ("prefix", prefix + "%"));
         return prefix + (last[0] + 1).ToString("000000", CultureInfo.InvariantCulture);
     }
+
+    public Task<List<string>> CouriersAsync(CancellationToken cancellationToken) =>
+        QueryAsync("SELECT Kode FROM tbjasakirim ORDER BY Kode", r => Text(r, 0), cancellationToken);
 
     public Task<List<PurchaseItemOption>> ItemsAsync(string search, CancellationToken cancellationToken) =>
         QueryAsync(
