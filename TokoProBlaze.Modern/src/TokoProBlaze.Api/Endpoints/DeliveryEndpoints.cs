@@ -58,6 +58,8 @@ public static class DeliveryEndpoints
             Results.Ok(new { number = await writer.NextNumberAsync(date, cancellationToken) }));
         deliveries.MapGet("/open-lines", async (string customer, string? no, LegacyMySqlDeliveryWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(await writer.OpenLinesAsync(customer, no ?? "", cancellationToken)));
+        deliveries.MapGet("/invoice-lines", async (string customer, string? no, LegacyMySqlDeliveryWriter writer, CancellationToken cancellationToken) =>
+            Results.Ok(await writer.OpenInvoiceLinesAsync(customer, no ?? "", cancellationToken)));
         deliveries.MapGet("/item", (string no, LegacyMySqlDeliveryWriter writer, CancellationToken cancellationToken) =>
             Guarded(async () => await writer.LoadAsync(no, cancellationToken)));
         deliveries.MapPost("/save", (DeliverySaveRequest request, HttpContext http, LegacyMySqlDeliveryWriter writer, LegacyMySqlUserRepository users, CancellationToken cancellationToken) =>
