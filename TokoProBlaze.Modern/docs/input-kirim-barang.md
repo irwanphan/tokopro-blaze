@@ -8,7 +8,15 @@ daftar menampilkan total nilai pengiriman.
 Pengiriman dari pesanan jual, boleh dari beberapa pesanan satu pelanggan dan sebagian qty. Harga, diskon, pajak,
 salesman, jasa kirim, syarat bayar, dan alamat tujuan mengikuti pesanannya (di TokoPro lama bisa diganti; di sini belum).
 
-Belum didukung (pakai TokoPro lama): pengiriman tanpa pesanan, pengiriman dari faktur, pesanan dengan harga termasuk
+Bisa juga **tanpa pesanan** (pilihan "Sumber barang"):
+
+- Salesman, kirim via, dan pajak diisi dari pelanggan dan boleh diganti; syarat bayar kosong.
+- Harga dan diskon menurut kode harga pelanggan dan satuan; pajak baris menurut barang. Saat ubah, baris yang barang
+  dan satuannya sama mempertahankan harga tersimpan.
+- Stok diperiksa terhadap `QtyReady`. `TipePilih` dan `MemprosesPO` kosong, `PJ_Terproses` NULL.
+- Tidak bisa dicampur dengan barang dari pesanan. Pelanggan berdiskon faktur atau harga termasuk pajak ditolak.
+
+Belum didukung (pakai TokoPro lama): pengiriman dari faktur, pesanan dengan harga termasuk
 pajak, mata uang asing atau diskon pesanan, barang paket, barang bernomor seri, biaya kirim, campuran pajak, dan database
 hasil pindah periode.
 
@@ -39,3 +47,5 @@ hasil pindah periode.
   kepala, baris, stok, pesanan, versi, dan log (termasuk `PERMIT`) sama. Beda hanya jam log.
 - Hapus dibandingkan dengan TokoPro lama: stok, pesanan, versi, dan isi log sama; beda hanya jam log.
 - Ubah **belum dibandingkan** dengan TokoPro lama.
+- Tanpa pesanan: `KJ/26/12/000001` (BB011 30 PCS) dari TokoPro lama diulang lewat mesin baru; semua tabel sama,
+  kecuali jam di log. Penolakan, ubah, dan hapus diuji lewat mesin; simpan lewat layar. Penghapusannya juga dibandingkan dengan TokoPro lama dan sama, termasuk daftar barang di log. Ubah tanpa pesanan **belum dibandingkan**.
