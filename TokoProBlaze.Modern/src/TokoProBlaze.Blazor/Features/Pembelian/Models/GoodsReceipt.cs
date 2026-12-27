@@ -3,7 +3,8 @@ namespace TokoProBlaze.Blazor.Features.Pembelian.Models;
 public sealed record GoodsReceiptSupplier(string Kode, string Nama, string? KodePajak, string? KodeJasaKirim);
 public sealed record GoodsReceiptOptions(
     List<GoodsReceiptSupplier> Suppliers, List<string> Warehouses, string Warehouse, List<string> Taxes, List<string> Couriers);
-public sealed record GoodsReceiptDraftItem(string Pesanan, int PesananItem, decimal Qty, string? KodeBarang = null, string? Satuan = null);
+public sealed record GoodsReceiptDraftItem(string Pesanan, int PesananItem, decimal Qty, string? KodeBarang = null, string? Satuan = null,
+    string? Faktur = null, int FakturItem = 0);
 public sealed record GoodsReceiptItemOption(string Kode, string Nama, string Satuan, List<string> Units);
 
 public sealed class GoodsReceiptManualLine
