@@ -81,6 +81,35 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
         return orders;
     }
 
+    /// <summary>Penerimaan pemasok yang masih punya barang belum difaktur. Saat ubah, barang faktur ini ikut tampil.</summary>
+    public async Task<List<PurchaseOrder>> OpenReceiptsAsync(string supplier, string noForm, CancellationToken cancellationToken)
+    {
+        var rows = await QueryAsync(
+            """
+            SELECT t.NoForm, t.TglForm, t.KodeGudang, t.KodePajak,
+              i.NoItem, i.KodeBarang, i.Qty, i.Satuan, i.HargaSatuan, i.DiskonRp, i.bPajak
+            FROM tbterimabarang t JOIN tbterimabarang_item i ON i.NoForm=t.NoForm
+            WHERE t.KodePemasok=@pemasok AND IFNULL(t.TipePilih,'')<>'FB' AND t.bInclusive<>'1' AND IFNULL(t.TotalDiskon2,0)=0
+              AND IFNULL(i.FB_Terproses,'')='' AND (IFNULL(i.FB_Pemroses,'')='' OR i.FB_Pemroses=@faktur) AND IFNULL(i.QtyReturK,0)=0
+              AND NOT EXISTS(SELECT 1 FROM tbreturbeli r WHERE r.TB_Teretur=t.NoForm)
+            ORDER BY t.TglForm DESC, t.NoForm DESC, i.NoItem
+            """,
+            r => (NoForm: Text(r, 0), Date: r.GetDateTime(1), Warehouse: Text(r, 2), Tax: Optional(r, 3),
+                Line: new PurchaseOrderLine((int)Number(r, 4), Text(r, 5), Number(r, 6), Text(r, 7), Number(r, 8), Number(r, 9), Flag(r, 10))),
+            cancellationToken, ("pemasok", supplier), ("faktur", noForm));
+
+        var receipts = new List<PurchaseOrder>();
+        foreach (var group in rows.GroupBy(r => r.NoForm))
+        {
+            var first = group.First();
+            var lines = group.Select(r => r.Line).ToList();
+            receipts.Add(new PurchaseOrder(first.NoForm, first.Date, first.Warehouse, first.Tax, 0,
+                lines, await ItemsByCodeAsync(lines.Select(l => l.KodeBarang), cancellationToken)));
+        }
+
+        return receipts;
+    }
+
     /// <summary>Barang pada faktur tersimpan, termasuk yang sekarang sudah nonaktif.</summary>
     public async Task<List<PurchaseItemOption>> ItemsByCodeAsync(IEnumerable<string> codes, CancellationToken cancellationToken)
     {
