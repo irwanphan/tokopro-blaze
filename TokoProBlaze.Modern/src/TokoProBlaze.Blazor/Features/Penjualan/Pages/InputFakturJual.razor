@@ -12,7 +12,7 @@
 <section class="space-y-3">
     <div>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama: barang dikirim bersama faktur atau dari pengiriman barang, dengan promo diskon dan bonus. Selain itu simpan lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama: barang dikirim bersama faktur, dikirim nanti, atau dari pengiriman barang, dengan promo diskon dan bonus. Selain itu simpan lewat TokoPro lama.</p>
     </div>
 
     @if (loadError is not null)
@@ -191,6 +191,9 @@
                         <label class="flex items-center gap-2">
                             <input type="checkbox" checked="@promo" @onchange="e => Change(() => promo = e.Value is true)" /> Promosi Penjualan
                         </label>
+                        <label class="flex items-center gap-2">
+                            <input type="checkbox" checked="@later" @onchange="e => Change(() => later = e.Value is true)" /> Dikirim nanti (lewat Pengiriman Barang)
+                        </label>
                     }
                 </div>
                 @if (totals?.Bonus is { Count: > 0 } bonuses)
@@ -294,7 +297,7 @@
     private DateTime date = DateTime.Today;
     private string noForm = "", suggested = "", warehouse = "", salesman = "", courier = "", term = "", tax = "", remark = "", password = "";
     private decimal discount;
-    private bool promo;
+    private bool promo, later;
     private SalesTotals? totals;
     private string? problem, loadError;
     private bool saving;
@@ -349,6 +352,7 @@
         remark = draft.Catatan;
         discount = draft.Diskon;
         promo = draft.Promo;
+        later = draft.KirimNanti;
         lines.Clear();
         lines.AddRange(draft.Items.Select(i => new SalesLine
         {
@@ -535,7 +539,7 @@
             .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak,
                 l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem,
                 l.Pengiriman, l.Pengiriman is null ? 0 : l.PengirimanItem))
-            .ToList(), promo);
+            .ToList(), promo, KirimNanti: later && !FromDelivery);
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
     private async Task Recalculate()
