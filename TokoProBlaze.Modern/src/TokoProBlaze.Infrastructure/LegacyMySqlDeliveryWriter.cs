@@ -258,6 +258,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
         var taxTotal = taxed ? Money(subTotal * percent * factorTax / 100) : 0;
         var total = subTotal + taxTotal;
 
+        var permits = 0;
         // Seperti TokoPro lama: saat ubah, piutang hanya diperiksa lagi kalau pelanggan atau totalnya berubah.
         if (before is null || Text(before["KodePelanggan"]) != draft.KodePelanggan || Number(before["TotalNET"]) != total)
         {
@@ -275,6 +276,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
                 Text(company["iTransaksi_BilaOverlimitPiutang"]));
             Require(approvals.Count == 0 || approver is not null,
                 $"{string.Join(" | ", approvals)}. Isi password user yang berhak, lalu simpan lagi.");
+            permits = approvals.Count;
         }
 
         // Alamat mengikuti pesanan; saat ubah dengan pelanggan yang sama, isian lama dipertahankan.
@@ -287,8 +289,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             ["sales"] = Nullable(first["KodeSalesman"]), ["gudangKirim"] = draft.KodeGudang, ["jasa"] = Nullable(first["KodeJasaKirim"]),
             ["mataUang"] = company["KodeMU"], ["sub"] = subTotal, ["pajak"] = kodePajak, ["persen"] = percentText, ["dpp"] = dpp,
             ["totalPajak"] = taxTotal, ["total"] = total, ["catatan"] = draft.Catatan,
-            // TokoPro menyimpan daftar ini dengan satu spasi di depan.
-            ["memprosesPo"] = " " + string.Join(" ", lines.Select(l => Text(l.Order["NoPO"])).Distinct().Select(po => po + ";")),
+            ["memprosesPo"] = string.Join(" ", lines.Select(l => Text(l.Order["NoPO"])).Distinct().Select(po => po + ";")),
         };
         if (!edit)
         {
@@ -300,7 +301,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
               KodeSalesman=@sales, KodeGudang=@gudangKirim, KodeJasaKirim=@jasa, BiayaKirim=0, KodeMU=@mataUang, KursMU=1, KursInfo='',
               SubTotal=@sub, Diskon2='', TotalDiskon2=0, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0', DPP=@dpp,
               TotalPajak=@totalPajak, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan, TipePilih='PJ',
-              MemprosesPO=@memprosesPo, MemprosesFJ=' '
+              MemprosesPO=@memprosesPo, MemprosesFJ=''
             WHERE NoForm=@noForm
             """, header);
 
@@ -359,6 +360,13 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
         await work.Run("UPDATE tbumum SET TglReposting=@tgl WHERE TglReposting>@tgl", new() { ["tgl"] = date });
         await work.Run("DELETE FROM tbju WHERE NoForm=CONCAT('KB/',@noForm)");
         await work.Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('KB', @noForm, 1) ON DUPLICATE KEY UPDATE Versi=ABS(Versi)+1");
+
+        for (var n = 0; n < permits; n++)
+        {
+            await work.Run(
+                "INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir) VALUES (@user, @komputer, '', '', 'PERMIT', CURDATE(), CURTIME(), @awal, '')",
+                new() { ["user"] = userId, ["komputer"] = workstation, ["awal"] = $"LAINNYA: Password dari {approver}" });
+        }
 
         var saved = await work.Row("SELECT KodePelanggan, KodeSalesman, TotalQty, TotalJenis FROM tbkirimbarang WHERE NoForm=@noForm");
         var summary = await SummaryAsync(work, saved!);

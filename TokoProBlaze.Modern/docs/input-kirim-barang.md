@@ -6,7 +6,7 @@ daftar menampilkan total nilai pengiriman.
 ## Cakupan
 
 Pengiriman dari pesanan jual, boleh dari beberapa pesanan satu pelanggan dan sebagian qty. Harga, diskon, pajak,
-salesman, jasa kirim, syarat bayar, dan alamat tujuan mengikuti pesanannya.
+salesman, jasa kirim, syarat bayar, dan alamat tujuan mengikuti pesanannya (di TokoPro lama bisa diganti; di sini belum).
 
 Belum didukung (pakai TokoPro lama): pengiriman tanpa pesanan, pengiriman dari faktur, pesanan dengan harga termasuk
 pajak, mata uang asing atau diskon pesanan, barang paket, barang bernomor seri, biaya kirim, campuran pajak, dan database
@@ -35,4 +35,7 @@ hasil pindah periode.
   Selesai. Sesudah dihapus, stok dan pesanan kembali persis; yang tersisa hanya log dan versi.
 - Penolakan stok kurang, gudang kosong, sebelum awal periode, versi basi, dan ubah pesanan yang sudah dikirim.
 - Baru, ubah, dan hapus lewat layar.
-- **Belum dibandingkan** dengan TokoPro lama: belum ada contoh pengiriman di `dbnjalocal_lama`.
+- `KJ/26/12/000001` yang disimpan TokoPro lama (dengan password karena faktur jatuh tempo) diulang lewat mesin baru:
+  kepala, baris, stok, pesanan, versi, dan log (termasuk `PERMIT`) sama. Beda hanya jam log.
+- Hapus dibandingkan dengan TokoPro lama: stok, pesanan, versi, dan isi log sama; beda hanya jam log.
+- Ubah **belum dibandingkan** dengan TokoPro lama.
