@@ -1,0 +1,38 @@
+# Input Penerimaan Barang
+
+Menu **Pembelian → Terima Barang**. Meniru `SIMPAN` di `frmTerimaBarang.vb`. Layar tidak menampilkan harga.
+
+## Cakupan
+
+Penerimaan dari pesanan beli, boleh dari beberapa pesanan satu pemasok dan sebagian qty. Harga, diskon, dan pajak
+mengikuti baris pesanannya.
+
+Belum didukung (pakai TokoPro lama): penerimaan tanpa pesanan, penerimaan dari faktur ("Receive Later"), pesanan dengan
+harga termasuk pajak, mata uang asing, diskon pesanan atau diskon persen, barang bernomor seri, pengaturan `TBStatus`,
+dan campuran pajak.
+
+## Yang ditulis
+
+- `tbterimabarang` (status `P`, `TipePilih='PB'`) dan `tbterimabarang_item`.
+- Stok `tbqty`, harga pokok, harga beli barang, dan jurnal `TB/...`.
+- Qty terproses dan status tutup pada pesanan beli.
+- `tblog` (`Penerimaan Barang`) dan `tbversiform` (`TB`).
+- Nomor usulan `TB/yy/MM/000001`.
+
+## Aturan
+
+- Qty boleh melebihi sisa pesanan. `SIMPAN` TokoPro lama untuk penerimaan dari pesanan hanya memeriksa kode barang,
+  tidak membatasi qty (batas qty hanya ada untuk penerimaan dari faktur).
+- Penerimaan yang sudah difaktur atau diretur tidak bisa diubah atau dihapus.
+- Periode yang sudah ditutup ditolak.
+
+## Uji (database salinan)
+
+- `TB/26/12/000001` (dari `PB/26/12/000002`, BB001 6 dan BB003 10) diulang lewat mesin baru: stok, harga pokok, harga
+  barang, status pesanan, dan versi sama dengan TokoPro lama. Beda hanya jam dan nama komputer di log.
+- Ubah, hapus, nomor kembar, dan versi basi lewat mesin; baru, ubah, dan hapus lewat layar.
+- Ubah dan hapus **belum dibandingkan** dengan TokoPro lama.
+
+## Belum ada
+
+- Penerimaan dari faktur ("Receive Later") dan penerimaan tanpa pesanan.
