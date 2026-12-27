@@ -20,6 +20,10 @@ public sealed class GoodsReceiptApiClient(HttpClient httpClient)
     public async Task<string> NextNumberAsync(DateTime date) =>
         (await httpClient.GetFromJsonAsync<NumberResponse>($"{Base}/next-number?date={date:yyyy-MM-dd}"))!.Number;
 
+    public async Task<List<GoodsReceiptOrderLine>> InvoiceLinesAsync(string supplier, string noForm) =>
+        await httpClient.GetFromJsonAsync<List<GoodsReceiptOrderLine>>(
+            $"{Base}/invoice-lines?supplier={Uri.EscapeDataString(supplier)}&no={Uri.EscapeDataString(noForm)}") ?? [];
+
     public async Task<List<GoodsReceiptOrderLine>> OpenLinesAsync(string supplier, string noForm) =>
         await httpClient.GetFromJsonAsync<List<GoodsReceiptOrderLine>>(
             $"{Base}/open-lines?supplier={Uri.EscapeDataString(supplier)}&no={Uri.EscapeDataString(noForm)}") ?? [];
