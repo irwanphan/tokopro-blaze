@@ -36,3 +36,17 @@ dan campuran pajak.
 ## Belum ada
 
 - Penerimaan dari faktur ("Receive Later") dan penerimaan tanpa pesanan.
+
+## Tanpa pesanan
+
+Pilih "Sumber barang: Tanpa pesanan".
+
+- Pajak dan kirim via diisi dari pemasok dan boleh diganti.
+- Harga dari `tbbarang.HargaBeli_I` (satuan terbesar; dibagi `Qty2`..`Qty4` untuk satuan kecil), tidak tampil di layar.
+  Saat ubah, baris yang barang dan satuannya sama mempertahankan harga tersimpan.
+- `TipePilih` dan `MemprosesPB` kosong, `PB_Terproses` NULL. Stok, harga pokok, dan harga beli dihitung seperti biasa.
+- Ditolak: campur dengan barang pesanan, pemasok berdiskon faktur atau harga termasuk pajak, barang dengan diskon beli
+  bawaan, nomor seri.
+
+Diuji pada salinan: simpan, ubah, hapus (stok kembali), penolakan campur dan satuan salah, serta simpan lewat layar.
+**Belum dibandingkan dengan TokoPro lama** (data contoh belum punya penerimaan tanpa pesanan).
