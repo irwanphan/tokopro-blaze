@@ -16,9 +16,16 @@ Bisa juga **tanpa pesanan** (pilihan "Sumber barang"):
 - Stok diperiksa terhadap `QtyReady`. `TipePilih` dan `MemprosesPO` kosong, `PJ_Terproses` NULL.
 - Tidak bisa dicampur dengan barang dari pesanan. Pelanggan berdiskon faktur atau harga termasuk pajak ditolak.
 
-Belum didukung (pakai TokoPro lama): pengiriman dari faktur, pesanan dengan harga termasuk
+Belum didukung (pakai TokoPro lama): pesanan dengan harga termasuk
 pajak, mata uang asing atau diskon pesanan, barang paket, barang bernomor seri, biaya kirim, campuran pajak, dan database
 hasil pindah periode.
+
+## Dari faktur "kirim nanti"
+
+Pilih sumber **Dari faktur**: baris faktur pelanggan yang belum terkirim semua, boleh sebagian. Harga, diskon dan pajak
+mengikuti faktur; limit piutang tidak diperiksa lagi. Stok fisik berkurang (`QtyT`), `QtyReady` tidak karena sudah
+dipesan faktur. Qty terkirim dan status kirim faktur dihitung ulang, juga saat ubah dan hapus. Diuji lewat mesin dan
+layar; **belum dibandingkan dengan TokoPro lama**.
 
 ## Yang ditulis
 
