@@ -7,7 +7,7 @@ Menu **Pembelian → Terima Barang**. Meniru `SIMPAN` di `frmTerimaBarang.vb`. L
 Penerimaan dari pesanan beli, boleh dari beberapa pesanan satu pemasok dan sebagian qty. Harga, diskon, dan pajak
 mengikuti baris pesanannya.
 
-Belum didukung (pakai TokoPro lama): penerimaan tanpa pesanan, penerimaan dari faktur ("Receive Later"), pesanan dengan
+Belum didukung (pakai TokoPro lama): pesanan dengan
 harga termasuk pajak, mata uang asing, diskon pesanan atau diskon persen, barang bernomor seri, pengaturan `TBStatus`,
 dan campuran pajak.
 
@@ -26,16 +26,20 @@ dan campuran pajak.
 - Penerimaan yang sudah difaktur atau diretur tidak bisa diubah atau dihapus.
 - Periode yang sudah ditutup ditolak.
 
+## Faktur "terima nanti" dan penerimaan dari faktur
+
+Di Faktur Pembelian centang **Diterima nanti**: stok belum berubah (`TipeKirim='L'`, `StatusKirim='A'`). Di Terima
+Barang pilih sumber **Dari faktur**: boleh sebagian, harga, diskon dan pajak mengikuti faktur, stok bertambah saat itu.
+Qty diterima dan status faktur (`A`/`U`/`P`) dihitung ulang, juga saat ubah dan hapus. Faktur yang sudah diterima tidak
+bisa diubah atau dihapus; returnya masih lewat TokoPro lama. Diuji lewat mesin dan layar; **belum dibandingkan dengan
+TokoPro lama** (data contoh belum pernah memakainya).
+
 ## Uji (database salinan)
 
 - `TB/26/12/000001` (dari `PB/26/12/000002`, BB001 6 dan BB003 10) diulang lewat mesin baru: stok, harga pokok, harga
   barang, status pesanan, dan versi sama dengan TokoPro lama. Beda hanya jam dan nama komputer di log.
 - Ubah, hapus, nomor kembar, dan versi basi lewat mesin; baru, ubah, dan hapus lewat layar.
 - Ubah dan hapus **belum dibandingkan** dengan TokoPro lama.
-
-## Belum ada
-
-- Penerimaan dari faktur ("Receive Later") dan penerimaan tanpa pesanan.
 
 ## Tanpa pesanan
 
