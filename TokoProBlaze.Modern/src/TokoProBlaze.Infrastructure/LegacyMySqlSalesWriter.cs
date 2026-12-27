@@ -10,7 +10,7 @@ public sealed record SalesDraftItem(
 /// <summary>Faktur jual kredit mata uang utama: dikirim bersama faktur, atau dari pengiriman barang.</summary>
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
-    string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false, string NoPO = "");
+    string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false, string NoPO = "", bool KirimNanti = false);
 
 /// <param name="DiskonBaris">Diskon tiap baris sesudah promo.</param>
 public sealed record SalesTotals(
@@ -73,7 +73,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             items.Select(i => new SalesDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
                 LegacySalesPromo.Strip(Text(i["Diskon"]), Text(i["DiscPromo"])), Number(i["DiskonRp"]), Flag(i["bPajak"]), Optional(i["PJ_Terproses"]), (int)Number(i["PJ_NoItem"]),
                 Optional(i["KB_Terproses"]), (int)Number(i["KB_NoItem"]))).ToList(),
-            Flag(header["bPromosi"]));
+            Flag(header["bPromosi"]), KirimNanti: Text(header["TipeKirim"]) == "L");
         await RequireSamePromoAsync(work, draft, promoDiscount);
         return new StoredSales(draft, versi);
     }
@@ -241,7 +241,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
 
         var company = await ReadCompanyAsync(work);
         var fromDelivery = Text(header["TipeKirim"]) == "A" && Text(header["TipePilih"]) == "KB";
-        var plain = (fromDelivery || Text(header["TipeKirim"]) == "I" && Text(header["TipePilih"]) is "" or "PJ" && Text(header["MemprosesKB"]) == "")
+        var plain = (fromDelivery || Text(header["TipeKirim"]) is "I" or "L" && Text(header["TipePilih"]) is "" or "PJ" && Text(header["MemprosesKB"]) == "")
             && Text(header["KodeMU"]) == Text(company["KodeMU"])
             && !Flag(header["bPiutangAwal"]) && !Flag(header["bInclusive"])
             && (Text(header["Diskon2"]) == "" || Flag(header["bPromosi"]))
@@ -432,6 +432,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
 
         var (percentText, percent, factor) = await ReadTaxAsync(work, draft.KodePajak);
         var deliveries = await CheckDeliveriesAsync(work, draft, date);
+        Require(!draft.KirimNanti || deliveries.Count == 0, "Faktur dari pengiriman tidak bisa dikirim nanti.");
+        Require(!draft.KirimNanti || !settings.Contains("|FJLTidakKurangiQtyReady|"), "Pengaturan FJLTidakKurangiQtyReady belum didukung.");
 
         var promos = await ReadPromoLinesAsync(work, draft);
         var (bonuses, promoDiscount) = draft.Promo
@@ -574,14 +576,15 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             ["mataUang"] = company["KodeMU"], ["sub"] = subTotal, ["diskon"] = discountTotal, ["diskon2"] = promoDiscount, ["pajak"] = draft.KodePajak,
             ["persen"] = percentText, ["dpp"] = dpp, ["totalPajak"] = taxTotal, ["total"] = total, ["catatan"] = draft.Catatan, ["promo"] = draft.Promo ? "1" : "0",
             ["tipePilih"] = deliveries.Count > 0 ? "KB" : lines.Any(l => l.OrderNo != "") ? "PJ" : "",
-            ["tipeKirim"] = deliveries.Count > 0 ? "A" : "I",
+            ["tipeKirim"] = deliveries.Count > 0 ? "A" : draft.KirimNanti ? "L" : "I",
+            ["statusKirim"] = draft.KirimNanti ? "A" : "P",
             ["memprosesKb"] = string.Join(" ", deliveries.Select(d => d + ";")),
             ["po"] = string.Join(" ", lines.Where(l => l.OrderNo != "").Select(l => l.OrderNo + ";").Distinct()),
         };
         if (!edit) await work.Run("INSERT INTO tbfakturjual (NoForm, TglForm, TglKembali, TipeForm, bPiutangAwal, bCetak, bCetakTB, TipeFormUseOverpay, NoFormUseOverpay, bPromosi) VALUES (@noForm, @tgl, NULL, 'FJ', '0', '0', '0', '', '', @promo)", header);
         await work.Run("""
             UPDATE tbfakturjual SET TglForm=@tgl, bPromosi=@promo, NoPrefix='', KodeSB=@sb, KodePelanggan=@pelanggan, AlamatTujuan=@alamat, KodeSalesman=@sales,
-              KodeGudang=@gudang, KodeJasaKirim=@jasa, TipeKirim=@tipeKirim, StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
+              KodeGudang=@gudang, KodeJasaKirim=@jasa, TipeKirim=@tipeKirim, StatusKirim=@statusKirim, KodeMU=@mataUang, KursMU=1, KursInfo='',
               SubTotal=@sub, Diskon2=@diskon2, TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
               DPP=@dpp, TotalPajak=@totalPajak, BiayaKirim=0, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan,
               TipePilih=@tipePilih, MemprosesPO=@po, MemprosesKB=@memprosesKb, MemprosesKN='', bLunas='0',
@@ -609,8 +612,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
                   PJ_Terproses, PJ_NoItem, KB_Terproses, KB_NoItem, KN_Terproses, KN_NoItem, CatatanItem, QtyR, QtyT)
                 VALUES (@noForm, @no, '', @pelanggan, @gudang, @barang, @barang, @nama, @qty, @satuan,
                   @harga, 0, @diskon, @diskonRp, @kena, @jumlah, 0, @net, @dppBaris,
-                  0, 0, @kodePromo, @tingkat, @ketPromo, @discPromo, '1', @qtyK, @hargaK, @qtyK,
-                  @pesanan, @pesananItem, @kirim, @kirimItem, NULL, 0, '', @gerak, @gerak)
+                  0, 0, @kodePromo, @tingkat, @ketPromo, @discPromo, @selesai, @qtyK, @hargaK, @terkirim,
+                  @pesanan, @pesananItem, @kirim, @kirimItem, NULL, 0, '', @gerak, @gerakFisik)
                 """,
                 new()
                 {
@@ -619,6 +622,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
                     ["harga"] = line.Draft.HargaSatuan, ["diskon"] = line.Promo.Diskon, ["kodePromo"] = line.Promo.KodePromo, ["tingkat"] = line.Promo.TingkatPromo, ["ketPromo"] = line.Promo.KetPromo, ["discPromo"] = line.Promo.DiscPromo, ["diskonRp"] = line.DiskonRp,
                     ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net, ["dppBaris"] = Money(cost),
                     ["qtyK"] = line.QtyK, ["hargaK"] = Money(net / line.QtyK), ["gerak"] = moved,
+                    // Kirim nanti: stok hanya dipesan (QtyReady); fisiknya berkurang saat dikirim.
+                    ["gerakFisik"] = draft.KirimNanti ? 0 : moved, ["selesai"] = draft.KirimNanti ? "0" : "1", ["terkirim"] = draft.KirimNanti ? 0 : line.QtyK,
                     ["pesanan"] = line.Draft.Pesanan, ["pesananItem"] = line.Draft.Pesanan is null ? 0 : line.Draft.PesananItem,
                     ["kirim"] = line.Draft.Pengiriman, ["kirimItem"] = line.Draft.Pengiriman is null ? 0 : line.Draft.PengirimanItem,
                 });
