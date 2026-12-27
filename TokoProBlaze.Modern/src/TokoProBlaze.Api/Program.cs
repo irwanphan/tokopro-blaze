@@ -93,6 +93,9 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlGoodsReceiptWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlDeliveryWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
@@ -119,6 +122,7 @@ api.MapSalesReturns();
 api.MapSalesOrders();
 api.MapPurchaseOrders();
 api.MapGoodsReceipts();
+api.MapDeliveries();
 api.MapMaster();
 
 app.Run();
