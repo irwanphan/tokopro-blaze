@@ -69,8 +69,7 @@ public sealed class LegacyMySqlTransferWriter(string connectionString)
         var date = Date(header["TglForm"]);
         await LegacyMySqlSalesWriter.RequireOpenPeriodAsync(work, await ReadCompanyAsync(work), date);
 
-        // Berbeda dari modul lain, log hapus mutasi di TokoPro diawali nomor dan tanggalnya.
-        var log = $"{noForm} [{Day(date)}]|{Summary(header)}";
+        var log = Summary(header);
         // TokoPro hanya mencatat rincian barang yang dihapus kalau aplikasi SalesPro dipakai.
         if (((int)Number((await work.Row("SELECT bPakaiSalesPro N FROM tbumum LIMIT 1"))!["N"]) & 1) == 1)
         {
