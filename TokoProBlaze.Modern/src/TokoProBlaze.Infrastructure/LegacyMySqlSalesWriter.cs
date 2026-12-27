@@ -511,7 +511,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         }
 
         if (!sameDue) Warn(await OverdueWarningAsync(work, draft.KodePelanggan, date, draft.NoForm), Setting(settings, "BilaOverduePiutang"));
-        if (!sameTotal) Warn(await OverLimitWarningAsync(work, company, settings, draft, total), Text(company["iTransaksi_BilaOverlimitPiutang"]));
+        if (!sameTotal) Warn(await OverLimitWarningAsync(work, company, settings, draft.KodePelanggan, draft.NoForm, total), Text(company["iTransaksi_BilaOverlimitPiutang"]));
 
         var warning = warnings.Count == 0 ? null : string.Join(" | ", warnings);
         var totals = new SalesTotals(subTotal, discountTotal, dpp, taxTotal, total, lines.Take(paid).Select(l => l.Gross).ToList(), warning,
@@ -654,9 +654,9 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
     }
 
     /// <summary>Sama dengan CekLimitPiutang: limit dari tblimitpiutang; piutang faktur + aset dikurangi retur.</summary>
-    private static async Task<string?> OverLimitWarningAsync(Work work, Dictionary<string, object> company, string settings, SalesDraft draft, decimal total)
+    internal static async Task<string?> OverLimitWarningAsync(Work work, Dictionary<string, object> company, string settings, string customer, string noForm, decimal total)
     {
-        var values = new Dictionary<string, object?> { ["kode"] = draft.KodePelanggan, ["mu"] = company["KodeMU"], ["noForm"] = draft.NoForm };
+        var values = new Dictionary<string, object?> { ["kode"] = customer, ["mu"] = company["KodeMU"], ["noForm"] = noForm };
         var limit = await work.Row("SELECT LimitPiutang FROM tblimitpiutang WHERE KodePelanggan=@kode AND KodeMU=@mu", values);
         if (limit is null) return null;
         Require(!Setting(settings, "DatabaseTargetDuplikasi").Contains("Limit Piutang"),
@@ -699,13 +699,13 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
 
         if (owed + giro + total <= most) return null;
         var id = CultureInfo.GetCultureInfo("id-ID");
-        return $"Piutang {draft.KodePelanggan} sudah overlimit: piutang {owed.ToString("N0", id)} + giro belum cair {giro.ToString("N0", id)} + faktur {total.ToString("N0", id)}, limit {most.ToString("N0", id)}";
+        return $"Piutang {customer} sudah overlimit: piutang {owed.ToString("N0", id)} + giro belum cair {giro.ToString("N0", id)} + faktur {total.ToString("N0", id)}, limit {most.ToString("N0", id)}";
     }
 
-    private static string Setting(string settings, string name) =>
+    internal static string Setting(string settings, string name) =>
         settings.Split('|').FirstOrDefault(s => s.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))?.Split('=')[1] ?? "";
 
-    private static async Task<string?> OverdueWarningAsync(Work work, string customer, DateTime date, string noForm)
+    internal static async Task<string?> OverdueWarningAsync(Work work, string customer, DateTime date, string noForm)
     {
         var row = await work.Row("""
             SELECT TRIM(GROUP_CONCAT(CONCAT(t.NoForm,' (',s.HariJT+'','+',DATEDIFF(@tgl,t.JatuhTempo),' hr)') ORDER BY t.JatuhTempo SEPARATOR ' --- ')) Daftar
