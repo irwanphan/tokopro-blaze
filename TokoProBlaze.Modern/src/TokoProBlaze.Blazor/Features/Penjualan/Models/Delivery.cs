@@ -3,7 +3,8 @@ namespace TokoProBlaze.Blazor.Features.Penjualan.Models;
 public sealed record DeliveryCustomer(string Kode, string Nama, string Salesman, string? KodeJasaKirim, string? KodePajak);
 public sealed record DeliveryOptions(
     List<DeliveryCustomer> Customers, List<string> Warehouses, string Warehouse, List<string> Salesmen, List<string> Couriers, List<string> Taxes);
-public sealed record DeliveryDraftItem(string Pesanan, int PesananItem, decimal Qty, string? KodeBarang = null, string? Satuan = null);
+public sealed record DeliveryDraftItem(string Pesanan, int PesananItem, decimal Qty, string? KodeBarang = null, string? Satuan = null,
+    string? Faktur = null, int FakturItem = 0);
 public sealed record DeliveryItemOption(string Kode, string Nama, string Satuan, List<string> Units);
 
 public sealed class DeliveryManualLine
