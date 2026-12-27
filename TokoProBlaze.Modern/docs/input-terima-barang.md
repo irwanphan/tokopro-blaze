@@ -49,4 +49,5 @@ Pilih "Sumber barang: Tanpa pesanan".
   bawaan, nomor seri.
 
 Diuji pada salinan: simpan, ubah, hapus (stok kembali), penolakan campur dan satuan salah, serta simpan lewat layar.
-**Belum dibandingkan dengan TokoPro lama** (data contoh belum punya penerimaan tanpa pesanan).
+`TB/26/12/000002` (BB001 10 PCS) dibuat di TokoPro lama, lalu ditiru mesin baru: semua tabel
+sama persis, termasuk harga beli barang, kecuali jam di log. Ubah dan hapus tanpa pesanan **belum dibandingkan**.
