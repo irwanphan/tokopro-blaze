@@ -40,6 +40,13 @@ Faktur kredit tidak mengubah HPP dan belum dijurnal saat simpan.
   `QtyR=QtyT=0` (stok tidak bergerak lagi). `tbkirimbarang.FJ_Pemroses` diisi, dan dikosongkan saat ubah atau hapus.
 - Retur jual atas faktur seperti ini belum bisa di layar baru.
 
+## Dikirim nanti
+
+Centang **Dikirim nanti**: barang hanya dipesan (`QtyReady` berkurang), stok fisik berkurang saat dikirim lewat
+Pengiriman Barang. Tersimpan `TipeKirim='L'`, `StatusKirim='A'` (`U` sebagian, `P` semua terkirim). Faktur yang sudah
+dikirim tidak bisa diubah atau dihapus. Pengaturan `FJLTidakKurangiQtyReady` belum didukung, dan retur faktur ini
+masih lewat TokoPro lama. **Belum dibandingkan dengan TokoPro lama** (data contoh belum pernah memakainya).
+
 ## Ubah dan hapus
 
 Tombol ada di halaman detail faktur. Ubah membatalkan baris lama (stok kembali, pesanan dihitung ulang) lalu
