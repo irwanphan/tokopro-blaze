@@ -29,6 +29,7 @@ public sealed record GoodsReceiptOrderLine(
 public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
 {
     private const string Table = "tbterimabarang";
+    private const string NoInvoiceDiscount = "0,000000000000";
     private const string ChangedByOther = "Penerimaan ini sudah diubah user lain. Buka ulang lalu ulangi.";
 
     private sealed record Line(
@@ -185,7 +186,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
 
         var company = await LegacyMySqlPurchaseWriter.ReadCompanyAsync(work);
         var plain = Text(header["TipePilih"]) is "PB" or "FB" or "" && Text(header["KodeMU"]) == Text(company["KodeMU"]) && !Flag(header["bInclusive"])
-            && Text(header["NoPrefix"]) == "" && Text(header["Diskon2"]) == "" && (Text(header["TipePilih"]) == "FB" || Text(header["MemprosesFB"]) == "")
+            && Text(header["NoPrefix"]) == "" && Text(header["Diskon2"]) is "" or NoInvoiceDiscount && (Text(header["TipePilih"]) == "FB" || Text(header["MemprosesFB"]) == "")
             && Text(header["Status"]) == "P" && Number(header["TotalDiskon2"]) == 0 && Number(header["BiayaKirim"]) == 0 && Number(header["TotalFBK"]) == 0;
         Require(plain && await work.Row("""
             SELECT NoItem FROM tbterimabarang_item WHERE NoForm=@noForm AND ((PB_Terproses IS NULL)<>(SELECT IFNULL(TipePilih,'')<>'PB' FROM tbterimabarang WHERE NoForm=@noForm)
@@ -322,6 +323,8 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
             ["memprosesFb"] = string.Join(" ", draft.Items.Where(i => i.Faktur is not null).Select(i => i.Faktur + ";").Distinct()),
             ["memprosesPb"] = manual || invoiced ? "" : string.Join(" ", draft.Items.Select(i => i.Pesanan).Distinct().Select(o => o + ";")),
             ["tipePilih"] = manual ? "" : invoiced ? "FB" : "PB",
+            // TokoPro menulis diskon nol dalam bentuk ini untuk penerimaan dari faktur.
+            ["diskon2"] = invoiced ? NoInvoiceDiscount : "",
         };
         if (!edit)
         {
@@ -331,7 +334,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
         await work.Run("""
             UPDATE tbterimabarang SET TglForm=@tgl, TglPemasok=@tglPemasok, NoPrefix='', NotaPemasok=@nota, KodePemasok=@pemasok,
               KodeGudang=@gudangTerima, KodeJasaKirim=@jasa, BiayaKirim=0, KodeMU=@mataUang, KursMU=1, KursInfo='', SubTotal=@sub,
-              Diskon2='', TotalDiskon2=0, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0', DPP=@dpp, TotalPajak=@totalPajak,
+              Diskon2=@diskon2, TotalDiskon2=0, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0', DPP=@dpp, TotalPajak=@totalPajak,
               TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan, TipePilih=@tipePilih, TotalFBK=0, MemprosesPB=@memprosesPb,
               MemprosesFB=@memprosesFb, Status='P'
             WHERE NoForm=@noForm

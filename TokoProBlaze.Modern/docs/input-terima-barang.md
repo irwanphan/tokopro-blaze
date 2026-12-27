@@ -31,8 +31,9 @@ dan campuran pajak.
 Di Faktur Pembelian centang **Diterima nanti**: stok belum berubah (`TipeKirim='L'`, `StatusKirim='A'`). Di Terima
 Barang pilih sumber **Dari faktur**: boleh sebagian, harga, diskon dan pajak mengikuti faktur, stok bertambah saat itu.
 Qty diterima dan status faktur (`A`/`U`/`P`) dihitung ulang, juga saat ubah dan hapus. Faktur yang sudah diterima tidak
-bisa diubah atau dihapus; returnya masih lewat TokoPro lama. Diuji lewat mesin dan layar; **belum dibandingkan dengan
-TokoPro lama** (data contoh belum pernah memakainya).
+bisa diubah atau dihapus; returnya masih lewat TokoPro lama. `FB/26/12/000005` (BB001 5 PCS) dan `TB/26/12/000002` (2 PCS darinya)
+dari TokoPro lama ditiru mesin baru: semua tabel sama, kecuali jam di log dan harga pokok rata-rata di desimal ke-12.
+Seperti TokoPro, `Diskon2` penerimaan dari faktur diisi `0,000000000000`. Ubah dan hapus **belum dibandingkan**.
 
 ## Uji (database salinan)
 
