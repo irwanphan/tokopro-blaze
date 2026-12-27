@@ -10,7 +10,7 @@ public sealed record PurchaseDraftItem(
 /// <summary>Faktur beli kredit, mata uang utama; barang diterima dengan faktur atau sudah diterima lewat Terima Barang.</summary>
 public sealed record PurchaseDraft(
     string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
-    string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items, string NoFakturPajak = "");
+    string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items, string NoFakturPajak = "", bool TerimaNanti = false);
 
 /// <summary>Faktur tersimpan yang boleh diubah; Versi dipakai untuk mendeteksi perubahan oleh user lain.</summary>
 public sealed record StoredPurchase(PurchaseDraft Draft, int Versi);
@@ -58,7 +58,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
                 Number(i["DiskonRp"]), Text(i["bPajak"]) is "1" or "True",
                 Optional(i["PB_Terproses"]), (int)Number(i["PB_NoItem"]),
                 Optional(i["TB_Terproses"]), (int)Number(i["TB_NoItem"]))).ToList(),
-            Text(header["NoFakturPajak"]));
+            Text(header["NoFakturPajak"]), TerimaNanti: Text(header["TipeKirim"]) == "L");
         return new StoredPurchase(draft, versi);
     }
 
@@ -147,7 +147,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
 
         var company = await ReadCompanyAsync(work);
         var fromReceipt = Text(header["TipePilih"]) == "TB";
-        var plain = Text(header["TipeKirim"]) == (fromReceipt ? "A" : "I") && Text(header["KodeMU"]) == Text(company["KodeMU"])
+        var plain = (fromReceipt ? Text(header["TipeKirim"]) == "A" : Text(header["TipeKirim"]) is "I" or "L") && Text(header["KodeMU"]) == Text(company["KodeMU"])
             && Text(header["bHutangAwal"]) is not ("1" or "True") && Text(header["bInclusive"]) is not ("1" or "True")
             && Text(header["TipePilih"]) is "" or "PB" or "TB" && (fromReceipt || Text(header["MemprosesTB"]) == "")
             && new[] { "Diskon2", "MemprosesKN", "TipeFormUseOverpay", "NoPrefix" }
@@ -472,7 +472,8 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         {
             ["jasaKirim"] = courier == "" ? null : courier,
             ["tipePilih"] = receipts.Count > 0 ? "TB" : orders.Count > 0 ? "PB" : "",
-            ["tipeKirim"] = receipts.Count > 0 ? "A" : "I",
+            ["tipeKirim"] = receipts.Count > 0 ? "A" : draft.TerimaNanti ? "L" : "I",
+            ["statusKirim"] = draft.TerimaNanti && receipts.Count == 0 ? "A" : "P",
             ["memprosesTb"] = string.Join(" ", receipts.Select(r => r + ";")),
             ["memprosesPb"] = string.Join(" ", orders.Select(o => o + ";")),
             ["tglPemasok"] = supplierDate,
@@ -490,7 +491,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
 
         await work.Run("""
             UPDATE tbfakturbeli SET TglForm=@tgl, TglPemasok=@tglPemasok, NoPrefix='', NotaPemasok=@nota, NoFakturPajak=@noPajak, KodeSB=@sb, KodePemasok=@pemasok,
-              KodeGudang=@gudangFaktur, KodeJasaKirim=@jasaKirim, TipeKirim=@tipeKirim, StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
+              KodeGudang=@gudangFaktur, KodeJasaKirim=@jasaKirim, TipeKirim=@tipeKirim, StatusKirim=@statusKirim, KodeMU=@mataUang, KursMU=1, KursInfo='',
               SubTotal=@sub, Diskon2='', TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
               DPP=@dpp, TotalPajak=@totalPajak, BiayaKirim=0, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan,
               TipePilih=@tipePilih, MemprosesPB=@memprosesPb, MemprosesTB=@memprosesTb, MemprosesKN='', bLunas='0',
@@ -532,14 +533,15 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
             var net = Money(line.Taxed ? cost * (100 + percent * factor) / 100 : cost);
             // Barang dari penerimaan sudah masuk stok saat diterima.
             var fromReceipt = !string.IsNullOrEmpty(line.Draft.Penerimaan);
-            var movesStock = line.Item.Type == "BRG" && !fromReceipt;
+            // Terima nanti: stok baru masuk saat diterima.
+            var movesStock = line.Item.Type == "BRG" && !fromReceipt && !draft.TerimaNanti;
             await work.Run("""
                 INSERT INTO tbfakturbeli_item (NoForm, NoItem, KodeGudang, KodeBarang, KodeInput, NamaBarang, Qty, Satuan, HargaSatuan,
                   Diskon, DiskonRp, bPajak, JumlahHarga, DiskonRp2, JumlahHargaNET, HargaBeliNET, NETDiskonItem, NETDiskonFaktur,
                   TglExpired, PersenFBK, JumlahFBK, bClosed, QtyK, HargaSatuanK, QtyTerimaK, PB_Terproses, PB_NoItem,
                   TB_Terproses, TB_NoItem, KN_Terproses, KN_NoItem, CatatanItem, QtyR, QtyT, HPPK, FBKK, AvgHargaBeliK, KodeAset, Kubikasi)
                 VALUES (@noForm, @no, @gudang, @barang, @barang, @nama, @qty, @satuan, @harga, '', @diskonRp, @kena, @jumlah, 0, @net, @hbn, 0, 0,
-                  '9999-12-31', 0, 0, '1', @qtyK, @hargaK, @qtyK, @pesanan, @pesananItem, @terima, @terimaItem, NULL, 0, '', @gerak, @gerak, 0, 0, 0, NULL, 0)
+                  '9999-12-31', 0, 0, @selesai, @qtyK, @hargaK, @diterima, @pesanan, @pesananItem, @terima, @terimaItem, NULL, 0, '', @gerak, @gerak, 0, 0, 0, NULL, 0)
                 """,
                 new()
                 {
@@ -547,6 +549,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
                     ["nama"] = line.Item.Name, ["qty"] = line.Draft.Qty, ["satuan"] = line.Draft.Satuan, ["harga"] = line.Draft.HargaSatuan,
                     ["diskonRp"] = line.Draft.DiskonRp, ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net,
                     ["hbn"] = Money(cost), ["qtyK"] = line.QtyK, ["hargaK"] = Money(net / line.QtyK), ["gerak"] = movesStock ? line.QtyK : 0,
+                    ["selesai"] = draft.TerimaNanti ? "0" : "1", ["diterima"] = draft.TerimaNanti ? 0 : line.QtyK,
                     ["pesanan"] = string.IsNullOrEmpty(line.Draft.Pesanan) ? null : line.Draft.Pesanan,
                     ["pesananItem"] = string.IsNullOrEmpty(line.Draft.Pesanan) ? 0 : line.Draft.PesananItem,
                     ["terima"] = fromReceipt ? line.Draft.Penerimaan : null,
