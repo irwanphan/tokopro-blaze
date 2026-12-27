@@ -126,11 +126,11 @@ Faktur dari pengiriman diuji pada salinan: simpan, ubah harga, hapus, penolakan 
 campuran, tanggal mundur, gudang lain, difaktur dua kali), serta simpan lewat layar.
 
 FJ/26/12/000008 dibuat di TokoPro lama dari KJ/26/12/000001 (pengiriman tanpa pesanan), lalu ditiru mesin baru:
-semua tabel sama persis, kecuali jam di log.
+semua tabel sama persis, kecuali jam di log. Penghapusannya juga ditiru dan sama persis, termasuk daftar barang di log.
 
 ## Belum diverifikasi
 
-- Faktur dari pengiriman: ubah dan hapus dibandingkan dengan TokoPro lama, dan dari beberapa pengiriman.
+- Faktur dari pengiriman: ubah dibandingkan dengan TokoPro lama, dan dari beberapa pengiriman.
 
 - Ubah dan hapus faktur yang sudah dicetak, dan ubah pelanggan atau tanggal pada faktur lama.
 - Faktur dari dua pesanan sekaligus (penulisan `MemprosesPO`), dan pesanan yang sebagian sudah dikirim lewat kirim barang.
