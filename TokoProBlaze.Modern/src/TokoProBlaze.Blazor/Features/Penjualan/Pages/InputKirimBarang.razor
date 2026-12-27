@@ -1,0 +1,255 @@
+@page "/penjualan/kirim/baru"
+@page "/penjualan/kirim/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject DeliveryApiClient Deliveries
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+        <p class="text-sm text-slate-600">Mengirim barang dari pesanan penjualan; stok langsung berkurang. Pengiriman dari faktur atau tanpa pesanan masih lewat TokoPro lama.</p>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-3">
+            <label class="flex flex-col gap-1">No. Pengiriman
+                <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" />
+            </label>
+            <label class="flex flex-col gap-1">Tanggal
+                <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+            </label>
+            <label class="flex flex-col gap-1">Gudang
+                <select class="@Field" @bind="warehouse">
+                    @foreach (var kode in options.Warehouses)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Pelanggan
+                <select class="@Field" value="@customer" @onchange="ChangeCustomer">
+                    <option value="">(pilih pelanggan)</option>
+                    @foreach (var item in options.Customers)
+                    {
+                        <option value="@item.Kode">@item.Nama</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Catatan
+                <input class="@Field" @bind="remark" />
+            </label>
+        </div>
+
+        <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
+            @if (lines.Count == 0)
+            {
+                <p class="text-sm text-slate-500">@(customer == "" ? "Pilih pelanggan untuk melihat pesanan yang belum dikirim." : "Tidak ada pesanan yang belum dikirim untuk pelanggan ini.")</p>
+            }
+            else
+            {
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-slate-500">
+                            <th class="py-1">Pesanan</th>
+                            <th>Barang</th>
+                            <th class="text-right">Dipesan</th>
+                            <th class="text-right">Sisa</th>
+                            <th class="pl-3">Satuan</th>
+                            <th class="text-right">Dikirim</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in lines)
+                        {
+                            <tr @key="(line.Pesanan, line.PesananItem)" class="border-t border-slate-100 align-middle">
+                                <td class="py-1 pr-3 whitespace-nowrap">@line.Pesanan <span class="text-xs text-slate-500">@line.TglPesanan.ToString("dd/MM/yyyy")</span></td>
+                                <td class="pr-3">@line.KodeBarang - @line.Nama</td>
+                                <td class="text-right tabular-nums">@Plain(line.Dipesan)</td>
+                                <td class="text-right tabular-nums">@Plain(line.Sisa)</td>
+                                <td class="pl-3">@line.Satuan</td>
+                                <td class="pr-2 text-right">
+                                    <input type="number" min="0" step="any" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-right" aria-label="Qty dikirim @line.KodeBarang"
+                                           value="@Plain(Sent(line))" @onchange="e => Set(line, Parse(e))" />
+                                </td>
+                                <td><button type="button" class="text-xs text-sky-700" @onclick="() => Set(line, line.Sisa)">Semua</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+        @if (needsPassword)
+        {
+            <label class="flex flex-wrap items-center gap-2 text-sm">Password user yang berhak
+                <input type="password" autocomplete="off" class="@Field" @bind="password" />
+            </label>
+        }
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50"
+                    disabled="@(saving || sent.Count == 0)" @onclick="Save">@(saving ? "Menyimpan…" : Editing ? "Simpan perubahan" : "Simpan pengiriman")</button>
+            @if (Editing && !confirmDelete)
+            {
+                <button type="button" class="rounded-lg border border-rose-300 px-4 py-2 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+            <a href="@BackHref" class="ml-1 text-sm text-slate-600">Batal</a>
+        </div>
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                Hapus pengiriman @noForm? Stok dikembalikan dan tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private const string BackHref = "penjualan/kirim";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/kirim/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Pengiriman {No}" : "Pengiriman Barang Baru";
+
+    private DeliveryOptions? options;
+    private List<DeliveryOrderLine> lines = [];
+    private readonly Dictionary<(string, int), decimal> sent = [];
+    // Urutan baris tersimpan dipertahankan saat diubah.
+    private List<(string, int)> savedOrder = [];
+    private DateTime date = DateTime.Today;
+    private string password = "", noForm = "", suggested = "", warehouse = "", customer = "", remark = "";
+    private int? versi;
+    private bool saving, confirmDelete;
+    private string? problem, loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Deliveries.OptionsAsync();
+            if (Editing)
+            {
+                var (delivery, error) = await Deliveries.LoadAsync(No ?? "");
+                if (delivery is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var draft = delivery.Draft;
+                versi = delivery.Versi;
+                (noForm, date, warehouse, customer, remark) =
+                    (draft.NoForm, draft.TglForm, draft.KodeGudang, draft.KodePelanggan, draft.Catatan);
+                foreach (var item in draft.Items) sent[(item.Pesanan, item.PesananItem)] = item.Qty;
+                savedOrder = draft.Items.Select(i => (i.Pesanan, i.PesananItem)).ToList();
+                lines = await Deliveries.OpenLinesAsync(customer, noForm);
+            }
+            else
+            {
+                warehouse = loaded.Warehouse;
+                noForm = suggested = await Deliveries.NextNumberAsync(date);
+            }
+
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    // Kolom password tetap tampil sesudah diminta, supaya bisa diperbaiki kalau salah.
+    private bool needsPassword;
+
+    private static string Plain(decimal value) => value.ToString("0.##", Invariant);
+    private static decimal Parse(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    private decimal Sent(DeliveryOrderLine line) => sent.GetValueOrDefault((line.Pesanan, line.PesananItem));
+
+    private void Set(DeliveryOrderLine line, decimal qty)
+    {
+        problem = null;
+        if (qty > 0) sent[(line.Pesanan, line.PesananItem)] = qty;
+        else sent.Remove((line.Pesanan, line.PesananItem));
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, out var value)) return;
+        date = value;
+        if (Editing) return;
+        var next = await Deliveries.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    private async Task ChangeCustomer(ChangeEventArgs e)
+    {
+        var code = e.Value?.ToString() ?? "";
+        customer = code;
+        sent.Clear();
+        lines = [];
+        problem = null;
+        if (code == "") return;
+        try
+        {
+            var loaded = await Deliveries.OpenLinesAsync(code, noForm);
+            if (customer == code) lines = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Daftar pesanan tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        var items = sent
+            .OrderBy(r => savedOrder.IndexOf(r.Key) is var i && i >= 0 ? i : int.MaxValue)
+            .ThenBy(r => r.Key.Item1).ThenBy(r => r.Key.Item2)
+            .Select(r => new DeliveryDraftItem(r.Key.Item1, r.Key.Item2, r.Value))
+            .ToList();
+        try
+        {
+            problem = await Deliveries.SaveAsync(new DeliveryDraft(noForm, date, customer, warehouse, remark, items), password == "" ? null : password, versi);
+            needsPassword |= problem?.Contains("password", StringComparison.OrdinalIgnoreCase) == true;
+            if (problem is null)
+            {
+                Nav.NavigateTo(BackHref);
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftar pengiriman sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Deliveries.DeleteAsync(noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo(BackHref);
+    }
+}
