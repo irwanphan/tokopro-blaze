@@ -12,7 +12,7 @@
 <section class="space-y-3">
     <div>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama; barang diterima bersama faktur atau sudah diterima lewat Terima Barang. Selain itu simpan lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama; barang diterima bersama faktur, diterima nanti, atau sudah diterima lewat Terima Barang. Selain itu simpan lewat TokoPro lama.</p>
     </div>
 
     @if (loadError is not null)
@@ -161,6 +161,9 @@
             </table>
             @if (!FromReceipt)
             {
+                <label class="mt-2 flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked="@later" @onchange="e => Change(() => later = e.Value is true)" /> Diterima nanti (lewat Terima Barang)
+                </label>
                 <button type="button" class="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" @onclick="() => lines.Add(new())">+ Baris</button>
             }
         </div>
@@ -197,6 +200,7 @@
 
     [SupplyParameterFromQuery] private string? No { get; set; }
 
+    private bool later;
     private bool Editing => Nav.Uri.Contains("/faktur/ubah", StringComparison.OrdinalIgnoreCase);
     private string Heading => Editing ? $"Ubah Faktur {No}" : "Faktur Pembelian Baru";
     private string BackHref => Editing ? $"pembelian/faktur/detail?no={Uri.EscapeDataString(No ?? "")}" : "pembelian/faktur";
@@ -263,6 +267,7 @@
         supplierNote = draft.NotaPemasok;
         remark = draft.Catatan;
         taxNumber = draft.NoFakturPajak;
+        later = draft.TerimaNanti;
         lines.Clear();
         lines.AddRange(draft.Items.Select(i => new PurchaseLine
         {
@@ -414,7 +419,7 @@
             .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak,
                 l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem, l.Penerimaan, l.Penerimaan is null ? 0 : l.PenerimaanItem))
             .ToList(),
-        taxNumber);
+        taxNumber, later && !FromReceipt);
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
     private async Task Recalculate()
