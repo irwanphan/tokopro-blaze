@@ -46,7 +46,7 @@ Centang **Dikirim nanti**: barang hanya dipesan (`QtyReady` berkurang), stok fis
 Pengiriman Barang. Tersimpan `TipeKirim='L'`, `StatusKirim='A'` (`U` sebagian, `P` semua terkirim). Faktur yang sudah
 dikirim tidak bisa diubah atau dihapus. Pengaturan `FJLTidakKurangiQtyReady` belum didukung, dan retur faktur ini
 masih lewat TokoPro lama. `FJ/26/12/000008` (BB001 5 PCS) dari TokoPro lama, dengan `KJ/26/12/000001`
-2 PCS darinya, ditiru mesin baru: semua tabel sama persis, kecuali jam di log. Ubah dan hapus **belum dibandingkan**.
+2 PCS darinya, ditiru mesin baru: semua tabel sama persis, kecuali jam di log. Penghapusannya juga sama. Ubah **belum dibandingkan**.
 
 ## Ubah dan hapus
 
