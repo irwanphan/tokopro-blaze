@@ -55,26 +55,26 @@
                     <option value="bebas">Tanpa pesanan</option>
                 </select>
             </label>
+            <label class="flex flex-col gap-1">Salesman
+                <select class="@Field" @bind="salesman">
+                    <option value="">@(manual ? "(pilih salesman)" : $"(ikut {Source})")</option>
+                    @foreach (var kode in options.Salesmen)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Kirim via
+                <select class="@Field" @bind="courier">
+                    <option value="">@(manual ? "(tanpa)" : $"(ikut {Source})")</option>
+                    @foreach (var kode in options.Couriers)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
             @if (manual)
             {
-                <label class="flex flex-col gap-1">Salesman
-                    <select class="@Field" @bind="salesman">
-                        <option value="">(pilih salesman)</option>
-                        @foreach (var kode in options.Salesmen)
-                        {
-                            <option value="@kode">@kode</option>
-                        }
-                    </select>
-                </label>
-                <label class="flex flex-col gap-1">Kirim via
-                    <select class="@Field" @bind="courier">
-                        <option value="">(tanpa)</option>
-                        @foreach (var kode in options.Couriers)
-                        {
-                            <option value="@kode">@kode</option>
-                        }
-                    </select>
-                </label>
                 <label class="flex flex-col gap-1">Pajak
                     <select class="@Field" @bind="tax">
                         <option value="">(tanpa pajak)</option>
@@ -85,6 +85,9 @@
                     </select>
                 </label>
             }
+            <label class="flex flex-col gap-1 md:col-span-3">Alamat tujuan
+                <textarea class="@Field" rows="3" @bind="address" placeholder="@(manual ? "Kosong = alamat pelanggan" : $"Kosong = alamat dari {Source} atau pelanggan")"></textarea>
+            </label>
         </div>
 
         <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
@@ -209,7 +212,7 @@
     private bool manual, fromInvoice;
     private string Source => fromInvoice ? "faktur" : "pesanan";
     private readonly List<DeliveryManualLine> entries = [new()];
-    private string salesman = "", courier = "", tax = "";
+    private string salesman = "", courier = "", tax = "", address = "";
     private List<DeliveryOrderLine> lines = [];
     private readonly Dictionary<(string, int), decimal> sent = [];
     // Urutan baris tersimpan dipertahankan saat diubah.
@@ -238,7 +241,8 @@
                 versi = delivery.Versi;
                 (noForm, date, warehouse, customer, remark) =
                     (draft.NoForm, draft.TglForm, draft.KodeGudang, draft.KodePelanggan, draft.Catatan);
-                (salesman, courier, tax) = (draft.KodeSalesman ?? "", draft.KodeJasaKirim ?? "", draft.KodePajak ?? "");
+                (salesman, courier, tax, address) =
+                    (draft.KodeSalesman ?? "", draft.KodeJasaKirim ?? "", draft.KodePajak ?? "", draft.Alamat ?? "");
                 fromInvoice = draft.Items.Any(i => i.Faktur is not null);
                 manual = !fromInvoice && draft.Items.All(i => i.Pesanan == "");
                 if (manual)
@@ -306,12 +310,18 @@
         sent.Clear();
         lines = [];
         problem = null;
-        // Isian bawaan pengiriman tanpa pesanan mengikuti pelanggan.
-        var chosen = options!.Customers.FirstOrDefault(c => c.Kode == code);
-        salesman = chosen is not null && options.Salesmen.Contains(chosen.Salesman) ? chosen.Salesman : "";
+        address = "";
+        FillDefaults();
+        await LoadLines();
+    }
+
+    // Tanpa pesanan, isian bawaan mengikuti pelanggan; selain itu kosong supaya mengikuti pesanan atau faktur.
+    private void FillDefaults()
+    {
+        var chosen = manual ? options!.Customers.FirstOrDefault(c => c.Kode == customer) : null;
+        salesman = chosen is not null && options!.Salesmen.Contains(chosen.Salesman) ? chosen.Salesman : "";
         courier = chosen?.KodeJasaKirim ?? "";
         tax = chosen?.KodePajak ?? "";
-        await LoadLines();
     }
 
     private Task<List<DeliveryOrderLine>> SourceLines(string code) =>
@@ -340,6 +350,7 @@
         var source = e.Value?.ToString();
         manual = source == "bebas";
         problem = null;
+        FillDefaults();
         if (manual || fromInvoice == (source == "faktur")) return;
         fromInvoice = source == "faktur";
         await LoadLines();
@@ -376,7 +387,8 @@
         }
 
         var draft = new DeliveryDraft(noForm, date, customer, warehouse, remark, items,
-            salesman == "" ? null : salesman, courier == "" ? null : courier, tax == "" ? null : tax);
+            salesman == "" ? null : salesman, courier == "" ? null : courier, tax == "" ? null : tax,
+            string.IsNullOrWhiteSpace(address) ? null : address);
         try
         {
             problem = await Deliveries.SaveAsync(draft, password == "" ? null : password, versi);
