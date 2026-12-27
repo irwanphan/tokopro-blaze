@@ -56,3 +56,12 @@ TokoPro lama ditiru mesin baru: semua tabel sama, kecuali jam di log. Penghapusa
 - Ubah **belum dibandingkan** dengan TokoPro lama.
 - Tanpa pesanan: `KJ/26/12/000001` (BB011 30 PCS) dari TokoPro lama diulang lewat mesin baru; semua tabel sama,
   kecuali jam di log. Penolakan, ubah, dan hapus diuji lewat mesin; simpan lewat layar. Penghapusannya juga dibandingkan dengan TokoPro lama dan sama, termasuk daftar barang di log. Ubah tanpa pesanan **belum dibandingkan**.
+
+## Salesman, jasa kirim dan alamat tujuan
+
+Bisa diganti di ketiga cara (dari pesanan, dari faktur, tanpa pesanan). Kalau dikosongkan, mengikuti pesanan atau faktur,
+lalu data pelanggan. Kode salesman dan jasa kirim yang tidak terdaftar ditolak. Diuji pada salinan lewat mesin dan layar;
+**belum dibandingkan** dengan TokoPro lama.
+
+Format nomor masih tertulis tetap di kode (`KJ/yy/MM/000000`, urutan per bulan). Itu sama dengan pengaturan perusahaan
+contoh (`t/y/M/n6`, rotasi bulanan), tetapi perusahaan dengan format lain belum terlayani.
