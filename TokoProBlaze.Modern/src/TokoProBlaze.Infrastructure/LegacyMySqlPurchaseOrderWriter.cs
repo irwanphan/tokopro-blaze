@@ -88,7 +88,7 @@ public sealed class LegacyMySqlPurchaseOrderWriter(string connectionString)
         await RequireRightAsync(work, userId, "HakHapus", header);
         var date = Date(header["TglForm"]);
         await LegacyMySqlSalesWriter.RequireOpenPeriodAsync(work, await LegacyMySqlSalesWriter.ReadCompanyAsync(work), date);
-        var log = $"{noForm} [{Day(date)}]|{await SummaryAsync(work, header)}";
+        var log = $"{await SummaryAsync(work, header)}";
         await work.Run("DELETE FROM tbpesanbeli WHERE NoForm=@noForm");
         // Versi negatif menandai pesanan yang sudah dihapus.
         await work.Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('PB', @noForm, -1) ON DUPLICATE KEY UPDATE Versi=-(ABS(Versi)+1)");
