@@ -15,7 +15,7 @@ public sealed class DeliveryManualLine
 }
 public sealed record DeliveryDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeGudang, string Catatan, List<DeliveryDraftItem> Items,
-    string? KodeSalesman = null, string? KodeJasaKirim = null, string? KodePajak = null);
+    string? KodeSalesman = null, string? KodeJasaKirim = null, string? KodePajak = null, string? Alamat = null);
 public sealed record StoredDelivery(DeliveryDraft Draft, int Versi);
 public sealed record DeliveryRow(string NoForm, DateTime TglForm, string Pelanggan, string Salesman, string Gudang, string Pesanan, string Qty, decimal Total);
 public sealed record DeliveryOrderLine(
