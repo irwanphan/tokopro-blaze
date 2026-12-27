@@ -24,6 +24,12 @@ public sealed class DeliveryApiClient(HttpClient httpClient)
         await httpClient.GetFromJsonAsync<List<DeliveryOrderLine>>(
             $"{Base}/open-lines?customer={Uri.EscapeDataString(customer)}&no={Uri.EscapeDataString(noForm)}") ?? [];
 
+    public async Task<IEnumerable<DeliveryItemOption>> ItemsAsync(string? search, CancellationToken cancellationToken) =>
+        await httpClient.GetFromJsonAsync<List<DeliveryItemOption>>($"{Base}/items?q={Uri.EscapeDataString(search ?? "")}", cancellationToken) ?? [];
+
+    public async Task<List<DeliveryItemOption>> ItemUnitsAsync(IEnumerable<string> codes) =>
+        await httpClient.GetFromJsonAsync<List<DeliveryItemOption>>($"{Base}/item-units?codes={Uri.EscapeDataString(string.Join('|', codes))}") ?? [];
+
     public async Task<(StoredDelivery? Delivery, string? Error)> LoadAsync(string noForm) =>
         await ReadAsync<StoredDelivery>(await httpClient.GetAsync($"{Base}/item?no={Uri.EscapeDataString(noForm)}"));
 
