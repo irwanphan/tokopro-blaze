@@ -12,7 +12,7 @@
 <section class="space-y-3">
     <div>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama, barang diterima bersama faktur. Selain itu simpan lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur kredit, mata uang utama; barang diterima bersama faktur atau sudah diterima lewat Terima Barang. Selain itu simpan lewat TokoPro lama.</p>
     </div>
 
     @if (loadError is not null)
@@ -82,7 +82,19 @@
         }
 
         <div class="rounded-lg border border-slate-200 bg-white p-3">
-            @if (AvailableOrders.Any())
+            @if (AvailableReceipts.Any() && lines.All(l => l.Item is null || l.Penerimaan is not null))
+            {
+                <label class="mb-2 flex items-center gap-2 text-sm">Pilih penerimaan
+                    <select @key="AvailableReceipts.Count()" class="@Field" value="" @onchange="e => Change(() => TakeReceipt(Text(e)))">
+                        <option value="">(pilih penerimaan)</option>
+                        @foreach (var receipt in AvailableReceipts)
+                        {
+                            <option value="@receipt.NoForm">@receipt.NoForm · @receipt.TglForm.ToString("dd/MM/yyyy") · @receipt.Lines.Count barang</option>
+                        }
+                    </select>
+                </label>
+            }
+            @if (AvailableOrders.Any() && !FromReceipt)
             {
                 <label class="mb-2 flex items-center gap-2 text-sm">Ambil dari pesanan
                     <select @key="AvailableOrders.Count()" class="@Field" value="" @onchange="e => Change(() => TakeOrder(Text(e)))">
@@ -115,15 +127,19 @@
                                 <MudAutocomplete T="PurchaseItemOption" Value="line.Item" ValueChanged="v => ChooseItem(line, v)"
                                                  SearchFunc="Purchases.ItemsAsync" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
                                                  Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
-                                                 MaxItems="30" ResetValueOnEmptyText="true" />
+                                                 MaxItems="30" ResetValueOnEmptyText="true" Disabled="@(line.Penerimaan is not null)" />
                                 @if (line.Pesanan is not null)
                                 {
                                     <div class="text-xs text-slate-500">dari @line.Pesanan</div>
                                 }
+                                @if (line.Penerimaan is not null)
+                                {
+                                    <div class="text-xs text-slate-500">dari @line.Penerimaan</div>
+                                }
                             </td>
-                            <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.Qty)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
+                            <td class="pr-2"><input type="number" min="0" step="any" class="@($"{Number} disabled:bg-slate-100")" value="@Plain(line.Qty)" disabled="@(line.Penerimaan is not null)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
                             <td class="pr-2">
-                                <select class="@Field" value="@line.Satuan" @onchange="e => ChooseUnit(line, Text(e))">
+                                <select class="@Field" value="@line.Satuan" disabled="@(line.Penerimaan is not null)" @onchange="e => ChooseUnit(line, Text(e))">
                                     @foreach (var unit in line.Item?.Units ?? [])
                                     {
                                         <option value="@unit.Satuan">@unit.Satuan</option>
@@ -143,7 +159,10 @@
                     }
                 </tbody>
             </table>
-            <button type="button" class="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" @onclick="() => lines.Add(new())">+ Baris</button>
+            @if (!FromReceipt)
+            {
+                <button type="button" class="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" @onclick="() => lines.Add(new())">+ Baris</button>
+            }
         </div>
 
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -184,6 +203,10 @@
 
     private List<PurchaseOrder> orders = [];
     private IEnumerable<PurchaseOrder> AvailableOrders => orders.Where(o => lines.All(l => l.Pesanan != o.NoForm));
+    private List<PurchaseOrder> receipts = [];
+    private IEnumerable<PurchaseOrder> AvailableReceipts =>
+        receipts.Where(r => lines.All(l => l.Penerimaan != r.NoForm));
+    private bool FromReceipt => lines.Any(l => l.Penerimaan is not null);
     private int? versi;
     private PurchaseOptions? options;
     private PurchaseSupplier? supplier;
@@ -251,8 +274,10 @@
             Pajak = i.Pajak ?? false,
             Pesanan = i.Pesanan,
             PesananItem = i.PesananItem,
+            Penerimaan = i.Penerimaan,
+            PenerimaanItem = i.PenerimaanItem,
         }));
-        lines.Add(new());
+        if (!FromReceipt) lines.Add(new());
         options = loaded;
         await LoadOrders();
         await Recalculate();
@@ -293,7 +318,7 @@
         term = supplier?.KodeSyaratBayar ?? "";
         tax = supplier?.KodePajak ?? "";
         // Baris dari pesanan pemasok sebelumnya tidak berlaku lagi.
-        lines.RemoveAll(l => l.Pesanan is not null);
+        lines.RemoveAll(l => l.Pesanan is not null || l.Penerimaan is not null);
         if (lines.Count == 0) lines.Add(new());
         await Recalculate();
         await LoadOrders();
@@ -303,11 +328,14 @@
     {
         var code = supplier?.Kode;
         orders = [];
+        receipts = [];
         if (code is null) return;
         try
         {
             var loaded = await Purchases.OpenOrdersAsync(code);
-            if (supplier?.Kode == code) orders = loaded;
+            var received = await Purchases.OpenReceiptsAsync(code, Editing ? noForm : "");
+            if (supplier?.Kode != code) return;
+            (orders, receipts) = (loaded, received);
         }
         catch (HttpRequestException ex)
         {
@@ -337,6 +365,26 @@
         discount += order.Diskon;
     }
 
+    private void TakeReceipt(string number)
+    {
+        var receipt = receipts.FirstOrDefault(r => r.NoForm == number);
+        if (receipt is null) return;
+        lines.RemoveAll(l => l.Item is null);
+        lines.AddRange(receipt.Lines.Select(l => new PurchaseLine
+        {
+            Item = receipt.Items.FirstOrDefault(i => i.Kode == l.KodeBarang),
+            Qty = l.Sisa,
+            Satuan = l.Satuan,
+            Harga = l.Harga,
+            DiskonRp = l.DiskonRp,
+            Pajak = l.Pajak,
+            Penerimaan = receipt.NoForm,
+            PenerimaanItem = l.NoItem,
+        }));
+        warehouse = receipt.KodeGudang;
+        if (receipt.KodePajak is not null) tax = receipt.KodePajak;
+    }
+
     private Task ChooseItem(PurchaseLine line, PurchaseItemOption? item) => Change(() =>
     {
         if (item?.Kode != line.Item?.Kode) line.Pesanan = null;
@@ -364,7 +412,7 @@
         noForm, date, supplier?.Kode ?? "", warehouse, term == "" ? null : term, tax == "" ? null : tax, discount, supplierNote, remark,
         lines.Where(l => l.Item is not null)
             .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak,
-                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem))
+                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem, l.Penerimaan, l.Penerimaan is null ? 0 : l.PenerimaanItem))
             .ToList(),
         taxNumber);
 
