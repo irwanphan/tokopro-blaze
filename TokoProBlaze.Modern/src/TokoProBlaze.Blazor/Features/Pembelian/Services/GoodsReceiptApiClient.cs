@@ -24,6 +24,12 @@ public sealed class GoodsReceiptApiClient(HttpClient httpClient)
         await httpClient.GetFromJsonAsync<List<GoodsReceiptOrderLine>>(
             $"{Base}/open-lines?supplier={Uri.EscapeDataString(supplier)}&no={Uri.EscapeDataString(noForm)}") ?? [];
 
+    public async Task<IEnumerable<GoodsReceiptItemOption>> ItemsAsync(string? search, CancellationToken cancellationToken) =>
+        await httpClient.GetFromJsonAsync<List<GoodsReceiptItemOption>>($"{Base}/items?q={Uri.EscapeDataString(search ?? "")}", cancellationToken) ?? [];
+
+    public async Task<List<GoodsReceiptItemOption>> ItemUnitsAsync(IEnumerable<string> codes) =>
+        await httpClient.GetFromJsonAsync<List<GoodsReceiptItemOption>>($"{Base}/item-units?codes={Uri.EscapeDataString(string.Join('|', codes))}") ?? [];
+
     public async Task<(StoredGoodsReceipt? Receipt, string? Error)> LoadAsync(string noForm) =>
         await ReadAsync<StoredGoodsReceipt>(await httpClient.GetAsync($"{Base}/item?no={Uri.EscapeDataString(noForm)}"));
 
