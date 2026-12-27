@@ -64,6 +64,10 @@ internal static class PurchaseHppSql
             """;
     }
 
+    /// <summary>HPP terakhir sampai @perTgl untuk barang di dokumen @noForm pada tabel lain, misalnya koreksi stok.</summary>
+    public static string LastHpp(string table) =>
+        $"SELECT tHPP.KodeBarang, tHPP.HPPK FROM {LastCost(untilYesterday: true, forPrice: false, table: table)}";
+
     /// <summary>HPP rata-rata bergerak per tanggal, ditulis ke item faktur.</summary>
     public static IEnumerable<string> UpdateHpp(string table = Invoice) =>
     [
