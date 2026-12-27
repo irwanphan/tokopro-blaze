@@ -12,7 +12,7 @@
 <section class="space-y-3">
     <div>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Menerima barang dari pesanan pembelian atau tanpa pesanan; stok langsung bertambah. Penerimaan dari faktur masih lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Menerima barang dari pesanan pembelian, dari faktur "terima nanti", atau tanpa pesanan; stok langsung bertambah.</p>
     </div>
 
     @if (loadError is not null)
@@ -52,8 +52,9 @@
                 <input class="@Field" @bind="remark" />
             </label>
             <label class="flex flex-col gap-1">Sumber barang
-                <select class="@Field disabled:bg-slate-100" value="@(manual ? "bebas" : "pesanan")" disabled="@Editing" @onchange="ChangeSource">
+                <select class="@Field disabled:bg-slate-100" value="@(manual ? "bebas" : fromInvoice ? "faktur" : "pesanan")" disabled="@Editing" @onchange="ChangeSource">
                     <option value="pesanan">Dari pesanan</option>
+                    <option value="faktur">Dari faktur (terima nanti)</option>
                     <option value="bebas">Tanpa pesanan</option>
                 </select>
             </label>
@@ -121,16 +122,16 @@
             }
             else if (lines.Count == 0)
             {
-                <p class="text-sm text-slate-500">@(supplier == "" ? "Pilih pemasok untuk melihat pesanan yang belum diterima." : "Tidak ada pesanan yang belum diterima untuk pemasok ini.")</p>
+                <p class="text-sm text-slate-500">@(supplier == "" ? $"Pilih pemasok untuk melihat {Source} yang belum diterima." : $"Tidak ada {Source} yang belum diterima untuk pemasok ini.")</p>
             }
             else
             {
                 <table class="w-full text-sm">
                     <thead>
                         <tr class="text-left text-slate-500">
-                            <th class="py-1">Pesanan</th>
+                            <th class="py-1">@(fromInvoice ? "Faktur" : "Pesanan")</th>
                             <th>Barang</th>
-                            <th class="text-right">Dipesan</th>
+                            <th class="text-right">@(fromInvoice ? "Difaktur" : "Dipesan")</th>
                             <th class="text-right">Sisa</th>
                             <th class="pl-3">Satuan</th>
                             <th class="text-right">Diterima</th>
@@ -193,7 +194,8 @@
     private string Heading => Editing ? $"Ubah Penerimaan {No}" : "Penerimaan Barang Baru";
 
     private GoodsReceiptOptions? options;
-    private bool manual;
+    private bool manual, fromInvoice;
+    private string Source => fromInvoice ? "faktur" : "pesanan";
     private readonly List<GoodsReceiptManualLine> entries = [new()];
     private string courier = "", tax = "";
     private List<GoodsReceiptOrderLine> lines = [];
@@ -225,7 +227,8 @@
                 (noForm, date, warehouse, supplier, supplierNote, remark) =
                     (draft.NoForm, draft.TglForm, draft.KodeGudang, draft.KodePemasok, draft.NotaPemasok, draft.Catatan);
                 (courier, tax) = (draft.KodeJasaKirim ?? "", draft.KodePajak ?? "");
-                manual = draft.Items.All(i => i.Pesanan == "");
+                fromInvoice = draft.Items.Any(i => i.Faktur is not null);
+                manual = !fromInvoice && draft.Items.All(i => i.Pesanan == "");
                 if (manual)
                 {
                     var found = await Receipts.ItemUnitsAsync(draft.Items.Select(i => i.KodeBarang!).Distinct());
@@ -237,9 +240,10 @@
                 }
                 else
                 {
-                    foreach (var item in draft.Items) received[(item.Pesanan, item.PesananItem)] = item.Qty;
-                    savedOrder = draft.Items.Select(i => (i.Pesanan, i.PesananItem)).ToList();
-                    lines = await Receipts.OpenLinesAsync(supplier, noForm);
+                    // Untuk faktur, nomor faktur menempati tempat nomor pesanan.
+                    savedOrder = draft.Items.Select(i => fromInvoice ? (i.Faktur!, i.FakturItem) : (i.Pesanan, i.PesananItem)).ToList();
+                    foreach (var (key, item) in savedOrder.Zip(draft.Items)) received[key] = item.Qty;
+                    lines = await SourceLines(supplier);
                 }
             }
             else
@@ -284,17 +288,27 @@
     {
         var code = e.Value?.ToString() ?? "";
         supplier = code;
-        received.Clear();
-        lines = [];
         problem = null;
         // Pajak dan jasa kirim bawaan penerimaan tanpa pesanan mengikuti pemasok.
         var chosen = options!.Suppliers.FirstOrDefault(s => s.Kode == code);
         (tax, courier) = (chosen?.KodePajak ?? "", chosen?.KodeJasaKirim ?? "");
+        await LoadLines();
+    }
+
+    private Task<List<GoodsReceiptOrderLine>> SourceLines(string code) =>
+        fromInvoice ? Receipts.InvoiceLinesAsync(code, noForm) : Receipts.OpenLinesAsync(code, noForm);
+
+    private async Task LoadLines()
+    {
+        var code = supplier;
+        var invoice = fromInvoice;
+        received.Clear();
+        lines = [];
         if (code == "") return;
         try
         {
-            var loaded = await Receipts.OpenLinesAsync(code, noForm);
-            if (supplier == code) lines = loaded;
+            var loaded = await SourceLines(code);
+            if (supplier == code && fromInvoice == invoice) lines = loaded;
         }
         catch (HttpRequestException ex)
         {
@@ -302,10 +316,14 @@
         }
     }
 
-    private void ChangeSource(ChangeEventArgs e)
+    private async Task ChangeSource(ChangeEventArgs e)
     {
-        manual = e.Value?.ToString() == "bebas";
+        var source = e.Value?.ToString();
+        manual = source == "bebas";
         problem = null;
+        if (manual || fromInvoice == (source == "faktur")) return;
+        fromInvoice = source == "faktur";
+        await LoadLines();
     }
 
     private void ChooseItem(GoodsReceiptManualLine line, GoodsReceiptItemOption? item)
@@ -329,7 +347,9 @@
         var items = received
             .OrderBy(r => savedOrder.IndexOf(r.Key) is var i && i >= 0 ? i : int.MaxValue)
             .ThenBy(r => r.Key.Item1).ThenBy(r => r.Key.Item2)
-            .Select(r => new GoodsReceiptDraftItem(r.Key.Item1, r.Key.Item2, r.Value))
+            .Select(r => fromInvoice
+                ? new GoodsReceiptDraftItem("", 0, r.Value, Faktur: r.Key.Item1, FakturItem: r.Key.Item2)
+                : new GoodsReceiptDraftItem(r.Key.Item1, r.Key.Item2, r.Value))
             .ToList();
         if (manual)
         {
