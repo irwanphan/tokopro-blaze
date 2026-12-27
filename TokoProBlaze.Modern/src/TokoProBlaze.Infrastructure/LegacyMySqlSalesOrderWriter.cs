@@ -166,7 +166,7 @@ public sealed class LegacyMySqlSalesOrderWriter(string connectionString)
         Require(edit || await work.Row("SELECT NoForm FROM tbpesanjual WHERE NoForm=@noForm") is null, $"No Form '{draft.NoForm}' sudah digunakan.");
 
         var po = string.IsNullOrWhiteSpace(draft.NoPO) ? draft.NoForm : draft.NoPO.Trim();
-        Require(await work.Row("SELECT NoForm FROM tbpesanjual WHERE NoPO=@po AND NoForm<>@noForm LIMIT 1", new() { ["po"] = po }) is null, $"No PO '{po}' sudah ada.");
+        Require(await work.Row("SELECT NoForm FROM tbpesanjual WHERE NoPO=@po AND NoForm<>@noForm LIMIT 1", new() { ["po"] = po, ["noForm"] = draft.NoForm }) is null, $"No PO '{po}' sudah ada.");
         var customer = await work.Row("SELECT Alamat, Kota, Telp, NoHP, bNonAktif FROM tbpelanggan WHERE Kode=@kode", new() { ["kode"] = draft.KodePelanggan })
             ?? throw new PurchaseRejectedException("Pelanggan belum diisi.");
         Require(edit || !Flag(customer["bNonAktif"]), "Pelanggan ini sudah non-aktif.");
