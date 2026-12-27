@@ -4,7 +4,8 @@ Layar `/penjualan/faktur/baru`, mesin simpan `LegacyMySqlSalesWriter`. Meniru `S
 
 ## Cakupan
 
-Faktur kredit baru, mata uang utama, barang dikirim bersama faktur, pajak di luar harga.
+Faktur kredit, mata uang utama, pajak di luar harga. Barang dikirim bersama faktur, atau sudah dikirim lewat
+pengiriman barang.
 
 Bisa juga diambil dari pesanan jual, seluruhnya atau sebagian.
 
@@ -25,6 +26,18 @@ Faktur kredit tidak mengubah HPP dan belum dijurnal saat simpan.
 - Sesudah simpan, `QtyTerprosesK` dan `bClosed` tiap baris pesanan dihitung ulang (kirim barang + faktur), lalu
   status pesanan: `P` selesai, `U` sebagian, `A` belum.
 - Qty melebihi sisa pesanan ditolak.
+
+## Dari pengiriman barang
+
+- Yang ditawarkan: pengiriman pelanggan yang belum difaktur. Pengiriman termasuk pajak, berdiskon persen, berisi paket,
+  atau yang dibuat dari faktur tidak ditawarkan.
+- Semua barang tiap pengiriman ikut dengan qty utuh (qty dikurangi retur). Harga dan diskon boleh diubah. Menghapus
+  satu baris melepas seluruh pengiriman itu.
+- Boleh beberapa pengiriman sekaligus asal gudangnya sama. Tidak bisa dicampur dengan barang lain, pesanan, atau promo.
+- Salesman, gudang, kirim via, syarat bayar, pajak, dan catatan mengikuti pengiriman pertama yang diambil.
+- Faktur disimpan `TipeKirim='A'`, `TipePilih='KB'`, `MemprosesKB`; barisnya `KB_Terproses`, `KB_NoItem`,
+  `QtyR=QtyT=0` (stok tidak bergerak lagi). `tbkirimbarang.FJ_Pemroses` diisi, dan dikosongkan saat ubah atau hapus.
+- Retur jual atas faktur seperti ini belum bisa di layar baru.
 
 ## Ubah dan hapus
 
@@ -107,7 +120,13 @@ bonus, tingkat 15 juta memberi SF011 2 dan SF002 3, tanpa pajak (4.807.200) tanp
 FJ/26/12/000007 (LK/108: diskon faktur 2% = 26.961, `<DISC %>` SF TS, bonus CA001 1, total 1.466.387) dibuat di
 TokoPro lama, lalu ditiru: semua tabel sama persis, kecuali jam di log.
 
+Faktur dari pengiriman diuji pada salinan: simpan, ubah harga, hapus, penolakan (qty sebagian, baris kurang,
+campuran, tanggal mundur, gudang lain, difaktur dua kali), serta simpan lewat layar. **Belum dibandingkan dengan
+TokoPro lama.**
+
 ## Belum diverifikasi
+
+- Faktur dari pengiriman dibandingkan dengan TokoPro lama (simpan, ubah, hapus), dan dari beberapa pengiriman.
 
 - Ubah dan hapus faktur yang sudah dicetak, dan ubah pelanggan atau tanggal pada faktur lama.
 - Faktur dari dua pesanan sekaligus (penulisan `MemprosesPO`), dan pesanan yang sebagian sudah dikirim lewat kirim barang.
