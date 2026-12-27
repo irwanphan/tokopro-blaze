@@ -34,8 +34,20 @@ public static class GoodsReceiptEndpoints
         receipts.MapGet("/options", async (LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
         {
             var options = await lookup.OptionsAsync(cancellationToken);
-            return Results.Ok(new { Suppliers = options.Suppliers.Select(s => new { s.Kode, s.Nama }), options.Warehouses, options.Warehouse });
+            return Results.Ok(new
+            {
+                Suppliers = options.Suppliers.Select(s => new { s.Kode, s.Nama, s.KodePajak, s.KodeJasaKirim }),
+                options.Warehouses, options.Warehouse, options.Taxes,
+                Couriers = await lookup.CouriersAsync(cancellationToken),
+            });
         });
+        // Untuk penerimaan tanpa pesanan: barang dan satuannya saja, tanpa harga.
+        receipts.MapGet("/items", async (string? q, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
+            Results.Ok((await lookup.ItemsAsync(q ?? "", cancellationToken))
+                .Select(i => new { i.Kode, i.Nama, i.Satuan, Units = i.Units.Select(u => u.Satuan) })));
+        receipts.MapGet("/item-units", async (string codes, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
+            Results.Ok((await lookup.ItemsByCodeAsync(codes.Split('|', StringSplitOptions.RemoveEmptyEntries), cancellationToken))
+                .Select(i => new { i.Kode, i.Nama, i.Satuan, Units = i.Units.Select(u => u.Satuan) })));
         receipts.MapGet("/next-number", async (DateTime date, LegacyMySqlGoodsReceiptWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(new { number = await writer.NextNumberAsync(date, cancellationToken) }));
         receipts.MapGet("/open-lines", async (string supplier, string? no, LegacyMySqlGoodsReceiptWriter writer, CancellationToken cancellationToken) =>
