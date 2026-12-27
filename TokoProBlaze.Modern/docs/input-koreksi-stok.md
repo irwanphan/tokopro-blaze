@@ -17,4 +17,5 @@ Layar: `/inventori/koreksi`. API: `/api/adjustments`. Mesin: `LegacyMySqlAdjustm
 ## Verifikasi
 - `K/26/12/000001` (BB001 -1, BB003 +3, gudang 1) sama dengan TokoPro lama, kecuali jam di log.
 - Ubah, hapus, dan penolakan (stok kurang, akun salah, qty nol, versi basi) diuji pada salinan; simpan dan buka-ubah
-  lewat layar. Ubah dan hapus belum dibandingkan dengan TokoPro lama.
+  lewat layar.
+- Ubah qty BB001 -1 menjadi -2 sama dengan TokoPro lama, kecuali jam di log. Hapus belum dibandingkan.
