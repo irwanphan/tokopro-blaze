@@ -28,10 +28,10 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
         DeliveryDraftItem Draft, string KodeBarang, string Name, string Satuan, bool Stock, decimal QtyK, decimal Factor,
         decimal Harga, string Diskon, decimal DiskonRp, bool Taxed, Dictionary<string, object> Order);
 
-    /// <summary>Usulan nomor "KB/yy/MM/000001" seperti TokoPro desktop.</summary>
+    /// <summary>Usulan nomor "KJ/yy/MM/000001" seperti TokoPro desktop; TipeForm di tabel lain tetap 'KB'.</summary>
     public async Task<string> NextNumberAsync(DateTime date, CancellationToken cancellationToken = default)
     {
-        var prefix = "KB/" + date.ToString("yy/MM/", CultureInfo.InvariantCulture);
+        var prefix = "KJ/" + date.ToString("yy/MM/", CultureInfo.InvariantCulture);
         await using var work = await Work.OpenAsync(connectionString, prefix, cancellationToken);
         var row = await work.Row("SELECT IFNULL(MAX(CAST(SUBSTRING(NoForm, 10) AS UNSIGNED)), 0) N FROM tbkirimbarang WHERE NoForm LIKE CONCAT(@noForm,'%')");
         return prefix + (Number(row!["N"]) + 1).ToString("000000", CultureInfo.InvariantCulture);
