@@ -17,5 +17,6 @@ Menu Inventori → Mutasi antar Gudang. Stok fisik dan siap jual pindah dari gud
 - `M/26/12/000001` (BB001 2 PCS, gudang 1 ke 2) sama dengan TokoPro lama, kecuali jam di log.
 - Ubah qty 2 menjadi 3 juga sama.
 - Ubah, hapus, dan penolakan diuji pada salinan; simpan dan buka-ubah lewat layar.
-- Hapus **belum dibandingkan** dengan TokoPro lama. Penolakan stok minus belum dicek apakah TokoPro lama juga
+- Hapus juga sama, setelah isi log hapus diperbaiki (khusus mutasi, TokoPro menulis nomor dan tanggal di depannya).
+- Penolakan stok minus belum dicek apakah TokoPro lama juga
   menolaknya.
