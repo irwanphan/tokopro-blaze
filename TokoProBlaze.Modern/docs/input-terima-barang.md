@@ -33,7 +33,7 @@ Barang pilih sumber **Dari faktur**: boleh sebagian, harga, diskon dan pajak men
 Qty diterima dan status faktur (`A`/`U`/`P`) dihitung ulang, juga saat ubah dan hapus. Faktur yang sudah diterima tidak
 bisa diubah atau dihapus; returnya masih lewat TokoPro lama. `FB/26/12/000005` (BB001 5 PCS) dan `TB/26/12/000002` (2 PCS darinya)
 dari TokoPro lama ditiru mesin baru: semua tabel sama, kecuali jam di log dan harga pokok rata-rata di desimal ke-12.
-Seperti TokoPro, `Diskon2` penerimaan dari faktur diisi `0,000000000000`. Ubah dan hapus **belum dibandingkan**.
+Seperti TokoPro, `Diskon2` penerimaan dari faktur diisi `0,000000000000`. Penghapusan keduanya juga sama. Ubah **belum dibandingkan**.
 
 ## Uji (database salinan)
 
