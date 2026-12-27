@@ -45,7 +45,8 @@ Faktur kredit tidak mengubah HPP dan belum dijurnal saat simpan.
 Centang **Dikirim nanti**: barang hanya dipesan (`QtyReady` berkurang), stok fisik berkurang saat dikirim lewat
 Pengiriman Barang. Tersimpan `TipeKirim='L'`, `StatusKirim='A'` (`U` sebagian, `P` semua terkirim). Faktur yang sudah
 dikirim tidak bisa diubah atau dihapus. Pengaturan `FJLTidakKurangiQtyReady` belum didukung, dan retur faktur ini
-masih lewat TokoPro lama. **Belum dibandingkan dengan TokoPro lama** (data contoh belum pernah memakainya).
+masih lewat TokoPro lama. `FJ/26/12/000008` (BB001 5 PCS) dari TokoPro lama, dengan `KJ/26/12/000001`
+2 PCS darinya, ditiru mesin baru: semua tabel sama persis, kecuali jam di log. Ubah dan hapus **belum dibandingkan**.
 
 ## Ubah dan hapus
 
