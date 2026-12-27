@@ -307,7 +307,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
 
     internal static async Task<Dictionary<string, object>> ReadCompanyAsync(Work work)
     {
-        var company = await work.Row("SELECT SettingLain, KodeMU, dtStartingPeriod, KodeGudang, PindahDB_Dari, iTransaksi_BilaOverlimitPiutang, bOverlimitCekBG FROM tbumum LIMIT 1")
+        var company = await work.Row("SELECT SettingLain, KodeMU, dtStartingPeriod, KodeGudang, PindahDB_Dari, iTransaksi_BilaOverlimitPiutang, bOverlimitCekBG, bJual_HarusInputSalesman FROM tbumum LIMIT 1")
             ?? throw new PurchaseRejectedException("Data perusahaan (tbumum) kosong.");
         var settings = Text(company["SettingLain"]);
         foreach (var unsupported in new[] { "Approval", "|bPakaiCabang|", "|Proyek|", "|PAKAIQTYB|", "|bDPPPPNDesimal|", "|HargaSatuanOrientasiSatuan1|", "|OVRDU", "|PakaiNoPOManual|" })
@@ -372,7 +372,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
     }
 
     /// <summary>Potongan per satuan dari diskon bertingkat, mis. "20" atau "20+5".</summary>
-    private static decimal DiscountAmount(decimal price, string discount)
+    internal static decimal DiscountAmount(decimal price, string discount)
     {
         var net = price;
         foreach (var part in discount.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
