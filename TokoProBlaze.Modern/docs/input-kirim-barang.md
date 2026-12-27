@@ -60,8 +60,9 @@ TokoPro lama ditiru mesin baru: semua tabel sama, kecuali jam di log. Penghapusa
 ## Salesman, jasa kirim dan alamat tujuan
 
 Bisa diganti di ketiga cara (dari pesanan, dari faktur, tanpa pesanan). Kalau dikosongkan, mengikuti pesanan atau faktur,
-lalu data pelanggan. Kode salesman dan jasa kirim yang tidak terdaftar ditolak. Diuji pada salinan lewat mesin dan layar;
-**belum dibandingkan** dengan TokoPro lama.
+lalu data pelanggan. Kode salesman dan jasa kirim yang tidak terdaftar ditolak. Diuji pada salinan lewat mesin dan layar.
+`KJ/26/12/000002` (dari faktur, salesman, jasa kirim dan alamat diganti) tersimpan sama dengan TokoPro lama,
+kecuali jam di log.
 
 Format nomor masih tertulis tetap di kode (`KJ/yy/MM/000000`, urutan per bulan). Itu sama dengan pengaturan perusahaan
 contoh (`t/y/M/n6`, rotasi bulanan), tetapi perusahaan dengan format lain belum terlayani.
