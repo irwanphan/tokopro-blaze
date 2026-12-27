@@ -123,7 +123,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
 
         var items = await work.Row(
             "SELECT CONCAT('<item>',GROUP_CONCAT(CONCAT(KodeBarang,'=',Qty+'',' ',Satuan) SEPARATOR ';'),'</item>') item FROM tbterimabarang_item WHERE NoForm=@noForm");
-        var log = $"{noForm} [{date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}]|{await SummaryAsync(work, header)}|{Text(items!["item"])}";
+        var log = $"{await SummaryAsync(work, header)}|{Text(items!["item"])}";
 
         foreach (var sql in PurchaseHppSql.UpdatePurchasePrice(excludeThisInvoice: true, table: Table))
         {
