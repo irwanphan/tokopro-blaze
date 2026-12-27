@@ -8,7 +8,8 @@ public sealed record SalesOptions(
     List<SalesCustomer> Customers, List<string> Salesmen, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes,
     List<string> Couriers, string Warehouse);
 
-public sealed record SalesDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon, decimal DiskonRp, bool? Pajak, string? Pesanan, int PesananItem);
+public sealed record SalesDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon, decimal DiskonRp, bool? Pajak, string? Pesanan, int PesananItem,
+    string? Pengiriman = null, int PengirimanItem = 0);
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false, string NoPO = "");
@@ -36,4 +37,11 @@ public sealed class SalesLine
     public bool Pajak { get; set; }
     public string? Pesanan { get; set; }
     public int PesananItem { get; set; }
+    public string? Pengiriman { get; set; }
+    public int PengirimanItem { get; set; }
 }
+
+public sealed record SalesDeliveryLine(int NoItem, string KodeBarang, decimal Qty, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak);
+public sealed record SalesDelivery(
+    string NoForm, DateTime TglForm, string Salesman, string Gudang, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
+    string Catatan, List<SalesDeliveryLine> Lines, List<SalesItemOption> Items);
