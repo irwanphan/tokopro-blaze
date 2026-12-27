@@ -41,8 +41,19 @@ public static class DeliveryEndpoints
         deliveries.MapGet("/options", async (LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
         {
             var options = await lookup.OptionsAsync(cancellationToken);
-            return Results.Ok(new { Customers = options.Customers.Select(c => new { c.Kode, c.Nama }), options.Warehouses, options.Warehouse });
+            return Results.Ok(new
+            {
+                Customers = options.Customers.Select(c => new { c.Kode, c.Nama, c.Salesman, c.KodeJasaKirim, c.KodePajak }),
+                options.Warehouses, options.Warehouse, options.Salesmen, options.Couriers, options.Taxes,
+            });
         });
+        // Untuk pengiriman tanpa pesanan: barang dan satuannya saja, tanpa harga.
+        deliveries.MapGet("/items", async (string? q, LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
+            Results.Ok((await lookup.ItemsAsync(q ?? "", "", cancellationToken))
+                .Select(i => new { i.Kode, i.Nama, i.Satuan, Units = i.Units.Select(u => u.Satuan) })));
+        deliveries.MapGet("/item-units", async (string codes, LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
+            Results.Ok((await lookup.ItemsByCodeAsync([.. codes.Split('|', StringSplitOptions.RemoveEmptyEntries)], "", cancellationToken))
+                .Select(i => new { i.Kode, i.Nama, i.Satuan, Units = i.Units.Select(u => u.Satuan) })));
         deliveries.MapGet("/next-number", async (DateTime date, LegacyMySqlDeliveryWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(new { number = await writer.NextNumberAsync(date, cancellationToken) }));
         deliveries.MapGet("/open-lines", async (string customer, string? no, LegacyMySqlDeliveryWriter writer, CancellationToken cancellationToken) =>
