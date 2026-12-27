@@ -7,7 +7,7 @@ public sealed record PurchaseOptions(
     List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse);
 
 public sealed record PurchaseDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, decimal DiskonRp, bool? Pajak,
-    string? Pesanan = null, int PesananItem = 0);
+    string? Pesanan = null, int PesananItem = 0, string? Penerimaan = null, int PenerimaanItem = 0);
 public sealed record PurchaseDraft(
     string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items, string NoFakturPajak = "");
@@ -31,4 +31,6 @@ public sealed class PurchaseLine
     public bool Pajak { get; set; }
     public string? Pesanan { get; set; }
     public int PesananItem { get; set; }
+    public string? Penerimaan { get; set; }
+    public int PenerimaanItem { get; set; }
 }
