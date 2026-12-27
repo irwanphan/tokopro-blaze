@@ -25,7 +25,7 @@ hasil pindah periode.
 Pilih sumber **Dari faktur**: baris faktur pelanggan yang belum terkirim semua, boleh sebagian. Harga, diskon dan pajak
 mengikuti faktur; limit piutang tidak diperiksa lagi. Stok fisik berkurang (`QtyT`), `QtyReady` tidak karena sudah
 dipesan faktur. Qty terkirim dan status kirim faktur dihitung ulang, juga saat ubah dan hapus. `KJ/26/12/000001` (2 PCS dari faktur 5 PCS) dari
-TokoPro lama ditiru mesin baru: semua tabel sama, kecuali jam di log. Penghapusannya juga sama. Ubah **belum dibandingkan**.
+TokoPro lama ditiru mesin baru: semua tabel sama, kecuali jam di log. Penghapusannya juga sama, begitu pula ubah qty 2 menjadi 3.
 
 ## Yang ditulis
 
