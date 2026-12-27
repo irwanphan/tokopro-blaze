@@ -50,4 +50,5 @@ Pilih "Sumber barang: Tanpa pesanan".
 
 Diuji pada salinan: simpan, ubah, hapus (stok kembali), penolakan campur dan satuan salah, serta simpan lewat layar.
 `TB/26/12/000002` (BB001 10 PCS) dibuat di TokoPro lama, lalu ditiru mesin baru: semua tabel
-sama persis, termasuk harga beli barang, kecuali jam di log. Ubah dan hapus tanpa pesanan **belum dibandingkan**.
+sama persis, termasuk harga beli barang, kecuali jam di log. Penghapusannya juga dibandingkan dan sama, sesudah
+isi log hapus diperbaiki (TokoPro tidak menulis nomor dan tanggal di depannya). Ubah **belum dibandingkan**.
