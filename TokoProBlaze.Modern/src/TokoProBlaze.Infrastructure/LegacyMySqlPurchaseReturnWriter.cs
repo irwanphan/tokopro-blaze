@@ -131,7 +131,7 @@ public sealed class LegacyMySqlPurchaseReturnWriter(string connectionString)
 
         var items = await work.Row(
             "SELECT CONCAT('<item>',GROUP_CONCAT(CONCAT(KodeBarang,'=',Qty+'',' ',Satuan) SEPARATOR ';'),'</item>') item FROM tbreturbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
-        var log = $"{noForm} [{date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}]|{await SummaryAsync(work, header)}|{Text(items!["item"])}";
+        var log = $"{await SummaryAsync(work, header)}|{Text(items!["item"])}";
 
         await work.Run("UPDATE tbbg SET KursIN=1, TipeFormIN='', NoFormIN='', Dari='' WHERE TipeFormIN='RB' AND NoFormIN=@noForm");
         await TakeBackStockAsync(work);
