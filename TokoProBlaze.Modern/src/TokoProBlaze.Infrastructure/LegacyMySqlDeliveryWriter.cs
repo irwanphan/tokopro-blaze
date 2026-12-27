@@ -9,11 +9,12 @@ public sealed record DeliveryDraftItem(string Pesanan, int PesananItem, decimal 
 
 /// <summary>
 /// Pengiriman barang. Dari pesanan, harga, diskon, pajak dan kepalanya mengikuti pesanan. Tanpa pesanan, salesman, jasa kirim
-/// dan pajak diisi di layar, sedangkan harga mengikuti daftar harga pelanggan.
+/// dan pajak diisi di layar, sedangkan harga mengikuti daftar harga pelanggan. Salesman, jasa kirim dan alamat tujuan boleh
+/// diganti di semua cara; kalau kosong, mengikuti pesanan, faktur atau pelanggannya.
 /// </summary>
 public sealed record DeliveryDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeGudang, string Catatan, List<DeliveryDraftItem> Items,
-    string? KodeSalesman = null, string? KodeJasaKirim = null, string? KodePajak = null);
+    string? KodeSalesman = null, string? KodeJasaKirim = null, string? KodePajak = null, string? Alamat = null);
 
 public sealed record StoredDelivery(DeliveryDraft Draft, int Versi);
 public sealed record DeliveryRow(string NoForm, DateTime TglForm, string Pelanggan, string Salesman, string Gudang, string Pesanan, string Qty, decimal Total);
@@ -105,7 +106,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             noForm, Date(header["TglForm"]), Text(header["KodePelanggan"]), Text(header["KodeGudang"]), Text(header["Catatan"]),
             items.Select(i => new DeliveryDraftItem(Text(i["PJ_Terproses"]), (int)Number(i["PJ_NoItem"]), Number(i["Qty"]),
                 Text(i["KodeBarang"]), Text(i["Satuan"]), Nullable(i["FJ_Terproses"]), (int)Number(i["FJ_NoItem"]))).ToList(),
-            Nullable(header["KodeSalesman"]), Nullable(header["KodeJasaKirim"]), Nullable(header["KodePajak"])), versi);
+            Nullable(header["KodeSalesman"]), Nullable(header["KodeJasaKirim"]), Nullable(header["KodePajak"]), Nullable(header["AlamatTujuan"])), versi);
     }
 
     /// <param name="approver">User yang sudah diverifikasi berhak meloloskan piutang jatuh tempo atau lewat limit.</param>
@@ -318,15 +319,26 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             permits = approvals.Count;
         }
 
-        // Alamat mengikuti pesanan; saat ubah dengan pelanggan yang sama, isian lama dipertahankan.
-        var address = before is not null && Text(before["KodePelanggan"]) == draft.KodePelanggan ? Text(before["AlamatTujuan"])
+        // Isian layar menang atas pesanan atau faktur. Kode yang berbeda dari sumbernya harus terdaftar.
+        var salesmanCode = draft.KodeSalesman ?? Text(first["KodeSalesman"]);
+        var courierCode = draft.KodeJasaKirim ?? Text(first["KodeJasaKirim"]);
+        if (salesmanCode != Text(first["KodeSalesman"]))
+            Require(await work.Row("SELECT Kode FROM tbsalesman WHERE Kode=@kode", new() { ["kode"] = salesmanCode }) is not null,
+                "Salesman tidak ditemukan.");
+        if (courierCode != Text(first["KodeJasaKirim"]))
+            Require(await work.Row("SELECT Kode FROM tbjasakirim WHERE Kode=@kode", new() { ["kode"] = courierCode }) is not null,
+                "Jasa kirim tidak ditemukan.");
+
+        // Alamat kosong mengikuti pesanan atau faktur, lalu data pelanggan. Saat ubah, layar mengirim alamat tersimpan.
+        var typed = draft.Alamat?.ReplaceLineEndings("\r\n").Trim();
+        var address = !string.IsNullOrEmpty(typed) ? typed
             : Text(first["AlamatTujuan"]) != "" ? Text(first["AlamatTujuan"])
             : string.Join("\r\n", Text(customer["Alamat"]), Text(customer["Kota"]),
                 Text(customer["Telp"]) + (Text(customer["Telp"]) + Text(customer["NoHP"]) != "" ? " / " : "") + Text(customer["NoHP"]));
         var header = new Dictionary<string, object?>(work.Parameters)
         {
             ["tgl"] = date, ["sb"] = Nullable(first["KodeSB"]), ["pelanggan"] = draft.KodePelanggan, ["alamat"] = address,
-            ["sales"] = Nullable(first["KodeSalesman"]), ["gudangKirim"] = draft.KodeGudang, ["jasa"] = Nullable(first["KodeJasaKirim"]),
+            ["sales"] = Nullable(salesmanCode), ["gudangKirim"] = draft.KodeGudang, ["jasa"] = Nullable(courierCode),
             ["mataUang"] = company["KodeMU"], ["sub"] = subTotal, ["pajak"] = kodePajak, ["persen"] = percentText, ["dpp"] = dpp,
             ["totalPajak"] = taxTotal, ["total"] = total, ["catatan"] = draft.Catatan,
             ["memprosesFj"] = string.Join(" ", draft.Items.Where(i => i.Faktur is not null).Select(i => i.Faktur + ";").Distinct()),
