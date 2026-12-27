@@ -52,6 +52,8 @@ public static class GoodsReceiptEndpoints
             Results.Ok(new { number = await writer.NextNumberAsync(date, cancellationToken) }));
         receipts.MapGet("/open-lines", async (string supplier, string? no, LegacyMySqlGoodsReceiptWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(await writer.OpenLinesAsync(supplier, no ?? "", cancellationToken)));
+        receipts.MapGet("/invoice-lines", async (string supplier, string? no, LegacyMySqlGoodsReceiptWriter writer, CancellationToken cancellationToken) =>
+            Results.Ok(await writer.OpenInvoiceLinesAsync(supplier, no ?? "", cancellationToken)));
         receipts.MapGet("/item", (string no, LegacyMySqlGoodsReceiptWriter writer, CancellationToken cancellationToken) =>
             Guarded(async () => await writer.LoadAsync(no, cancellationToken)));
         receipts.MapPost("/save", (GoodsReceiptDraft draft, HttpContext http, LegacyMySqlGoodsReceiptWriter writer, CancellationToken cancellationToken) =>
