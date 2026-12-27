@@ -22,6 +22,10 @@ public sealed class SalesApiClient(HttpClient httpClient)
         await httpClient.GetFromJsonAsync<List<SalesOrder>>(
             $"/api/sales-input/orders?customer={Uri.EscapeDataString(customer)}&harga={Uri.EscapeDataString(priceCode)}") ?? [];
 
+    public async Task<List<SalesDelivery>> OpenDeliveriesAsync(string customer, string priceCode, string noForm) =>
+        await httpClient.GetFromJsonAsync<List<SalesDelivery>>(
+            $"/api/sales-input/deliveries?customer={Uri.EscapeDataString(customer)}&harga={Uri.EscapeDataString(priceCode)}&no={Uri.EscapeDataString(noForm)}") ?? [];
+
     public async Task<(StoredSales? Invoice, string? Error)> LoadAsync(string noForm) =>
         await ReadAsync<StoredSales>(await httpClient.GetAsync($"/api/sales-input/invoice?no={Uri.EscapeDataString(noForm)}"));
 
