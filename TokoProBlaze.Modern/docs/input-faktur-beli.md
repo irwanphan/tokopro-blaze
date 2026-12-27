@@ -173,3 +173,23 @@ Belum ada patokannya:
 
 - Hapus faktur yang tidak punya baris di `tbversiform` (ditulis -1, dugaan).
 - Barang dengan tiga atau empat satuan, dan beli dalam satuan tengah.
+
+## Faktur dari penerimaan ("Pilih penerimaan")
+
+Untuk barang yang sudah masuk lewat Terima Barang.
+
+- Tiap baris penerimaan difaktur utuh (qty dan satuan terkunci); harga, diskon dan pajak boleh diisi. Boleh hanya
+  sebagian baris. Tidak bisa dicampur dengan barang lain atau pesanan.
+- Faktur: `TipeKirim='A'`, `TipePilih='TB'`, `MemprosesTB`; baris dengan `TB_Terproses` dan tanpa gerakan stok.
+- Penerimaan: harga faktur ditulis balik ke barisnya, `FB_Pemroses` diisi, `SubTotal` dan `TotalNET` dihitung ulang,
+  `DPP` dan `TotalPajak` menjadi 0, harga pokoknya dihitung ulang.
+- Hapus mengikuti TokoPro lama: harga satuan penerimaan kembali ke asli, tetapi `JumlahHargaNET`, `HargaBeliNET` dan
+  `HargaSatuanK` tetap memakai harga faktur.
+- Ditolak: tanggal faktur sebelum tanggal penerimaan (termasuk bila TokoPro diatur membolehkannya), penerimaan yang
+  sudah diretur, periode penerimaan yang sudah ditutup.
+- Retur untuk faktur ini masih lewat TokoPro lama.
+
+Dibandingkan dengan TokoPro lama (27 Des 2026): `FB/26/12/000005` (BB003 dari `TB/26/12/000001`) diulang lewat mesin
+baru: faktur, stok, harga barang, penerimaan dan `tbversiform` sama. Beda hanya jam di log dan digit paling ujung harga
+pokok. Hapus faktur yang sama juga dibandingkan: sama, beda hanya jam di log. Ubah dan penolakan diuji lewat mesin;
+baru dan hapus juga lewat layar. Ubah **belum dibandingkan**.
