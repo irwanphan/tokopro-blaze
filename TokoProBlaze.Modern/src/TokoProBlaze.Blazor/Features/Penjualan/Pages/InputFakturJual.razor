@@ -473,8 +473,9 @@
         {
             if (options!.Salesmen.Contains(delivery.Salesman)) salesman = delivery.Salesman;
             warehouse = delivery.Gudang;
-            courier = delivery.KodeJasaKirim ?? "";
-            term = delivery.KodeSyaratBayar ?? "";
+            // Pengiriman tanpa pesanan tidak menyimpan syarat bayar; isian dari pelanggan dipertahankan.
+            courier = delivery.KodeJasaKirim ?? courier;
+            term = delivery.KodeSyaratBayar ?? term;
             tax = delivery.KodePajak ?? "";
             remark = delivery.Catatan.Trim();
             promo = false;

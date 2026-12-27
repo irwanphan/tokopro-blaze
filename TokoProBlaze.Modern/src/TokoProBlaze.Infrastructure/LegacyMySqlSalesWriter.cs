@@ -382,7 +382,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             net = net * (100 - percent) / 100;
         }
 
-        return Money(price - net);
+        // TokoPro lama membulatkan harga sesudah diskon, jadi potongan yang pas ,5 turun.
+        return price - Money(net);
     }
 
     private async Task<SalesTotals> RunAsync(Work work, SalesDraft draft, string userId, string workstation, string? approver, bool save, int? versi)

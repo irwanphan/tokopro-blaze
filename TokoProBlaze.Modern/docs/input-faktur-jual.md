@@ -35,6 +35,7 @@ Faktur kredit tidak mengubah HPP dan belum dijurnal saat simpan.
   satu baris melepas seluruh pengiriman itu.
 - Boleh beberapa pengiriman sekaligus asal gudangnya sama. Tidak bisa dicampur dengan barang lain, pesanan, atau promo.
 - Salesman, gudang, kirim via, syarat bayar, pajak, dan catatan mengikuti pengiriman pertama yang diambil.
+  Pengiriman tanpa pesanan tidak menyimpan syarat bayar, jadi dipakai syarat bayar pelanggan.
 - Faktur disimpan `TipeKirim='A'`, `TipePilih='KB'`, `MemprosesKB`; barisnya `KB_Terproses`, `KB_NoItem`,
   `QtyR=QtyT=0` (stok tidak bergerak lagi). `tbkirimbarang.FJ_Pemroses` diisi, dan dikosongkan saat ubah atau hapus.
 - Retur jual atas faktur seperti ini belum bisa di layar baru.
@@ -59,7 +60,8 @@ limit piutang kalau pelanggan atau total faktur berubah.
 
 - Isian bawaan dari pelanggan: salesman, kirim via, syarat bayar, pajak.
 - Harga dan diskon dari `tbhargajual` menurut `tbpelanggan.KodeHargaJual` dan satuan.
-- Diskon baris boleh bertingkat (`20+5`). Potongan per satuan dibulatkan ke rupiah.
+- Diskon baris boleh bertingkat (`20+5`). Harga sesudah diskon dibulatkan ke rupiah, jadi potongan yang
+  pas ,5 turun (15% x 39.550 = 5.932). Berlaku juga untuk diskon faktur persen.
 - DPP nilai lain: `DPP = sub total setelah diskon x FaktorNilaiLain`.
 - Alamat tujuan: alamat, kota, dan ` / nomor HP`, masing-masing satu baris.
 - Jatuh tempo: kalau pelanggan punya faktur lewat tempo dan `BilaOverduePiutang=2`, simpan butuh password user
@@ -121,12 +123,14 @@ FJ/26/12/000007 (LK/108: diskon faktur 2% = 26.961, `<DISC %>` SF TS, bonus CA00
 TokoPro lama, lalu ditiru: semua tabel sama persis, kecuali jam di log.
 
 Faktur dari pengiriman diuji pada salinan: simpan, ubah harga, hapus, penolakan (qty sebagian, baris kurang,
-campuran, tanggal mundur, gudang lain, difaktur dua kali), serta simpan lewat layar. **Belum dibandingkan dengan
-TokoPro lama.**
+campuran, tanggal mundur, gudang lain, difaktur dua kali), serta simpan lewat layar.
+
+FJ/26/12/000008 dibuat di TokoPro lama dari KJ/26/12/000001 (pengiriman tanpa pesanan), lalu ditiru mesin baru:
+semua tabel sama persis, kecuali jam di log.
 
 ## Belum diverifikasi
 
-- Faktur dari pengiriman dibandingkan dengan TokoPro lama (simpan, ubah, hapus), dan dari beberapa pengiriman.
+- Faktur dari pengiriman: ubah dan hapus dibandingkan dengan TokoPro lama, dan dari beberapa pengiriman.
 
 - Ubah dan hapus faktur yang sudah dicetak, dan ubah pelanggan atau tanggal pada faktur lama.
 - Faktur dari dua pesanan sekaligus (penulisan `MemprosesPO`), dan pesanan yang sebagian sudah dikirim lewat kirim barang.
