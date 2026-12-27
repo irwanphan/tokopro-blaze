@@ -4,9 +4,10 @@ using MySqlConnector;
 namespace TokoProBlaze.Infrastructure;
 
 public sealed record SalesDraftItem(
-    string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon = "", decimal DiskonRp = 0, bool? Pajak = null, string? Pesanan = null, int PesananItem = 0);
+    string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon = "", decimal DiskonRp = 0, bool? Pajak = null, string? Pesanan = null, int PesananItem = 0,
+    string? Pengiriman = null, int PengirimanItem = 0);
 
-/// <summary>Faktur jual baru: kredit, mata uang utama, dikirim bersama faktur, promo diskon dan bonus barang.</summary>
+/// <summary>Faktur jual kredit mata uang utama: dikirim bersama faktur, atau dari pengiriman barang.</summary>
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false, string NoPO = "");
@@ -64,13 +65,14 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         // Diskon faktur dari promo disimpan sebagai persen, dan dihitung ulang saat disimpan.
         var promoDiscount = Text(header["Diskon2"]);
         var items = await work.Rows(
-            "SELECT KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak, PJ_Terproses, PJ_NoItem, DiscPromo FROM tbfakturjual_item WHERE NoForm=@noForm AND IFNULL(TingkatPromo,'')<>'2' ORDER BY NoItem");
+            "SELECT KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak, PJ_Terproses, PJ_NoItem, KB_Terproses, KB_NoItem, DiscPromo FROM tbfakturjual_item WHERE NoForm=@noForm AND IFNULL(TingkatPromo,'')<>'2' ORDER BY NoItem");
         var draft = new SalesDraft(
             noForm, Convert.ToDateTime(header["TglForm"], CultureInfo.InvariantCulture), Text(header["KodePelanggan"]), Text(header["KodeSalesman"]),
             Text(header["KodeGudang"]), Optional(header["KodeSB"]), Optional(header["KodePajak"]), Optional(header["KodeJasaKirim"]),
             promoDiscount == "" ? Number(header["TotalDiskon2"]) : 0, Text(header["Catatan"]),
             items.Select(i => new SalesDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
-                LegacySalesPromo.Strip(Text(i["Diskon"]), Text(i["DiscPromo"])), Number(i["DiskonRp"]), Flag(i["bPajak"]), Optional(i["PJ_Terproses"]), (int)Number(i["PJ_NoItem"]))).ToList(),
+                LegacySalesPromo.Strip(Text(i["Diskon"]), Text(i["DiscPromo"])), Number(i["DiskonRp"]), Flag(i["bPajak"]), Optional(i["PJ_Terproses"]), (int)Number(i["PJ_NoItem"]),
+                Optional(i["KB_Terproses"]), (int)Number(i["KB_NoItem"]))).ToList(),
             Flag(header["bPromosi"]));
         await RequireSamePromoAsync(work, draft, promoDiscount);
         return new StoredSales(draft, versi);
@@ -238,16 +240,17 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         }
 
         var company = await ReadCompanyAsync(work);
-        var plain = Text(header["TipeKirim"]) == "I" && Text(header["KodeMU"]) == Text(company["KodeMU"])
+        var fromDelivery = Text(header["TipeKirim"]) == "A" && Text(header["TipePilih"]) == "KB";
+        var plain = (fromDelivery || Text(header["TipeKirim"]) == "I" && Text(header["TipePilih"]) is "" or "PJ" && Text(header["MemprosesKB"]) == "")
+            && Text(header["KodeMU"]) == Text(company["KodeMU"])
             && !Flag(header["bPiutangAwal"]) && !Flag(header["bInclusive"])
-            && Text(header["TipePilih"]) is "" or "PJ"
             && (Text(header["Diskon2"]) == "" || Flag(header["bPromosi"]))
-            && new[] { "MemprosesKB", "MemprosesKN", "NoPrefix", "SJ_NoForm" }.All(column => Text(header[column]) == "")
+            && new[] { "MemprosesKN", "NoPrefix", "SJ_NoForm" }.All(column => Text(header[column]) == "")
             && new[] { "BiayaKirim", "JumlahVia1", "JumlahVia2", "JumlahSaldo", "JumlahOverpay" }.All(column => Number(header[column]) == 0);
         Require(plain && await work.Row("""
             SELECT NoItem FROM tbfakturjual_item WHERE NoForm=@noForm AND (IFNULL(TingkatPromo,'') NOT IN ('','1','2') OR (IFNULL(TingkatPromo,'')<>'2' AND IFNULL(KetPromo,'')<>'') OR IFNULL(KodePaket,'')<>''
               OR IFNULL(DiskonRp2,0)<>0 OR IFNULL(HargaSales,0)<>0 OR IFNULL(CatatanItem,'')<>'' OR IFNULL(NoPacking,'')<>''
-              OR IFNULL(KodeInput,KodeBarang)<>KodeBarang OR KB_Terproses IS NOT NULL OR KN_Terproses IS NOT NULL
+              OR IFNULL(KodeInput,KodeBarang)<>KodeBarang OR (KB_Terproses IS NOT NULL)<>(SELECT IFNULL(TipePilih,'')='KB' FROM tbfakturjual WHERE NoForm=@noForm) OR KN_Terproses IS NOT NULL
               OR KodeGudang<>(SELECT KodeGudang FROM tbfakturjual WHERE NoForm=@noForm)) LIMIT 1
             """) is null,
             "Faktur ini memakai fitur yang belum didukung (mis. promo diskon gabungan); ubah atau hapus lewat TokoPro lama.");
@@ -264,6 +267,42 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         Require(Text(user["Hak"]).Contains("|FJ|"), "User ini tidak berhak mengubah atau menghapus faktur jual.");
         var printed = Number(header["bCetak"]) + Number(header["bCetakTB"]) > 0;
         Require(!printed || Text(user["Akses"]).Contains("|LL_UBAHCETAK|"), "Faktur sudah dicetak; user ini tidak berhak mengubah atau menghapusnya.");
+    }
+
+    /// <summary>
+    /// Faktur dari pengiriman barang: semua barang tiap pengiriman ikut, qty-nya utuh, dan tidak dicampur dengan baris lain.
+    /// </summary>
+    private static async Task<List<string>> CheckDeliveriesAsync(Work work, SalesDraft draft, DateTime date)
+    {
+        var numbers = draft.Items.Where(i => i.Pengiriman is not null).Select(i => i.Pengiriman!).Distinct().ToList();
+        if (numbers.Count == 0) return numbers;
+        Require(draft.Items.All(i => i.Pengiriman is not null && i.Pesanan is null),
+            "Faktur dari pengiriman tidak bisa dicampur dengan barang lain.");
+        Require(!draft.Promo, "Promo belum didukung untuk faktur dari pengiriman.");
+        Require(draft.Items.Select(i => (i.Pengiriman, i.PengirimanItem)).Distinct().Count() == draft.Items.Count, "Baris pengiriman yang sama terisi dua kali.");
+
+        foreach (var number in numbers)
+        {
+            var values = new Dictionary<string, object?> { ["kirim"] = number, ["faktur"] = draft.NoForm };
+            var header = await work.Row("SELECT KodePelanggan, TglForm, KodeGudang, TipePilih, bInclusive, Diskon2 FROM tbkirimbarang WHERE NoForm=@kirim FOR UPDATE", values)
+                ?? throw new PurchaseRejectedException($"Pengiriman '{number}' tidak ditemukan.");
+            Require(Text(header["KodePelanggan"]) == draft.KodePelanggan, $"Pengiriman '{number}' bukan milik pelanggan ini.");
+            Require(Text(header["TipePilih"]) != "FJ" && !Flag(header["bInclusive"]) && Text(header["Diskon2"]) == "",
+                $"Pengiriman '{number}' memakai fitur yang belum didukung.");
+            Require(Convert.ToDateTime(header["TglForm"], CultureInfo.InvariantCulture).Date <= date, $"Tanggal faktur sebelum tanggal pengiriman '{number}'.");
+            Require(Text(header["KodeGudang"]) == draft.KodeGudang, $"Gudang tidak sama dengan pengiriman '{number}'.");
+            Require(await work.Row("SELECT NoForm FROM tbfakturjual_item WHERE KB_Terproses=@kirim AND NoForm<>@faktur LIMIT 1", values) is null,
+                $"Pengiriman '{number}' sudah difaktur.");
+
+            var stored = await work.Rows("SELECT NoItem, KodeBarang, Satuan, Qty*(QtyK-QtyReturK)/QtyK Sisa, KodePaket, DiskonRp2 FROM tbkirimbarang_item WHERE NoForm=@kirim AND QtyK>QtyReturK", values);
+            var chosen = draft.Items.Where(i => i.Pengiriman == number).ToList();
+            Require(stored.Count == chosen.Count && stored.All(row =>
+                    Text(row["KodePaket"]) == "" && Number(row["DiskonRp2"]) == 0 && chosen.Any(i => i.PengirimanItem == (int)Number(row["NoItem"])
+                        && i.KodeBarang == Text(row["KodeBarang"]) && i.Satuan == Text(row["Satuan"]) && i.Qty == Number(row["Sisa"]))),
+                $"Barang pengiriman '{number}' harus difaktur semuanya dengan qty utuh. Ambil ulang barangnya.");
+        }
+
+        return numbers;
     }
 
     internal static async Task<Dictionary<string, object>> ReadCompanyAsync(Work work)
@@ -368,6 +407,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         {
             await RequireOpenPeriodAsync(work, company, beforeDate);
             await RemoveItemsAsync(work, company);
+            await work.Run("UPDATE tbkirimbarang SET FJ_Pemroses=NULL WHERE FJ_Pemroses=@noForm");
         }
 
         var date = draft.TglForm.Date;
@@ -390,6 +430,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         }
 
         var (percentText, percent, factor) = await ReadTaxAsync(work, draft.KodePajak);
+        var deliveries = await CheckDeliveriesAsync(work, draft, date);
 
         var promos = await ReadPromoLinesAsync(work, draft);
         var (bonuses, promoDiscount) = draft.Promo
@@ -439,7 +480,8 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             }
 
             var taxed = draft.KodePajak is not null && (item.Pajak ?? Flag(row["bPajakJual"]));
-            lines.Add(new Line(item, name, type == "BRG", taxed, qtyK, discount, item.Qty * (item.HargaSatuan - discount), orderNo, promo));
+            // Stok barang dari pengiriman sudah berkurang saat dikirim.
+            lines.Add(new Line(item, name, type == "BRG" && item.Pengiriman is null, taxed, qtyK, discount, item.Qty * (item.HargaSatuan - discount), orderNo, promo));
         }
 
         Require(lines.All(l => l.Taxed) || lines.All(l => !l.Taxed), "Campuran barang kena dan tidak kena pajak belum didukung.");
@@ -530,16 +572,18 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             ["jasa"] = string.IsNullOrEmpty(draft.KodeJasaKirim) ? null : draft.KodeJasaKirim,
             ["mataUang"] = company["KodeMU"], ["sub"] = subTotal, ["diskon"] = discountTotal, ["diskon2"] = promoDiscount, ["pajak"] = draft.KodePajak,
             ["persen"] = percentText, ["dpp"] = dpp, ["totalPajak"] = taxTotal, ["total"] = total, ["catatan"] = draft.Catatan, ["promo"] = draft.Promo ? "1" : "0",
-            ["tipePilih"] = lines.Any(l => l.OrderNo != "") ? "PJ" : "",
+            ["tipePilih"] = deliveries.Count > 0 ? "KB" : lines.Any(l => l.OrderNo != "") ? "PJ" : "",
+            ["tipeKirim"] = deliveries.Count > 0 ? "A" : "I",
+            ["memprosesKb"] = string.Join(" ", deliveries.Select(d => d + ";")),
             ["po"] = string.Join(" ", lines.Where(l => l.OrderNo != "").Select(l => l.OrderNo + ";").Distinct()),
         };
         if (!edit) await work.Run("INSERT INTO tbfakturjual (NoForm, TglForm, TglKembali, TipeForm, bPiutangAwal, bCetak, bCetakTB, TipeFormUseOverpay, NoFormUseOverpay, bPromosi) VALUES (@noForm, @tgl, NULL, 'FJ', '0', '0', '0', '', '', @promo)", header);
         await work.Run("""
             UPDATE tbfakturjual SET TglForm=@tgl, bPromosi=@promo, NoPrefix='', KodeSB=@sb, KodePelanggan=@pelanggan, AlamatTujuan=@alamat, KodeSalesman=@sales,
-              KodeGudang=@gudang, KodeJasaKirim=@jasa, TipeKirim='I', StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
+              KodeGudang=@gudang, KodeJasaKirim=@jasa, TipeKirim=@tipeKirim, StatusKirim='P', KodeMU=@mataUang, KursMU=1, KursInfo='',
               SubTotal=@sub, Diskon2=@diskon2, TotalDiskon2=@diskon, KodePajak=@pajak, PersenPajak=@persen, bInclusive='0',
               DPP=@dpp, TotalPajak=@totalPajak, BiayaKirim=0, TotalNET=@total, TotalJenis='', TotalQty='', Catatan=@catatan,
-              TipePilih=@tipePilih, MemprosesPO=@po, MemprosesKB='', MemprosesKN='', bLunas='0',
+              TipePilih=@tipePilih, MemprosesPO=@po, MemprosesKB=@memprosesKb, MemprosesKN='', bLunas='0',
               KodeAkunVia1=NULL, KodeAkunVia2=NULL, KodeAkunSaldo=NULL, JumlahVia1=0, JumlahVia2=0, JumlahSaldo=0, JumlahOverpay=0
             WHERE NoForm=@noForm
             """, header);
@@ -565,7 +609,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
                 VALUES (@noForm, @no, '', @pelanggan, @gudang, @barang, @barang, @nama, @qty, @satuan,
                   @harga, 0, @diskon, @diskonRp, @kena, @jumlah, 0, @net, @dppBaris,
                   0, 0, @kodePromo, @tingkat, @ketPromo, @discPromo, '1', @qtyK, @hargaK, @qtyK,
-                  @pesanan, @pesananItem, NULL, 0, NULL, 0, '', @gerak, @gerak)
+                  @pesanan, @pesananItem, @kirim, @kirimItem, NULL, 0, '', @gerak, @gerak)
                 """,
                 new()
                 {
@@ -575,7 +619,14 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
                     ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net, ["dppBaris"] = Money(cost),
                     ["qtyK"] = line.QtyK, ["hargaK"] = Money(net / line.QtyK), ["gerak"] = moved,
                     ["pesanan"] = line.Draft.Pesanan, ["pesananItem"] = line.Draft.Pesanan is null ? 0 : line.Draft.PesananItem,
+                    ["kirim"] = line.Draft.Pengiriman, ["kirimItem"] = line.Draft.Pengiriman is null ? 0 : line.Draft.PengirimanItem,
                 });
+        }
+
+        foreach (var delivery in deliveries)
+        {
+            await work.Run("UPDATE tbkirimbarang SET FJ_Pemroses=@noForm WHERE NoForm=@kirim",
+                new() { ["noForm"] = draft.NoForm, ["kirim"] = delivery });
         }
 
         // QtyT dan QtyR bernilai minus, jadi dijumlahkan.
