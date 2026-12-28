@@ -10,6 +10,18 @@ public sealed class AccountingApiClient(HttpClient httpClient)
     public async Task<ClosingStatus> ClosingStatusAsync(int year) =>
         (await httpClient.GetFromJsonAsync<ClosingStatus>($"{Api}/closing?year={year}"))!;
 
+    /// <returns>Pesan kegagalan, atau null kalau berhasil.</returns>
+    public async Task<string?> CloseAsync(int year, int month)
+    {
+        var response = await httpClient.PostAsync($"{Api}/closing?year={year}&month={month}", null);
+        if (response.IsSuccessStatusCode) return null;
+        return response.StatusCode == System.Net.HttpStatusCode.BadRequest
+            ? (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Message ?? "Permintaan ditolak."
+            : $"Server menjawab {(int)response.StatusCode}.";
+    }
+
+    private sealed record ErrorResponse(string Message);
+
     public async Task<List<AccountOption>> AccountsAsync() =>
         await httpClient.GetFromJsonAsync<List<AccountOption>>($"{Api}/accounts") ?? [];
 
