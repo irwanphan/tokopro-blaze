@@ -4,6 +4,11 @@ namespace TokoProBlaze.Infrastructure;
 
 public sealed record AccountOption(string Kode, string Nama);
 
+/// <param name="Penerimaan">Penerimaan Barang yang masih Menunggu pada bulan itu.</param>
+public sealed record ClosingMonth(int Bulan, bool SebelumAwal, bool Tutup, int Jurnal, int Penerimaan);
+/// <param name="BelumTutup">Bulan paling awal yang belum tutup buku (yyyyMM), kosong kalau tidak ada.</param>
+public sealed record ClosingStatus(int Tahun, int TahunAwal, string BelumTutup, List<ClosingMonth> Bulan);
+
 public sealed record TrialRow(string Kode, string Nama, bool Anak, bool Induk, decimal Debet, decimal Kredit);
 public sealed record TrialBalance(List<TrialRow> Rows, decimal TotalDebet, decimal TotalKredit);
 
@@ -200,6 +205,28 @@ public sealed class LegacyMySqlAccountingReports(string connectionString)
         }
 
         return new Ledger(accounts, cut);
+    }
+
+    /// <summary>Hanya membaca; TokoPro lama juga menambah baris tbtutupbuku saat layarnya dibuka, ini tidak.</summary>
+    public async Task<ClosingStatus> ClosingStatusAsync(int year, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        var company = await work.Row("SELECT dtStartingPeriod FROM tbumum LIMIT 1");
+        var start = Convert.ToDateTime(company!["dtStartingPeriod"], CultureInfo.InvariantCulture);
+        var open = await work.Row("SELECT MIN(ThnBln) Bulan FROM tbtutupbuku WHERE TingkatTutup='0' AND ThnBln>=@awal",
+            new() { ["awal"] = start.ToString("yyyyMM", CultureInfo.InvariantCulture) });
+        var values = new Dictionary<string, object?> { ["tahun"] = year, ["dari"] = new DateTime(year, 1, 1), ["sampai"] = new DateTime(year + 1, 1, 1) };
+        var closed = (await work.Rows("SELECT ThnBln FROM tbtutupbuku WHERE TingkatTutup<>'0' AND ThnBln LIKE CONCAT(@tahun,'%')", values))
+            .Select(r => Text(r["ThnBln"])).ToHashSet();
+        async Task<Dictionary<int, int>> PerMonth(string sql) => (await work.Rows(sql, values))
+            .ToDictionary(r => (int)Number(r["Bulan"]), r => (int)Number(r["Jumlah"]));
+        var journals = await PerMonth("SELECT MONTH(TglForm) Bulan, COUNT(*) Jumlah FROM tbju WHERE TglForm>=@dari AND TglForm<@sampai GROUP BY 1");
+        var waiting = await PerMonth("SELECT MONTH(TglForm) Bulan, COUNT(*) Jumlah FROM tbterimabarang WHERE Status<>'P' AND TglForm>=@dari AND TglForm<@sampai GROUP BY 1");
+
+        var months = Enumerable.Range(1, 12).Select(m => new ClosingMonth(m,
+            new DateTime(year, m, 1) < new DateTime(start.Year, start.Month, 1),
+            closed.Contains($"{year}{m:00}"), journals.GetValueOrDefault(m), waiting.GetValueOrDefault(m))).ToList();
+        return new ClosingStatus(year, start.Year, open is null ? "" : Text(open["Bulan"]), months);
     }
 
     private async Task<Books> ReadAsync(DateTime from, DateTime to, CancellationToken cancellationToken)
