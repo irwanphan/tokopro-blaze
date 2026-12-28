@@ -1,6 +1,6 @@
 namespace TokoProBlaze.Blazor.Features.Inventori.Models;
 
-public sealed record OpnameDraftItem(string KodeBarang, decimal Qty1, decimal Qty2, decimal Qty3, decimal Qty4, string Catatan = "");
+public sealed record OpnameDraftItem(string KodeBarang, decimal Qty1, decimal Qty2, decimal Qty3, decimal Qty4, string Catatan = "", string Catatan2 = "");
 public sealed record OpnameDraft(string NoForm, DateTime TglForm, string KodeGudang, string Catatan, List<OpnameDraftItem> Items);
 public sealed record StoredOpname(OpnameDraft Draft, int Versi, string NoKoreksi, List<decimal> QtyReady);
 public sealed record OpnameRow(string NoForm, DateTime TglForm, string Gudang, string TotalJenis, string Catatan, int Cetak, string NoKoreksi);
@@ -17,6 +17,7 @@ public sealed class OpnameLine
     public OpnameItem? Info { get; set; }
     public decimal[] Qty { get; } = new decimal[4];
     public string Catatan { get; set; } = "";
+    public string Catatan2 { get; set; } = "";
     /// <summary>Stok sistem yang sudah tersimpan untuk opname yang sedang diubah.</summary>
     public decimal? RecordedReady { get; set; }
 }
