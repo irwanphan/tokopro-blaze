@@ -63,3 +63,11 @@ Mengikuti `frmItemUsed` desktop. Menu: ikon **Item Used** di ribbon Inventori, s
 
 Diuji di `dbnjalocal_baru`: simpan, ubah, hapus (stok berkurang lalu kembali). Data ujinya sudah dihapus. Dibandingkan dengan desktop (`U/26/12/000001`: 1 dus TEST DUS dan 5 PCS CA001 ke akun 6019): isi tabel, stok, dan nilai HPP sama; yang beda hanya nomor versi (sisa uji sebelumnya), jam, dan nama komputer di log. Ubah dengan aset tetap per baris (0018 dan 0016) juga sama. Di desktop, daftar aset muncul saat sel **Aset Tetap** diklik.
 
+## Barang per Gudang
+
+Halaman `/inventori/barang-per-gudang`: satu baris per barang (BRG dan PKT), satu kolom stok per gudang aktif, ditambah Qty Ready/Total dikurangi pesanan jual yang masih terbuka. Kolom rak, harga beli, HPP, harga jual, dan lainnya ada di pilihan **Kolom** (tersembunyi secara bawaan). Klik baris untuk mengubah rak, membuka Kartu Stok, atau Tabel HPP.
+
+- Dibandingkan dengan query desktop di `dbnjalocal_lama` (3.476 barang, 6 gudang, Qty Ready): kode, nama, stok dan rak per gudang, Qty Ready, Qty minimal, pemasok, catatan, keterangan pajak, harga jual #1, dan harga beli #2/#K sama.
+- Kolom Hrg Jual hanya terisi bila ada kode harga jual dengan urutan 0 (perilaku desktop). Di data `_lama` tidak ada, jadi kosong.
+- Belum ada: Cetak, baru/ubah/hapus barang dari layar ini (lewat Master Barang), Detail PPN, filter divisi/cabang per user, gudang lebih dari 20, dan menu klik kanan lain (Histori Item, Harga Jual, Batch Number, Foto).
+
