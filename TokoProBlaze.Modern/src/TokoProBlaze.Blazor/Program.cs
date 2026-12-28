@@ -44,7 +44,12 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventor
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AdjustmentApiClient(http));
 AddApiClient(builder.Services, http => new CashApiClient(http));
 AddApiClient(builder.Services, http => new CollectionApiClient(http));
-AddApiClient(builder.Services, http => new AccountingApiClient(http));
+AddApiClient(builder.Services, http =>
+{
+    // Posting tutup buku satu bulan bisa jauh lebih lama dari batas bawaan 100 detik.
+    http.Timeout = TimeSpan.FromMinutes(30);
+    return new AccountingApiClient(http);
+});
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
