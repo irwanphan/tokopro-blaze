@@ -1,0 +1,244 @@
+@page "/akuntansi/jurnal/baru"
+@page "/akuntansi/jurnal/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject JournalApiClient Journal
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (accounts is not null)
+    {
+        @if (automatic)
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                Jurnal otomatis dari transaksi. Hanya bisa dilihat; ubah lewat transaksinya.
+            </div>
+        }
+
+        <fieldset class="space-y-3" disabled="@automatic">
+            <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-2">
+                <label class="flex flex-col gap-1">No. Form
+                    <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" />
+                </label>
+                <label class="flex flex-col gap-1">Tanggal
+                    <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+                </label>
+                <label class="flex flex-col gap-1 md:col-span-2">Catatan
+                    <input class="@Field" maxlength="255" @bind="remark" />
+                </label>
+            </div>
+
+            <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-slate-500">
+                            <th class="w-1/3 py-1">Akun</th><th>Keterangan</th><th class="text-right">Debet</th><th class="text-right">Kredit</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in lines)
+                        {
+                            <tr @key="line" class="border-t border-slate-100 align-middle">
+                                <td class="py-1 pr-2">
+                                    <select class="@Field w-full" aria-label="Akun" value="@line.Account" @onchange="e => ChooseAccount(line, e)">
+                                        <option value="">Pilih akun</option>
+                                        @foreach (var item in accounts)
+                                        {
+                                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td class="pr-2"><input class="@Field w-full" aria-label="Keterangan" maxlength="255" @bind="line.Note" /></td>
+                                <td class="pr-2 text-right"><input type="number" min="0" step="any" class="@Field w-36 text-right" aria-label="Debet"
+                                                                   value="@Plain(line.Debit)" @onchange="e => line.Debit = Parse(e)" /></td>
+                                <td class="pr-2 text-right"><input type="number" min="0" step="any" class="@Field w-36 text-right" aria-label="Kredit"
+                                                                   value="@Plain(line.Credit)" @onchange="e => line.Credit = Parse(e)" /></td>
+                                <td class="text-right">
+                                    @if (!automatic)
+                                    {
+                                        <button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Remove(line)">×</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="border-t border-slate-500 font-semibold">
+                            <td colspan="2" class="pt-1">
+                                @if (!automatic)
+                                {
+                                    <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 font-normal" @onclick="() => lines.Add(new())">+ Baris</button>
+                                }
+                            </td>
+                            <td class="pr-2 text-right tabular-nums">@Debit.ToString("N2", Id)</td>
+                            <td class="pr-2 text-right tabular-nums">@Credit.ToString("N2", Id)</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+                @if (Debit != Credit)
+                {
+                    <p class="mt-1 text-right text-sm text-rose-700">Selisih @Math.Abs(Debit - Credit).ToString("N2", Id)</p>
+                }
+            </div>
+        </fieldset>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            @if (!automatic)
+            {
+                <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            }
+            <a href="akuntansi/jurnal" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">@(automatic ? "Kembali" : "Batal")</a>
+            @if (Editing && !automatic)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus jurnal @noForm? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+
+    private sealed class Line
+    {
+        public string Account = "", Note = "";
+        public decimal Debit, Credit;
+    }
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => !Editing ? "Jurnal Umum Baru" : automatic ? $"Jurnal {No}" : $"Ubah Jurnal {No}";
+    private decimal Debit => lines.Where(l => l.Account != "").Sum(l => l.Debit);
+    private decimal Credit => lines.Where(l => l.Account != "").Sum(l => l.Credit);
+
+    private string loadedUri = "";
+    private List<AccountOption>? accounts;
+    private List<Line> lines = [new(), new()];
+    private DateTime date = DateTime.Today;
+    private string noForm = "", suggested = "", remark = "";
+    private int versi;
+    private bool automatic, saving, confirmDelete;
+    private string? problem, loadError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedUri == Nav.Uri) return;
+        loadedUri = Nav.Uri;
+        accounts = null;
+        lines = [new(), new()];
+        (date, noForm, suggested, remark) = (DateTime.Today, "", "", "");
+        (versi, automatic, saving, confirmDelete, problem, loadError) = (0, false, false, false, null, null);
+        try
+        {
+            var loaded = await Journal.AccountsAsync();
+            if (Editing)
+            {
+                var (stored, error) = await Journal.LoadAsync(No ?? "");
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var draft = stored.Draft;
+                (versi, automatic) = (stored.Versi, stored.Otomatis);
+                (noForm, date, remark) = (draft.NoForm, draft.TglForm, draft.Catatan);
+                lines = draft.Items.Select(i => new Line { Account = i.KodeAkun, Note = i.Keterangan, Debit = i.Debet, Credit = i.Kredit }).ToList();
+            }
+            else
+            {
+                noForm = suggested = await Journal.NextNumberAsync(date);
+            }
+
+            accounts = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Plain(decimal value) => value == 0 ? "" : value.ToString("0.##", CultureInfo.InvariantCulture);
+    private static decimal Parse(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : 0;
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var value)) return;
+        date = value;
+        if (Editing) return;
+        var next = await Journal.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    // Seperti TokoPro, keterangan baris sebelumnya ikut tersalin saat akun dipilih.
+    private void ChooseAccount(Line line, ChangeEventArgs e)
+    {
+        problem = null;
+        line.Account = e.Value?.ToString() ?? "";
+        if (line.Account == "") return;
+        var index = lines.IndexOf(line);
+        if (line.Note == "" && index > 0) line.Note = lines[index - 1].Note;
+        if (index == lines.Count - 1) lines.Add(new());
+    }
+
+    private void Remove(Line line)
+    {
+        lines.Remove(line);
+        if (lines.Count == 0) lines.Add(new());
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        var items = lines.Where(l => l.Account != "").Select(l => new JournalLine(l.Account, l.Note, l.Debit, l.Credit)).ToList();
+        try
+        {
+            problem = await Journal.SaveAsync(new JournalDraft(noForm, date, remark, items), Editing ? versi : null);
+            if (problem is null)
+            {
+                Nav.NavigateTo("akuntansi/jurnal");
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftarnya sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Journal.DeleteAsync(noForm, versi);
+        if (problem is null) Nav.NavigateTo("akuntansi/jurnal");
+    }
+}
