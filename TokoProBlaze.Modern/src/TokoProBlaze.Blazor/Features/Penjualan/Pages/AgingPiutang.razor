@@ -119,18 +119,18 @@
     private string? error, notice;
     private GridLayoutState layout = new();
     private string userId = "";
-    private readonly AggregateDefinition<AgingRow> sumHari30 = Sum(r => r.Hari30);
-    private readonly AggregateDefinition<AgingRow> sumHari60 = Sum(r => r.Hari60);
-    private readonly AggregateDefinition<AgingRow> sumHari90 = Sum(r => r.Hari90);
-    private readonly AggregateDefinition<AgingRow> sumHari120 = Sum(r => r.Hari120);
-    private readonly AggregateDefinition<AgingRow> sumHari180 = Sum(r => r.Hari180);
-    private readonly AggregateDefinition<AgingRow> sumHariN = Sum(r => r.HariN);
-    private readonly AggregateDefinition<AgingRow> sumTotal = Sum(r => r.Total);
+    private AggregateDefinition<AgingRow> sumHari30 => Sum(r => r.Hari30);
+    private AggregateDefinition<AgingRow> sumHari60 => Sum(r => r.Hari60);
+    private AggregateDefinition<AgingRow> sumHari90 => Sum(r => r.Hari90);
+    private AggregateDefinition<AgingRow> sumHari120 => Sum(r => r.Hari120);
+    private AggregateDefinition<AgingRow> sumHari180 => Sum(r => r.Hari180);
+    private AggregateDefinition<AgingRow> sumHariN => Sum(r => r.HariN);
+    private AggregateDefinition<AgingRow> sumTotal => Sum(r => r.Total);
 
-    private static AggregateDefinition<AgingRow> Sum(Func<AgingRow, decimal> value) => new()
+    private AggregateDefinition<AgingRow> Sum(Func<AgingRow, decimal> value) => new()
     {
         Type = AggregateType.Custom,
-        CustomAggregate = items => $"Σ {items.Sum(value).ToString("#,##0.##", Id)}",
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return $"Σ {items.Sum(value).ToString("#,##0.##", Id)}"; },
     };
 
     // Grup yang tertutup sudah menunjukkan totalnya, jadi bisa dibaca sebagai rekap.
