@@ -1,0 +1,78 @@
+@page "/akuntansi/laba-rugi"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Laba Rugi</PageTitle>
+
+<ReportShell Title="Laba Rugi" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+        <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            @* Seperti TokoPro: biaya tetap minus, rincian di kolom kiri dan jumlah kelompok di kolom kanan. *@
+            <table class="w-full max-w-3xl text-sm">
+                <tbody>
+                    @{ var running = 0m; }
+                    @foreach (var label in report.Rows.GroupBy(r => r.Label))
+                    {
+                        @foreach (var type in label.GroupBy(r => (r.KodeLR, r.NamaLR)))
+                        {
+                            <tr><th colspan="4" class="pt-4 text-left">@(type.Key.NamaLR == "" ? "Tanpa kelompok" : type.Key.NamaLR)</th></tr>
+                            @foreach (var row in type)
+                            {
+                                <tr>
+                                    <td class="w-24 pl-8">@row.Kode</td>
+                                    <td>@row.Nama</td>
+                                    <td class="w-36 text-right tabular-nums">@row.Jumlah.ToString("N0", Id)</td>
+                                    <td class="w-36"></td>
+                                </tr>
+                            }
+                            <tr class="font-semibold"><td colspan="3"></td><td class="border-t border-slate-500 text-right tabular-nums">@type.Sum(r => r.Jumlah).ToString("N0", Id)</td></tr>
+                        }
+                        running += label.Sum(r => r.Jumlah);
+                        <tr class="font-bold">
+                            <td colspan="3" class="pt-4">@(label.Key == "" ? "SETELAH AKUN TANPA KELOMPOK" : label.Key)</td>
+                            <td class="pt-4 text-right tabular-nums">@running.ToString("N0", Id)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (report.Rows.Count == 0)
+            {
+                <p class="text-sm text-slate-600">Tidak ada pendapatan atau biaya pada periode ini.</p>
+            }
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private DateTime from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime to = DateTime.Today;
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private ProfitLoss? report;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.ProfitLossAsync(from, to);
+            period = $"{from:dd/MM/yyyy} sampai {to:dd/MM/yyyy}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
