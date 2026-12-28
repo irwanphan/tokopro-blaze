@@ -7,6 +7,9 @@ public sealed class AccountingApiClient(HttpClient httpClient)
 {
     private const string Api = "api/accounting";
 
+    public async Task<ClosingStatus> ClosingStatusAsync(int year) =>
+        (await httpClient.GetFromJsonAsync<ClosingStatus>($"{Api}/closing?year={year}"))!;
+
     public async Task<List<AccountOption>> AccountsAsync() =>
         await httpClient.GetFromJsonAsync<List<AccountOption>>($"{Api}/accounts") ?? [];
 
