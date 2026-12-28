@@ -1,0 +1,260 @@
+@page "/keuangan/kas-keluar/baru"
+@page "/keuangan/kas-keluar/ubah"
+@page "/keuangan/kas-masuk/baru"
+@page "/keuangan/kas-masuk/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject CashApiClient Cash
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (accounts is not null)
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-2">
+            <label class="flex flex-col gap-1">No. Form
+                <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" />
+            </label>
+            <label class="flex flex-col gap-1">Tanggal
+                <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+            </label>
+            <label class="flex flex-col gap-1 md:col-span-2">@kind.Party
+                <input class="@Field" @bind="party" />
+            </label>
+            <label class="flex flex-col gap-1 md:col-span-2">Catatan
+                <input class="@Field" @bind="remark" />
+            </label>
+        </div>
+
+        <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-slate-500">
+                        <th class="w-1/3 py-1">Akun</th>
+                        <th>Keterangan</th>
+                        <th class="text-right">Jumlah</th>
+                        @if (kind.IsOut)
+                        {
+                            <th class="text-right" title="Jumlah bulan pembebanan biaya. Kosongkan kalau langsung jadi biaya.">Prorata (bulan)</th>
+                        }
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in lines)
+                    {
+                        <tr @key="line" class="border-t border-slate-100 align-middle">
+                            <td class="py-1 pr-2">
+                                <select class="@Field w-full" aria-label="Akun" value="@line.Account" @onchange="e => ChooseAccount(line, e)">
+                                    <option value="">Pilih akun</option>
+                                    @foreach (var item in accounts.Semua)
+                                    {
+                                        <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                                    }
+                                </select>
+                            </td>
+                            <td class="pr-2"><input class="@Field w-full" aria-label="Keterangan" @bind="line.Note" /></td>
+                            <td class="pr-2 text-right"><input type="number" min="0" step="any" class="@Field w-36 text-right" aria-label="Jumlah"
+                                                               value="@Plain(line.Amount)" @onchange="e => line.Amount = Parse(e)" /></td>
+                            @if (kind.IsOut)
+                            {
+                                <td class="pr-2 text-right"><input type="number" min="0" max="999" class="@Field w-20 text-right" aria-label="Prorata"
+                                                                   value="@(line.Months == 0 ? "" : line.Months.ToString())" @onchange="e => line.Months = (int)Parse(e)" /></td>
+                            }
+                            <td class="text-right"><button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Remove(line)">×</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="mt-2 flex items-center justify-between">
+                <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" @onclick="() => lines.Add(new())">+ Baris</button>
+                <span class="text-sm font-semibold">Total: @Total.ToString("N0")</span>
+            </div>
+        </div>
+
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-2">
+            <label class="flex flex-col gap-1">@kind.Cash
+                <select class="@Field" @bind="cash1">
+                    <option value="">Pilih rekening</option>
+                    @foreach (var item in accounts.Kas)
+                    {
+                        <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                    }
+                </select>
+            </label>
+            <div class="flex flex-col gap-1">Jumlah
+                <div class="@Field bg-slate-100 text-right">@((Total - amount2).ToString("N0"))</div>
+            </div>
+            <label class="flex flex-col gap-1">Rekening kedua (opsional)
+                <select class="@Field" @bind="cash2">
+                    <option value="">-</option>
+                    @foreach (var item in accounts.Kas)
+                    {
+                        <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Jumlah rekening kedua
+                <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(amount2)" @onchange="e => amount2 = Parse(e)" disabled="@(cash2 == "")" />
+            </label>
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            <a href="@kind.Route" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus @noForm beserta jurnalnya? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    private sealed class Line
+    {
+        public string Account = "", Note = "";
+        public decimal Amount;
+        public int Months;
+    }
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah {kind.Title} {No}" : $"{kind.Title} Baru";
+    private decimal Total => lines.Where(l => l.Account != "").Sum(l => l.Amount);
+
+    private CashKind kind = default!;
+    private string loadedUri = "";
+    private CashAccounts? accounts;
+    private List<Line> lines = [new()];
+    private DateTime date = DateTime.Today;
+    private string noForm = "", suggested = "", party = "", remark = "", cash1 = "", cash2 = "";
+    private decimal amount2;
+    private int? versi;
+    private bool saving, confirmDelete;
+    private string? problem, loadError;
+
+    // Satu komponen melayani kas keluar dan masuk, jadi isian dikosongkan saat alamatnya berganti.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedUri == Nav.Uri) return;
+        loadedUri = Nav.Uri;
+        kind = CashKind.FromUri(Nav.Uri);
+        accounts = null;
+        lines = [new()];
+        (date, noForm, suggested, party, remark, cash1, cash2, amount2) = (DateTime.Today, "", "", "", "", "", "", 0);
+        (versi, saving, confirmDelete, problem, loadError) = (null, false, false, null, null);
+        try
+        {
+            var loaded = await Cash.AccountsAsync(kind);
+            if (Editing)
+            {
+                var (stored, error) = await Cash.LoadAsync(kind, No ?? "");
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var draft = stored.Draft;
+                versi = stored.Versi;
+                (noForm, date, party, remark, cash1, cash2, amount2) =
+                    (draft.NoForm, draft.TglForm, draft.Pihak, draft.Catatan, draft.KodeKas1, draft.KodeKas2 ?? "", draft.Jumlah2);
+                lines = draft.Items.Select(i => new Line { Account = i.KodeAkun, Note = i.Keterangan, Amount = i.Jumlah, Months = i.Prorata }).ToList();
+            }
+            else
+            {
+                cash1 = loaded.Kas.FirstOrDefault()?.Kode ?? "";
+                noForm = suggested = await Cash.NextNumberAsync(kind, date);
+            }
+
+            accounts = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Plain(decimal value) => value == 0 ? "" : value.ToString("0.##", Invariant);
+    private static decimal Parse(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, out var value)) return;
+        date = value;
+        if (Editing) return;
+        var next = await Cash.NextNumberAsync(kind, date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    private void ChooseAccount(Line line, ChangeEventArgs e)
+    {
+        problem = null;
+        line.Account = e.Value?.ToString() ?? "";
+        if (line.Account != "" && lines[^1] == line) lines.Add(new());
+    }
+
+    private void Remove(Line line)
+    {
+        lines.Remove(line);
+        if (lines.Count == 0) lines.Add(new());
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        var items = lines.Where(l => l.Account != "").Select(l => new CashDraftLine(l.Account, l.Note, l.Amount, l.Months)).ToList();
+        var second = cash2 == "" ? 0 : amount2;
+        try
+        {
+            problem = await Cash.SaveAsync(kind,
+                new CashDraft(noForm, date, party, remark, items, cash1, Total - second, cash2 == "" ? null : cash2, second), versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo(kind.Route);
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftarnya sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Cash.DeleteAsync(kind, noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo(kind.Route);
+    }
+}
