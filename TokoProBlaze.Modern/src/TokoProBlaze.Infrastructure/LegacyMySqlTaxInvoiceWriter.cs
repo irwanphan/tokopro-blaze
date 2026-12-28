@@ -6,30 +6,31 @@ namespace TokoProBlaze.Infrastructure;
 /// <param name="Dpp">DPP rupiah yang tersimpan, atau dari faktur bila belum disimpan.</param>
 /// <param name="Selisih">Nilai tersimpan tidak sama lagi dengan nilai faktur.</param>
 public sealed record TaxInvoiceRow(string TipeForm, string NoForm, DateTime TglForm, string Pelanggan, string NamaPajak, string Npwp, string Nik,
-    string NoFakturPajak, decimal Dpp, decimal Ppn, bool Tersimpan, bool Selisih, int Ekspor);
+    string NoFakturPajak, decimal Dpp, decimal Ppn, bool Tersimpan, bool Selisih, int Ekspor, string NotaPemasok);
 public sealed record TaxInvoiceItem(string TipeForm, string NoForm, string NoFakturPajak);
-public sealed record TaxInvoiceSave(int Year, int Month, bool Recalculate, List<TaxInvoiceItem> Items);
+/// <param name="Input">Pajak masukan (pembelian); selain itu pajak keluaran.</param>
+public sealed record TaxInvoiceSave(int Year, int Month, bool Recalculate, List<TaxInvoiceItem> Items, bool Input = false);
 /// <param name="NoForms">Null = semua faktur pada rentang tanggal.</param>
 public sealed record TaxExportRequest(DateTime From, DateTime To, List<string>? NoForms, bool Reference, bool LongName, bool Uppercase, bool SkipNumbered);
 public sealed record TaxExportFile(string FileName, string Xml, int Count);
 
 /// <summary>
-/// Faktur Pajak Keluaran seperti frmFakturPajak dan ekspor Coretax frmExportFakturPajak TokoPro.
-/// Belum didukung: pajak masukan, servis (SVJ), debit note, ekspor retur, gunggungan, dan kurs selain 1 pada ekspor.
+/// Faktur Pajak seperti frmFakturPajak dan ekspor Coretax frmExportFakturPajak TokoPro.
+/// Belum didukung: servis, debit/credit note, aset, ekspor retur, gunggungan, dan kurs selain 1 pada ekspor.
 /// </summary>
 public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
 {
-    public async Task<List<TaxInvoiceRow>> ListAsync(int year, int month, CancellationToken cancellationToken = default)
+    public async Task<List<TaxInvoiceRow>> ListAsync(int year, int month, bool input = false, CancellationToken cancellationToken = default)
     {
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
-        return (await ReadAsync(work, year, month)).Select(Row).ToList();
+        return (await ReadAsync(work, year, month, input)).Select(Row).ToList();
     }
 
     public async Task<int> SaveAsync(TaxInvoiceSave save, string userId, string workstation, CancellationToken cancellationToken = default)
     {
         Require(save.Items.Count > 0, "Belum ada faktur yang dicentang.");
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
-        var rows = (await ReadAsync(work, save.Year, save.Month)).ToDictionary(r => (Text(r["TipeForm"]), Text(r["NoForm"])));
+        var rows = (await ReadAsync(work, save.Year, save.Month, save.Input)).ToDictionary(r => (Text(r["TipeForm"]), Text(r["NoForm"])));
         var company = await work.Row("SELECT NamaPajak FROM tbumum LIMIT 1")
             ?? throw new PurchaseRejectedException("Pengaturan perusahaan tidak ditemukan.");
 
@@ -41,31 +42,37 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
             var previous = Text(row["NoFakturPajak"]);
             Require(number.Length <= 100, $"Nomor faktur pajak {item.NoForm} terlalu panjang.");
             // Nomor yang baru diketik harus masuk rentang Referensi Nomor Faktur, seperti di desktop.
-            if (item.TipeForm == "FJ" && number.Length > 0 && previous.Trim().Length == 0)
+            if (!save.Input && item.TipeForm == "FJ" && number.Length > 0 && previous.Trim().Length == 0)
             {
                 Require(await work.Row("SELECT Awal FROM tbrefnofakpjk WHERE Awal<@nomor AND Akhir>@nomor LIMIT 1", new() { ["nomor"] = number }) is not null,
                     $"No Faktur Pajak {number} ({item.NoForm}) tidak ditemukan dalam Range Referensi Nomor Faktur.");
             }
 
             var fresh = !saved || save.Recalculate;
+            var values = new Dictionary<string, object?>
+            {
+                ["noForm"] = item.NoForm, ["tipe"] = item.TipeForm, ["tgl"] = Date(row["TglForm"]), ["nomor"] = number,
+                ["mu"] = Text(row["KodeMU"]), ["kurs"] = Number(row["KursPajak"]),
+                ["dpp"] = fresh ? Number(row["FakturDPP"]) : Number(row["DPPRp"]),
+                ["ppn"] = fresh ? Number(row["FakturPPN"]) : Number(row["PPNRp"]),
+                ["nama"] = Text(company["NamaPajak"]), ["teretur"] = Text(row["NoTeretur"]), ["tglTeretur"] = Date(row["TglTeretur"]),
+                ["bebas"] = Text(row["bPPNDibebaskan"]), ["ket"] = Text(row["KetTambahan"]),
+            };
+            if (save.Input)
+            {
+                await SaveInputAsync(work, values, item.TipeForm);
+                continue;
+            }
+
             await work.Run("""
                 INSERT INTO tbfakturpajak (NoForm, TglForm, TipeForm, Kelompok, NoFakturPajak, KodeMU, KursPajak, DPPRp, PPNRp, AtasNama, LabelJumlah,
                   bAdjust, bCetak, NoTeretur, TglTeretur, bPPNDibebaskan, KetTambahan)
                 VALUES (@noForm, @tgl, @tipe, 'K', @nomor, @mu, @kurs, @dpp, @ppn, @nama, 'HARGA JUAL', '0', '0', @teretur, @tglTeretur, @bebas, @ket)
                 ON DUPLICATE KEY UPDATE TglForm=@tgl, NoFakturPajak=@nomor, DPPRp=@dpp, PPNRp=@ppn
-                """,
-                new()
-                {
-                    ["noForm"] = item.NoForm, ["tipe"] = item.TipeForm, ["tgl"] = Date(row["TglForm"]), ["nomor"] = number,
-                    ["mu"] = Text(row["KodeMU"]), ["kurs"] = Number(row["KursPajak"]),
-                    ["dpp"] = fresh ? Number(row["FakturDPP"]) : Number(row["DPPRp"]),
-                    ["ppn"] = fresh ? Number(row["FakturPPN"]) : Number(row["PPNRp"]),
-                    ["nama"] = Text(company["NamaPajak"]), ["teretur"] = Text(row["NoTeretur"]), ["tglTeretur"] = Date(row["TglTeretur"]),
-                    ["bebas"] = Text(row["bPPNDibebaskan"]), ["ket"] = Text(row["KetTambahan"]),
-                });
+                """, values);
         }
 
-        var after = await ReadAsync(work, save.Year, save.Month);
+        var after = await ReadAsync(work, save.Year, save.Month, input: false);
         var id = CultureInfo.GetCultureInfo("id-ID");
         await work.Run("""
             INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
@@ -81,7 +88,20 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
         return save.Items.Count;
     }
 
-    public async Task<TaxExportFile> ExportAsync(TaxExportRequest request, CancellationToken cancellationToken = default)
+    private static async Task SaveInputAsync(Work work, Dictionary<string, object?> values, string type)
+    {
+        await work.Run("""
+            INSERT INTO tbfakturpajak (NoForm, TglForm, TipeForm, Kelompok, NoFakturPajak, KodeMU, KursPajak, DPPRp, PPNRp, AtasNama, LabelJumlah,
+              bAdjust, bCetak, NoTeretur, TglTeretur)
+            VALUES (@noForm, @tgl, @tipe, 'M', @nomor, @mu, @kurs, @dpp, @ppn, '', '', '0', '0', @teretur, @tglTeretur)
+            ON DUPLICATE KEY UPDATE NoFakturPajak=@nomor, KodeMU=@mu, KursPajak=@kurs, DPPRp=@dpp, PPNRp=@ppn, AtasNama='', LabelJumlah='',
+              NoTeretur=@teretur, TglTeretur=@tglTeretur
+            """, values);
+        // Nomor faktur pajak pemasok juga dicatat di faktur belinya.
+        if (type == "FB") await work.Run("UPDATE tbfakturbeli SET NoFakturPajak=@nomor WHERE NoForm=@noForm", values);
+    }
+
+    public async Task<TaxExportFile> ExportAsync(TaxExportRequest request, string userId, string workstation, CancellationToken cancellationToken = default)
     {
         Require(request.From.Date <= request.To.Date, "Rentang tanggal terbalik.");
         Require(request.NoForms is null || request.NoForms.Count > 0, "Belum ada faktur yang dicentang.");
@@ -104,7 +124,7 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
                 JOIN tbbarang_detppn x ON x.KodeBarang=i.KodeBarang WHERE q.TglForm BETWEEN @from AND @to GROUP BY i.NoForm) d ON d.NoForm=f.NoForm
             WHERE p.TipeForm='FJ' AND p.Kelompok='K' AND p.TglForm BETWEEN @from AND @to AND TRIM(c.NamaPajak)<>''
               AND (@lewati='0' OR TRIM(IFNULL(p.NoFakturPajak,''))='')
-            ORDER BY f.TglForm, p.NoForm
+            ORDER BY c.Kode, p.NoForm
             """, new() { ["from"] = request.From.Date, ["to"] = request.To.Date, ["lewati"] = request.SkipNumbered ? "1" : "0" });
         if (request.NoForms is not null)
         {
@@ -168,8 +188,13 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
             }
         }
 
+        var range = $"[{request.From.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)} sd {request.To.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)}]";
+        await work.Run("""
+            INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
+            VALUES (@user, @komputer, 'Export XML Coretax', '', 'EXPORT PAJAK', CURDATE(), CURTIME(), @awal, '')
+            """, new() { ["user"] = userId, ["komputer"] = workstation, ["awal"] = range });
         await work.CommitAsync();
-        var name = $"Coretax_FakturKeluaran_{request.From:yyyyMMdd}-{request.To:yyyyMMdd}.xml";
+        var name = $"Coretax_FakturKeluaran {range}.xml";
         return new TaxExportFile(name, "<?xml version=\"1.0\" encoding=\"utf-8\" ?>" + root.ToString(SaveOptions.DisableFormatting), invoices.Count);
     }
 
@@ -299,13 +324,13 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
             new XElement("Code", code.Length == 6 ? code : "000000"),
             new XElement("Name", name),
             new XElement("Unit", unitCode),
-            new XElement("Price", Plain(price)),
-            new XElement("Qty", Plain(quantity)),
-            new XElement("TotalDiscount", Plain(totalDiscount)),
-            new XElement("TaxBase", Plain(taxBase)),
-            new XElement("OtherTaxBase", Plain(otherBase)),
+            new XElement("Price", Amount(price)),
+            new XElement("Qty", Amount(quantity)),
+            new XElement("TotalDiscount", Amount(totalDiscount)),
+            new XElement("TaxBase", Amount(taxBase)),
+            new XElement("OtherTaxBase", AmountOrZero(otherBase)),
             new XElement("VATRate", Plain(rate)),
-            new XElement("VAT", Plain(Round(otherBase * rate / 100))),
+            new XElement("VAT", AmountOrZero(Round(otherBase * rate / 100))),
             new XElement("STLGRate", "0"),
             new XElement("STLG", "0"));
     }
@@ -334,10 +359,13 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
         name == "" ? "" : units.FirstOrDefault(u => u.Tag.Contains($"|{name}|", StringComparison.OrdinalIgnoreCase)).Kode ?? "";
 
     /// <summary>Baris daftar: yang sudah disimpan, ditambah faktur/retur kena PPN yang belum.</summary>
-    private static Task<List<Dictionary<string, object>>> ReadAsync(Work work, int year, int month)
+    private static async Task<List<Dictionary<string, object>>> ReadAsync(Work work, int year, int month, bool input)
     {
         Require(year is > 1999 and < 2100 && month is >= 1 and <= 12, "Periode tidak benar.");
         var from = new DateTime(year, month, 1);
+        var period = new Dictionary<string, object?> { ["from"] = from, ["to"] = from.AddMonths(1).AddDays(-1) };
+        if (input) return await ReadInputAsync(work, period);
+
         const string kurs = "IFNULL((SELECT k.KursMU FROM tbkurspajak k WHERE k.KodeMU=f.KodeMU AND f.TglForm BETWEEN k.TglDari AND k.TglSampai LIMIT 1),1)";
         const string detail = """
             LEFT JOIN (SELECT i.NoForm, x.bPPNDibebaskan, x.KetTambahan FROM tbfakturjual h
@@ -351,7 +379,7 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
             SELECT p.TipeForm, p.NoForm, f.TglForm, {customer}, IFNULL(p.NoFakturPajak,'') NoFakturPajak, p.KodeMU, p.KursPajak,
               p.DPPRp, p.PPNRp, {sign}f.DPP*p.KursPajak FakturDPP, {sign}f.TotalPajak*p.KursPajak FakturPPN,
               IFNULL(p.NoTeretur,'') NoTeretur, p.TglTeretur, IFNULL(p.bPPNDibebaskan,'') bPPNDibebaskan, IFNULL(p.KetTambahan,'') KetTambahan,
-              p.bCetak, '1' Tersimpan
+              p.bCetak, '1' Tersimpan, '' NotaPemasok
             FROM tbfakturpajak p JOIN {table} f ON f.NoForm=p.NoForm JOIN tbpelanggan c ON c.Kode=f.KodePelanggan
             WHERE p.Kelompok='K' AND p.TipeForm='{type}' AND f.KodePajak IS NOT NULL {condition} AND f.TglForm BETWEEN @from AND @to
             """;
@@ -360,7 +388,7 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
             SELECT 'FJ' TipeForm, f.NoForm, f.TglForm, {customer}, '' NoFakturPajak, f.KodeMU, {kurs} KursPajak,
               f.DPP*{kurs} DPPRp, f.TotalPajak*{kurs} PPNRp, f.DPP*{kurs} FakturDPP, f.TotalPajak*{kurs} FakturPPN,
               '' NoTeretur, CAST('9999-12-31' AS DATE) TglTeretur, IFNULL(d.bPPNDibebaskan,'') bPPNDibebaskan, IFNULL(d.KetTambahan,'') KetTambahan,
-              '0' bCetak, '0' Tersimpan
+              '0' bCetak, '0' Tersimpan, '' NotaPemasok
             FROM tbfakturjual f JOIN tbpelanggan c ON c.Kode=f.KodePelanggan {detail}
             WHERE f.TipeForm='FJ' AND f.TotalPajak>0 AND IFNULL(f.Catatan,'')<>'PENDING' AND f.TglForm BETWEEN @from AND @to
               AND NOT EXISTS (SELECT 1 FROM tbfakturpajak p WHERE p.TipeForm='FJ' AND p.NoForm=f.NoForm)
@@ -369,16 +397,59 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
             SELECT 'RJ' TipeForm, f.NoForm, f.TglForm, {customer}, '' NoFakturPajak, f.KodeMU, {kurs} KursPajak,
               -f.DPP*{kurs} DPPRp, -f.TotalPajak*{kurs} PPNRp, -f.DPP*{kurs} FakturDPP, -f.TotalPajak*{kurs} FakturPPN,
               IFNULL(o.NoFakturPajak,'') NoTeretur, IFNULL(o.TglForm, CAST('9999-12-31' AS DATE)) TglTeretur, '' bPPNDibebaskan, '' KetTambahan,
-              '0' bCetak, '0' Tersimpan
+              '0' bCetak, '0' Tersimpan, '' NotaPemasok
             FROM tbreturjual f JOIN tbpelanggan c ON c.Kode=f.KodePelanggan
             LEFT JOIN tbfakturpajak o ON o.NoForm=f.FJ_Teretur AND o.TipeForm='FJ'
             WHERE f.TotalPajak>0 AND IFNULL(f.Catatan,'')<>'PENDING' AND f.TglForm BETWEEN @from AND @to
               AND NOT EXISTS (SELECT 1 FROM tbfakturpajak p WHERE p.TipeForm='RJ' AND p.NoForm=f.NoForm)
             """;
 
-        return work.Rows(
+        return await work.Rows(
             $"{Saved("FJ", "tbfakturjual", "", "AND f.TipeForm='FJ'")} UNION ALL {invoices} UNION ALL {Saved("RJ", "tbreturjual", "-", "")} UNION ALL {returns} ORDER BY TipeForm, TglForm, NoForm",
-            new() { ["from"] = from, ["to"] = from.AddMonths(1).AddDays(-1) });
+            period);
+    }
+
+    private static async Task<List<Dictionary<string, object>>> ReadInputAsync(Work work, Dictionary<string, object?> period)
+    {
+        var company = await work.Row("SELECT SettingLain FROM tbumum LIMIT 1");
+        // Pilihan perusahaan: pajak masukan dihitung per tanggal faktur pemasok.
+        var date = company is not null && Text(company["SettingLain"]).Contains("FPMTglPemasok", StringComparison.OrdinalIgnoreCase) ? "f.TglPemasok" : "f.TglForm";
+        const string kurs = "IFNULL((SELECT k.KursMU FROM tbkurspajak k WHERE k.KodeMU=f.KodeMU AND f.TglForm BETWEEN k.TglDari AND k.TglSampai LIMIT 1),1)";
+        const string supplier = "c.Nama Pelanggan, IFNULL(c.NamaPajak,'') NamaPajak, IFNULL(c.NPWP,'') NPWP, '' NIK";
+        const string none = "'' bPPNDibebaskan, '' KetTambahan";
+
+        string Saved(string type, string table, string sign, string number, string note, string condition) => $"""
+            SELECT p.TipeForm, p.NoForm, p.TglForm, {supplier}, IFNULL({number},'') NoFakturPajak, p.KodeMU, p.KursPajak,
+              p.DPPRp, p.PPNRp, {sign}f.DPP*p.KursPajak FakturDPP, {sign}f.TotalPajak*p.KursPajak FakturPPN,
+              IFNULL(p.NoTeretur,'') NoTeretur, p.TglTeretur, {none}, p.bCetak, '1' Tersimpan, {note} NotaPemasok
+            FROM tbfakturpajak p JOIN {table} f ON f.NoForm=p.NoForm JOIN tbpemasok c ON c.Kode=f.KodePemasok
+            WHERE p.Kelompok='M' AND p.TipeForm='{type}' {condition} AND p.TglForm BETWEEN @from AND @to
+            """;
+
+        var invoices = $"""
+            SELECT 'FB' TipeForm, f.NoForm, {date} TglForm, {supplier}, IFNULL(f.NoFakturPajak,'') NoFakturPajak, f.KodeMU, {kurs} KursPajak,
+              f.DPP*{kurs} DPPRp, f.TotalPajak*{kurs} PPNRp, f.DPP*{kurs} FakturDPP, f.TotalPajak*{kurs} FakturPPN,
+              '' NoTeretur, CAST('9999-12-31' AS DATE) TglTeretur, {none}, '0' bCetak, '0' Tersimpan, IFNULL(f.NotaPemasok,'') NotaPemasok
+            FROM tbfakturbeli f JOIN tbpemasok c ON c.Kode=f.KodePemasok
+            WHERE f.TipeForm='FB' AND f.TotalPajak>0 AND IFNULL(f.TipeKirim,'')<>'XL' AND {date} BETWEEN @from AND @to
+              AND NOT EXISTS (SELECT 1 FROM tbfakturpajak p WHERE p.TipeForm='FB' AND p.NoForm=f.NoForm)
+            """;
+        var returns = $"""
+            SELECT 'RB' TipeForm, f.NoForm, f.TglForm, {supplier}, '' NoFakturPajak, f.KodeMU, {kurs} KursPajak,
+              -f.DPP*{kurs} DPPRp, -f.TotalPajak*{kurs} PPNRp, -f.DPP*{kurs} FakturDPP, -f.TotalPajak*{kurs} FakturPPN,
+              IFNULL(o.NoFakturPajak, IFNULL(b.NoFakturPajak,'')) NoTeretur,
+              IFNULL(o.TglForm, IFNULL(b.TglPemasok, CAST('9999-12-31' AS DATE))) TglTeretur, {none}, '0' bCetak, '0' Tersimpan, '' NotaPemasok
+            FROM tbreturbeli f JOIN tbpemasok c ON c.Kode=f.KodePemasok
+            LEFT JOIN tbfakturpajak o ON o.NoForm=f.FB_Teretur AND o.TipeForm='FB'
+            LEFT JOIN tbfakturbeli b ON b.NoForm=f.FB_Teretur
+            WHERE f.TotalPajak>0 AND f.TB_Teretur IS NULL AND f.TglForm BETWEEN @from AND @to
+              AND NOT EXISTS (SELECT 1 FROM tbfakturpajak p WHERE p.TipeForm='RB' AND p.NoForm=f.NoForm)
+            """;
+
+        return await work.Rows(
+            $"{Saved("FB", "tbfakturbeli", "", "f.NoFakturPajak", "IFNULL(f.NotaPemasok,'')", "AND f.TipeForm='FB'")} UNION ALL {invoices} " +
+            $"UNION ALL {Saved("RB", "tbreturbeli", "-", "p.NoFakturPajak", "''", "")} UNION ALL {returns} ORDER BY TipeForm, NoForm",
+            period);
     }
 
     private static TaxInvoiceRow Row(Dictionary<string, object> r)
@@ -389,7 +460,7 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
         return new TaxInvoiceRow(Text(r["TipeForm"]), Text(r["NoForm"]), Date(r["TglForm"]), Text(r["Pelanggan"]), Text(r["NamaPajak"]), Text(r["NPWP"]),
             Text(r["NIK"]), Text(r["NoFakturPajak"]), dpp, ppn, saved,
             saved && (Math.Abs(dpp - Number(r["FakturDPP"])) >= 0.01m || Math.Abs(ppn - Number(r["FakturPPN"])) >= 0.01m),
-            (int)Number(r["bCetak"]));
+            (int)Number(r["bCetak"]), Text(r["NotaPemasok"]));
     }
 
     private static string Tin(string value)
@@ -402,6 +473,9 @@ public sealed class LegacyMySqlTaxInvoiceWriter(string connectionString)
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     private static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
     private static string Plain(decimal value) => ((double)value).ToString("G", CultureInfo.InvariantCulture);
+    // Bentuk angka mengikuti file XML TokoPro: dua desimal, dan "0" untuk DPP nilai lain atau PPN yang nol.
+    private static string Amount(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+    private static string AmountOrZero(decimal value) => value == 0 ? "0" : Amount(value);
     private static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     private static decimal Number(object value) => value is DBNull || Text(value) == "" ? 0 : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
     private static DateTime Date(object value) => Convert.ToDateTime(value, CultureInfo.InvariantCulture).Date;
