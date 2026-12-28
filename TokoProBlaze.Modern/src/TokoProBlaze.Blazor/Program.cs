@@ -49,6 +49,7 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pajak.Se
 AddApiClient(builder.Services, http => new SalesReportApiClient(http));
 AddApiClient(builder.Services, http => new PayableReportApiClient(http));
 AddApiClient(builder.Services, http => new InventoryReportApiClient(http));
+AddApiClient(builder.Services, http => new CostReportApiClient(http));
 AddApiClient(builder.Services, http => new CollectionApiClient(http));
 AddApiClient(builder.Services, http =>
 {
