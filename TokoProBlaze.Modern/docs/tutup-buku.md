@@ -23,10 +23,10 @@ Berubah: `tbju` (37 faktur jual), `tbju_item`, `tbfakturbeli_item` (12 baris), `
 - Jurnal FB, LB, LJ, KK, RJ tidak berubah.
 
 ## Versi web
+Layar yang sama punya tombol **Tutup Buku <bulan>** untuk bulan terbuka paling awal (`POST /api/accounting/closing`).
 - `src/TokoProBlaze.Posting` (VB.NET): mesin `clsKSP` disalin dari `Program Kecil/_key/Module/clsKSP` (2026-02-24).
   `PeriodPoster.vb` adalah `frmTutupBuku.MulaiProses` + `ReCalcKURNB` tanpa layar.
-- `LegacyMySqlClosingWriter`: pemeriksaan, posting ulang, kunci, log. **Belum dipasang ke API dan layar** sampai
-  hasilnya terbukti sama dengan desktop.
+- `LegacyMySqlClosingWriter`: pemeriksaan, posting ulang, kunci, log.
 
 Beda yang disengaja:
 - Cek registrasi desktop ditunda (keputusan 2026-12-28). Putuskan lagi sebelum dipakai klien.
@@ -36,5 +36,11 @@ Beda yang disengaja:
 Posting ulang tidak satu transaksi: kalau gagal di tengah, bulan tetap terbuka dan diulang.
 
 ## Pembuktian
-Oktober 2020 sudah ditutup lewat Blaze di `_baru`. Berikutnya: tutup Oktober 2020 lewat TokoPro di `_lama`, lalu
-bandingkan semua tabel. Belum ada: pembatalan tutup buku.
+Oktober 2020 ditutup lewat Blaze di `_baru` dan lewat TokoPro di `_lama` (2026-12-28). Semua tabel identik kecuali:
+waktu/workstation di `tblog`, dan `HPPK`/`AvgHargaBeliK` di 11 baris faktur beli yang beda paling besar 0,000000000009
+rupiah (pembulatan desimal terakhir). Jurnal identik. Tombol layar diuji dengan November 2020 di `_baru`.
+
+Belum diuji: bulan yang memuat retur, konsinyasi, repacking, koreksi stok, mutasi, servis, atau memakai cabang.
+
+## Belum
+Membatalkan tutup buku dari versi web.
