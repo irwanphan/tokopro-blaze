@@ -1,0 +1,25 @@
+using System.Net.Http.Json;
+using TokoProBlaze.Blazor.Features.Akuntansi.Models;
+
+namespace TokoProBlaze.Blazor.Features.Akuntansi.Services;
+
+public sealed class AccountingApiClient(HttpClient httpClient)
+{
+    private const string Api = "api/accounting";
+
+    public async Task<List<AccountOption>> AccountsAsync() =>
+        await httpClient.GetFromJsonAsync<List<AccountOption>>($"{Api}/accounts") ?? [];
+
+    public async Task<TrialBalance> TrialBalanceAsync(int year, int month) =>
+        (await httpClient.GetFromJsonAsync<TrialBalance>($"{Api}/trial-balance?year={year}&month={month}"))!;
+
+    public async Task<BalanceSheet> BalanceSheetAsync(DateTime date) =>
+        (await httpClient.GetFromJsonAsync<BalanceSheet>($"{Api}/balance-sheet?date={date:yyyy-MM-dd}"))!;
+
+    public async Task<ProfitLoss> ProfitLossAsync(DateTime from, DateTime to) =>
+        (await httpClient.GetFromJsonAsync<ProfitLoss>($"{Api}/profit-loss?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}"))!;
+
+    public async Task<Ledger> LedgerAsync(DateTime from, DateTime to, string first, string last) =>
+        (await httpClient.GetFromJsonAsync<Ledger>(
+            $"{Api}/ledger?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&first={Uri.EscapeDataString(first)}&last={Uri.EscapeDataString(last)}"))!;
+}
