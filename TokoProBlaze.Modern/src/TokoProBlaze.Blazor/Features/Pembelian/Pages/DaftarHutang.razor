@@ -114,13 +114,13 @@
     private string? error, notice;
     private GridLayoutState layout = new();
     private string userId = "";
-    private readonly AggregateDefinition<PayableRow> sumTotal = Sum(r => r.Total);
-    private readonly AggregateDefinition<PayableRow> sumTerutang = Sum(r => r.Terutang);
+    private AggregateDefinition<PayableRow> sumTotal => Sum(r => r.Total);
+    private AggregateDefinition<PayableRow> sumTerutang => Sum(r => r.Terutang);
 
-    private static AggregateDefinition<PayableRow> Sum(Func<PayableRow, decimal> value) => new()
+    private AggregateDefinition<PayableRow> Sum(Func<PayableRow, decimal> value) => new()
     {
         Type = AggregateType.Custom,
-        CustomAggregate = items => $"Σ {items.Sum(value).ToString("#,##0.##", Id)}",
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return $"Σ {items.Sum(value).ToString("#,##0.##", Id)}"; },
     };
 
     // Grup yang tertutup sudah menunjukkan totalnya, jadi bisa dibaca sebagai rekap.
