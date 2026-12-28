@@ -46,6 +46,7 @@ AddApiClient(builder.Services, http => new CashApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Akuntansi.Services.JournalApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pajak.Services.TaxInvoiceApiClient(http));
 AddApiClient(builder.Services, http => new SalesReportApiClient(http));
+AddApiClient(builder.Services, http => new PayableReportApiClient(http));
 AddApiClient(builder.Services, http => new CollectionApiClient(http));
 AddApiClient(builder.Services, http =>
 {
