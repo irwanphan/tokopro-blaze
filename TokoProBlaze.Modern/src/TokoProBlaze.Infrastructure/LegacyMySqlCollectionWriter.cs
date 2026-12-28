@@ -35,6 +35,7 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
 {
     private const string ChangedByOther = "Transaksi sudah diubah atau dihapus user lain. Buka ulang.";
     private const string LogType = "Daftar Penagihan";
+    private const string NextVersion = "INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('TG', @noForm, 1) ON DUPLICATE KEY UPDATE Versi=ABS(Versi)+1";
     private static readonly StringComparer ByName = StringComparer.Create(CultureInfo.GetCultureInfo("id-ID"), ignoreCase: true);
 
     public async Task<string> NextNumberAsync(DateTime date, CancellationToken cancellationToken = default)
@@ -105,6 +106,7 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         Require(await VersionAsync(work) == versi, ChangedByOther);
         Require(Text(header["Status"]) != "T", "Daftar ini sudah berstatus Kembali.");
         await work.Run("UPDATE tbtagihjual SET Status='T' WHERE NoForm=@noForm");
+        await work.Run(NextVersion);
         await LogAsync(work, userId, workstation, "STATUS", Date(header["TglForm"]), "Kembali", "");
         await work.CommitAsync();
     }
@@ -232,7 +234,7 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
                 });
         }
 
-        await work.Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('TG', @noForm, 1) ON DUPLICATE KEY UPDATE Versi=ABS(Versi)+1");
+        await work.Run(NextVersion);
 
         var summary = Summary((await work.Row("SELECT * FROM tbtagihjual WHERE NoForm=@noForm"))!);
         if (edit) await LogAsync(work, userId, workstation, "UBAH", date, beforeLog, $"{draft.NoForm} [{Day(date)}]|{summary}");
@@ -315,7 +317,7 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         return header;
     }
 
-    /// <summary>Dihitung dari isi daftar: TG lama belum punya baris di tbversiform, dan ubah status belum tentu menaikkannya.</summary>
+    /// <summary>Dihitung dari isi daftar: TG lama belum punya baris di tbversiform.</summary>
     private static async Task<string> VersionAsync(Work work)
     {
         var rows = await work.Rows("SELECT * FROM tbtagihjual WHERE NoForm=@noForm");

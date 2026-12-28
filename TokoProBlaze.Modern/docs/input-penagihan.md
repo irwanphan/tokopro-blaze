@@ -26,7 +26,6 @@ Tidak membuat jurnal, tidak mengubah faktur atau piutang. Sumber: `frmDaftarTagi
   kembali, hapus. Lewat layar: simpan, tandai kembali, hapus.
 - Simpan baru `TG/26/12/000001` (1 faktur, 1 retur) sama dengan TokoPro lama, kecuali jam di log.
 - Ubah (tambah satu faktur) juga sama, termasuk urutan baris dan versi.
-- Tandai kembali di TokoPro lama ada dua jalan. Lewat **Ubah** lalu ganti status: tersimpan sebagai ubah biasa
-  (versi naik, log `UBAH`). Langsung tanpa Ubah: hanya status dan log `STATUS` (menurut sumber lama). Tombol di layar
-  baru mengikuti jalan langsung, **belum dibandingkan**.
-- Belum dibandingkan dengan TokoPro lama: hapus.
+- Tandai kembali langsung (tanpa Ubah) juga sama: status, versi, dan log `STATUS`. Itu yang ditiru tombol di layar
+  baru. Lewat **Ubah** lalu ganti status, TokoPro menyimpannya sebagai ubah biasa (log `UBAH`).
+- Hapus dua daftar (status Kembali) juga sama, termasuk versi negatif dan log.
