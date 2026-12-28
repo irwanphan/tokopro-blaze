@@ -1,0 +1,93 @@
+@page "/pengaturan/posting"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Posting Transaksi Baru</PageTitle>
+
+<section class="max-w-xl space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Posting Transaksi Baru</h1>
+        <p class="text-sm text-slate-600">Menjurnal transaksi di bulan terbuka yang belum berjurnal, dan menghitung ulang HPP-nya.</p>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (running)
+    {
+        <p class="text-sm font-medium text-amber-700">Sedang posting... Jangan tutup halaman ini.</p>
+    }
+    else if (pending is null)
+    {
+        @if (error is null)
+        {
+            <p class="text-sm text-slate-500">Memeriksa transaksi...</p>
+        }
+    }
+    else
+    {
+        <p class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+            @if (pending == 0)
+            {
+                <span>Tidak ada transaksi yang menunggu posting.</span>
+            }
+            else
+            {
+                <span><b>@pending.Value.ToString("N0", Id)</b> transaksi menunggu posting.</span>
+            }
+        </p>
+        <p class="text-xs text-slate-500">Mutasi gudang tidak berjurnal, jadi selalu ikut terhitung, sama seperti di TokoPro lama.</p>
+        <button class="rounded-lg bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40" disabled="@(pending == 0)" @onclick="Post">
+            Mulai Posting
+        </button>
+    }
+
+    @if (message is not null)
+    {
+        <p class="text-sm text-emerald-700">@message</p>
+    }
+</section>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private int? pending;
+    private bool running;
+    private string? error;
+    private string? message;
+
+    protected override Task OnInitializedAsync() => Count();
+
+    private async Task Count()
+    {
+        try
+        {
+            pending = await Accounting.PendingPostingAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            pending = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task Post()
+    {
+        (running, message, error) = (true, null, null);
+        StateHasChanged();
+        string? failure;
+        try
+        {
+            failure = await Accounting.PostNewAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            failure = $"Jawaban tidak diterima: {ex.Message}. Buka ulang halaman ini sebelum mengulang.";
+        }
+        await Count();
+        running = false;
+        if (failure is null) message = "Posting selesai.";
+        else error = failure;
+    }
+}
