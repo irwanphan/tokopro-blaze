@@ -57,9 +57,10 @@
                         <tr class="text-left text-slate-500">
                             <th class="w-1/3 py-1">Barang</th>
                             <th>Hasil hitung</th>
-                            <th class="text-right">Stok sistem</th>
+                            <th class="text-right">Stok di sistem</th>
                             <th class="text-right">Selisih</th>
                             <th>Catatan item</th>
+                            <th>Catatan item 2</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -90,6 +91,7 @@
                                 <td class="pr-2 text-right whitespace-nowrap">@(line.Info is null ? "" : Units(line.Info, Ready(line)))</td>
                                 <td class="pr-2 text-right whitespace-nowrap">@Difference(line)</td>
                                 <td class="pr-2"><input class="@Field w-full" aria-label="Catatan item" @bind="line.Catatan" @bind:after="() => dirty = true" /></td>
+                                <td class="pr-2"><input class="@Field w-full" aria-label="Catatan item 2" @bind="line.Catatan2" @bind:after="() => dirty = true" /></td>
                                 <td class="text-right"><button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Remove(line)">×</button></td>
                             </tr>
                         }
@@ -195,7 +197,7 @@
                     var item = draft.Items[index];
                     var line = new OpnameLine
                     {
-                        Item = found.FirstOrDefault(o => o.Kode == item.KodeBarang), Catatan = item.Catatan,
+                        Item = found.FirstOrDefault(o => o.Kode == item.KodeBarang), Catatan = item.Catatan, Catatan2 = item.Catatan2,
                         Info = (await Opnames.ItemAsync(item.KodeBarang)).Item, RecordedReady = stored.QtyReady[index],
                     };
                     (line.Qty[0], line.Qty[1], line.Qty[2], line.Qty[3]) = (item.Qty1, item.Qty2, item.Qty3, item.Qty4);
@@ -231,8 +233,8 @@
     {
         if (line.Info is null) return "";
         var difference = Counted(line) - Ready(line);
-        if (difference == 0) return "sama";
-        return $"{(difference > 0 ? "lebih" : "kurang")} {Units(line.Info, Math.Abs(difference))}";
+        if (difference == 0) return "sistem sama";
+        return $"sistem {(difference > 0 ? "kurang" : "lebih")} {Units(line.Info, Math.Abs(difference))}";
     }
 
     private static string Units(OpnameItem item, decimal quantity)
@@ -296,7 +298,7 @@
         if (saving) return;
         saving = true;
         var items = lines.Where(l => l.Item is not null)
-            .Select(l => new OpnameDraftItem(l.Item!.Kode, l.Qty[0], l.Qty[1], l.Qty[2], l.Qty[3], l.Catatan)).ToList();
+            .Select(l => new OpnameDraftItem(l.Item!.Kode, l.Qty[0], l.Qty[1], l.Qty[2], l.Qty[3], l.Catatan, l.Catatan2)).ToList();
         try
         {
             problem = await Opnames.SaveAsync(new OpnameDraft(noForm, date, warehouse, remark, items), versi);
