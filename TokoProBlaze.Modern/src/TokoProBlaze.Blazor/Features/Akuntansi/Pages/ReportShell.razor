@@ -1,0 +1,35 @@
+@* Judul, pilihan periode, tombol cetak, dan pesan yang sama untuk semua laporan akuntansi. *@
+@inject IJSRuntime Js
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">@Title</h1>
+            <p class="text-sm text-slate-600">@Period</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm print:hidden">
+            @Filters
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@Loading" @onclick="Show">
+                @(Loading ? "Menghitung..." : "Tampilkan")
+            </button>
+            <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" @onclick='() => Js.InvokeVoidAsync("print")'>Cetak</button>
+        </div>
+    </div>
+
+    @if (Error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@Error</div>
+    }
+
+    @ChildContent
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Period { get; set; } = "";
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback Show { get; set; }
+    [Parameter] public RenderFragment? Filters { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
