@@ -19,6 +19,7 @@
         <div class="flex flex-wrap items-end gap-3 text-sm">
             <label class="flex items-center gap-1"><input type="radio" name="qty" checked="@(!total)" @onchange="() => SetTotal(false)" /> Qty Ready</label>
             <label class="flex items-center gap-1"><input type="radio" name="qty" checked="@total" @onchange="() => SetTotal(true)" /> Qty Total</label>
+            <label class="flex items-center gap-1" title="Sembunyikan barang non-aktif"><input type="checkbox" @bind="activeOnly" /> Aktif</label>
             <input class="rounded-lg border border-slate-300 px-2 py-1.5" placeholder="Cari kode, nama, barcode" aria-label="Cari barang"
                    @bind="search" @bind:event="oninput" />
             <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Muat ulang</button>
@@ -163,7 +164,11 @@
                 {
                     <PropertyColumn Property="x => x.Gudang20" Title="@(data.Warehouses[19])" Hidden='layout.IsHidden("Gudang20")' HiddenChanged='v => layout.SetHidden("Gudang20", v)' />
                 }
-            <PropertyColumn Property="x => x.QtyNet" Title='@(total ? "Qty Total" : "Qty Ready")' Hidden='layout.IsHidden("QtyNet")' HiddenChanged='v => layout.SetHidden("QtyNet", v)'
+            <PropertyColumn Property="x => x.TotalGudang" Title="Total Gudang" Hidden='layout.IsHidden("TotalGudang")' HiddenChanged='v => layout.SetHidden("TotalGudang", v)'
+                            Grouping='layout.IsGrouped("TotalGudang")' GroupingChanged='v => layout.SetGrouped("TotalGudang", v)' />
+            <PropertyColumn Property="x => x.QtyPesanan" Title="Qty Pesanan" Hidden='layout.IsHidden("QtyPesanan")' HiddenChanged='v => layout.SetHidden("QtyPesanan", v)'
+                            Grouping='layout.IsGrouped("QtyPesanan")' GroupingChanged='v => layout.SetGrouped("QtyPesanan", v)' />
+            <PropertyColumn Property="x => x.QtyNet" Title="NET" Hidden='layout.IsHidden("QtyNet")' HiddenChanged='v => layout.SetHidden("QtyNet", v)'
                             Grouping='layout.IsGrouped("QtyNet")' GroupingChanged='v => layout.SetGrouped("QtyNet", v)' />
                 @if (data.Warehouses.Count > 0)
                 {
@@ -353,11 +358,12 @@
     private WarehouseStockRow? selected;
     private List<string> racks = [];
     private bool total, loading, saving;
+    private bool activeOnly = true;
     private string search = "", userId = "";
     private string? error, notice;
     private readonly GridLayoutState layout = new();
 
-    private IEnumerable<WarehouseStockRow> Shown => data is null ? [] : search.Trim() == "" ? data.Rows : data.Rows.Where(Matches);
+    private IEnumerable<WarehouseStockRow> Shown => data?.Rows.Where(row => (!activeOnly || row.Aktif) && (search.Trim() == "" || Matches(row))) ?? [];
 
     // Semua kata harus ada, di kolom mana pun yang dicari.
     private bool Matches(WarehouseStockRow row)

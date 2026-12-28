@@ -51,7 +51,10 @@ public sealed class WarehouseStockRow
     public string Custom3 { get; init; } = "";
     public string Custom4 { get; init; } = "";
     public string Custom5 { get; init; } = "";
+    public string TotalGudang { get; init; } = "";
+    public string QtyPesanan { get; init; } = "";
     public string QtyNet { get; init; } = "";
+    public bool Aktif { get; init; }
     /// <summary>Stok dan rak per gudang, urut seperti daftar gudang.</summary>
     public List<string> Qty { get; init; } = [];
     public List<string> Rak { get; init; } = [];
@@ -133,6 +136,8 @@ public sealed class LegacyMySqlWarehouseStock(string connectionString)
               QTY_FORMAT(b.Kode, b.QtyMin_Qty, b.QtyMin_Satuan, ' ', ',') QtyMin,
               QTY_FORMAT(b.Kode, b.QtyReorder_Qty, b.QtyReorder_Satuan, ' ', ',') QtyReorder,
               QTY_FORMAT(b.Kode, {(total ? "q.QtyTotal" : "q.QtyReady")}-IFNULL(pj.QtyPesanan,0), NULL, ' ', ',') QtyNet,
+              QTY_FORMAT(b.Kode, IFNULL({(total ? "q.QtyTotal" : "q.QtyReady")},0), NULL, ' ', ',') TotalGudang,
+              IF(pj.QtyPesanan IS NULL,'',QTY_FORMAT(b.Kode, pj.QtyPesanan, NULL, ' ', ',')) QtyPesanan,
               IF(b.KodePemasok IS NULL,'',CONCAT(s.Nama,' [',b.KodePemasok,']')) Pemasok,
               IF(Qty2>0,b.HargaBeli_I/Qty2,0) HargaBeli_2,
               IF(Qty3>0,b.HargaBeli_I/Qty2/Qty3,0) HargaBeli_3,
@@ -163,7 +168,7 @@ public sealed class LegacyMySqlWarehouseStock(string connectionString)
         var rows = await work.Rows(sql, values);
         return new WarehouseStock(warehouses, rows.Select(r =>
         {
-            var net = Text(r["QtyNet"]);
+            static string Qty(string value) => value.StartsWith("0 ", StringComparison.Ordinal) ? "" : value;
             return new WarehouseStockRow
             {
                 Kode = Text(r["Kode"]),
@@ -213,7 +218,10 @@ public sealed class LegacyMySqlWarehouseStock(string connectionString)
                 Custom3 = Text(r["Add3"]),
                 Custom4 = Text(r["Add4"]),
                 Custom5 = Text(r["Add5"]),
-                QtyNet = net.StartsWith("0 ", StringComparison.Ordinal) ? "" : net,
+                TotalGudang = Qty(Text(r["TotalGudang"])),
+                QtyPesanan = Text(r["QtyPesanan"]),
+                QtyNet = Qty(Text(r["QtyNet"])),
+                Aktif = r["bNonAktif"] is DBNull || !Convert.ToBoolean(Convert.ToInt32(r["bNonAktif"], CultureInfo.InvariantCulture)),
                 Qty = Enumerable.Range(0, warehouses.Count).Select(i => Text(r[$"Gudang_{i}"])).ToList(),
                 Rak = Enumerable.Range(0, warehouses.Count).Select(i => Text(r[$"Rak_{i}"])).ToList(),
             };

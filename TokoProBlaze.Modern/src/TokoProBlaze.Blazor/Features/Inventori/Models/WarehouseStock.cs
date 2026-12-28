@@ -49,7 +49,10 @@ public sealed class WarehouseStockRow
     public string Custom3 { get; init; } = "";
     public string Custom4 { get; init; } = "";
     public string Custom5 { get; init; } = "";
+    public string TotalGudang { get; init; } = "";
+    public string QtyPesanan { get; init; } = "";
     public string QtyNet { get; init; } = "";
+    public bool Aktif { get; init; }
     /// <summary>Stok dan rak per gudang, urut seperti daftar gudang.</summary>
     public List<string> Qty { get; init; } = [];
     public List<string> Rak { get; init; } = [];
