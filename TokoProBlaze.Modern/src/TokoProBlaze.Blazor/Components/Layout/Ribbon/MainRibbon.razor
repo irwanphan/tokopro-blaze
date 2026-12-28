@@ -93,7 +93,17 @@
 
     private static readonly TopMenu.Item[] Reports =
     [
-        new("Lap Inventori"), new("Lap Penjualan"), new("Lap Pembelian"), new("Lap Aset Tetap"),
+        new("Lap Inventori"),
+        new("Lap Penjualan", Heading: true),
+        new("Daftar Piutang", "penjualan/daftar-piutang", 1),
+        new("Aging Piutang", "penjualan/aging-piutang", 1),
+        new("Kartu Piutang", "penjualan/kartu-piutang", 1),
+        new("Laba Rugi Penjualan (per Faktur)", "penjualan/laba-rugi", 1),
+        new("Laba Rugi Penjualan (per Item)", "penjualan/laba-rugi-item", 1),
+        new("Laba Rugi Penjualan (per Pelanggan)", "penjualan/laba-rugi?per=pelanggan", 1),
+        new("Laba Rugi Penjualan (per Area)", "penjualan/laba-rugi?per=area", 1),
+        new("Laba Rugi Penjualan (per Salesman)", "penjualan/laba-rugi?per=salesman", 1),
+        new("Lap Pembelian"), new("Lap Aset Tetap"),
         new("Lap Akuntansi", Heading: true, Line: true),
         new("Arus Kas", "akuntansi/arus-kas", 1),
         new("Buku Besar", "akuntansi/buku-besar", 1),
