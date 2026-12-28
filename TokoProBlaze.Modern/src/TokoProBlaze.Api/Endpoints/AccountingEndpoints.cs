@@ -40,6 +40,28 @@ public static class AccountingEndpoints
                 return Results.BadRequest(new { message = ex.Message });
             }
         });
+        accounting.MapGet("/posting", async (LegacyMySqlClosingWriter writer, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                return Results.Ok(new { count = await writer.CountNewAsync(cancellationToken) });
+            }
+            catch (PurchaseRejectedException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        });
+        accounting.MapPost("/posting", async (HttpContext http, LegacyMySqlClosingWriter writer, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                return Results.Ok(new { count = await writer.PostNewAsync(http.UserId(), "BLAZE-WEB", cancellationToken) });
+            }
+            catch (PurchaseRejectedException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        });
         accounting.MapGet("/accounts", async (LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.AccountsAsync(cancellationToken)));
         accounting.MapGet("/trial-balance", async (int year, int month, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
