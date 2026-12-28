@@ -61,5 +61,5 @@ Mengikuti `frmItemUsed` desktop. Menu: ikon **Item Used** di ribbon Inventori, s
 - Akun wajib dipilih (akun tipe 07 ke atas), atau Harga Pokok Penjualan. Aset tetap per baris opsional.
 - Belum didukung: barang paket, nomor seri, batch number, gudang per baris, item dari servis, dan cetak.
 
-Diuji di `dbnjalocal_baru`: simpan, ubah, hapus (stok berkurang lalu kembali). Data ujinya sudah dihapus. Belum dibandingkan dengan TokoPro desktop, termasuk nilai HPP-nya.
+Diuji di `dbnjalocal_baru`: simpan, ubah, hapus (stok berkurang lalu kembali). Data ujinya sudah dihapus. Dibandingkan dengan desktop (`U/26/12/000001`: 1 dus TEST DUS dan 5 PCS CA001 ke akun 6019): isi tabel, stok, dan nilai HPP sama; yang beda hanya nomor versi (sisa uji sebelumnya), jam, dan nama komputer di log. Ubah dengan aset tetap per baris (0018 dan 0016) juga sama. Di desktop, daftar aset muncul saat sel **Aset Tetap** diklik.
 
