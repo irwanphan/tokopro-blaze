@@ -46,7 +46,13 @@
             </label>
         </div>
 
-        <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+        @if (Locked)
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                Sudah ada bukti penitipan faktur: daftar tidak bisa dihapus dan fakturnya tidak bisa diubah.
+            </div>
+        }
+        <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm" hidden="@Locked">
             <div class="mb-2 font-semibold">Belum ditagih (@Filtered.Count)</div>
             <div class="mb-2 grid gap-2 md:grid-cols-5">
                 <input class="@Field" placeholder="Cari pelanggan / nomor" aria-label="Cari" @bind="search" @bind:event="oninput" />
@@ -85,7 +91,7 @@
                             <tr @key="item" class="border-t border-slate-100">
                                 <td><button type="button" class="px-2 text-sky-700" aria-label="@($"Tambah {item.NoForm}")" @onclick="() => Add(item)">＋</button></td>
                                 <td>@item.NamaPelanggan</td>
-                                <td>@item.NoForm</td>
+                                <td>@item.Nomor</td>
                                 <td>@item.TglForm.ToString("dd/MM/yyyy")</td>
                                 <td>@item.JatuhTempo?.ToString("dd/MM/yyyy")</td>
                                 <td class="text-right">@item.Piutang.ToString("N0")</td>
@@ -118,17 +124,59 @@
                             <tr @key="item" class="border-t border-slate-100">
                                 <td>@number</td>
                                 <td>@item.NamaPelanggan</td>
-                                <td>@item.NoForm</td>
+                                <td>@item.Nomor</td>
                                 <td>@item.TglForm.ToString("dd/MM/yyyy")</td>
                                 <td>@item.JatuhTempo?.ToString("dd/MM/yyyy")</td>
                                 <td class="text-right">@item.Piutang.ToString("N0")</td>
-                                <td class="text-right"><button type="button" class="px-2 text-rose-600" aria-label="@($"Keluarkan {item.NoForm}")" @onclick="() => Remove(item)">×</button></td>
+                                <td class="text-right">
+                                    @if (!Locked)
+                                    {
+                                        <button type="button" class="px-2 text-rose-600" aria-label="@($"Keluarkan {item.NoForm}")" @onclick="() => Remove(item)">×</button>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
         </div>
+
+        @if (Editing)
+        {
+            <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                <div class="mb-2 font-semibold">Bukti penitipan faktur</div>
+                <table class="w-full">
+                    <thead>
+                        <tr class="text-left text-slate-500"><th class="w-8"></th><th>Pelanggan</th><th class="text-right">Nota</th><th class="text-right">Dititipkan</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var customer in Customers)
+                        {
+                            <tr @key="customer.Code" class="border-t border-slate-100">
+                                <td><input type="checkbox" aria-label="@($"Pilih {customer.Name}")" checked="@chosen.Contains(customer.Code)"
+                                           @onchange="e => Choose(customer.Code, e.Value is true)" /></td>
+                                <td>@customer.Name</td>
+                                <td class="text-right">@customer.Count</td>
+                                <td class="text-right">@(customer.Deposited == 0 ? "-" : $"{customer.Deposited}x")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                    @if (chosen.Count > 0)
+                    {
+                        <a class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700"
+                           href="perancang/bukti-titip?no=@Uri.EscapeDataString($"{noForm}|{string.Join(",", chosen)}")">Cetak bukti</a>
+                        <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="() => Deposit(true)">Tandai sudah dititipkan</button>
+                        <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="() => Deposit(false)">Batalkan tanda</button>
+                    }
+                    else
+                    {
+                        <span class="text-slate-500">Pilih pelanggan untuk mencetak bukti.</span>
+                    }
+                </div>
+            </div>
+        }
 
         @if (problem is not null)
         {
@@ -140,11 +188,15 @@
             <a href="penjualan/tagihan" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
             @if (Editing)
             {
+                <a class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" href="perancang/daftar-tagihan?no=@Uri.EscapeDataString(noForm)">Cetak</a>
                 @if (status != "T")
                 {
                     <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Returned">Tandai sudah kembali</button>
                 }
-                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+                @if (!Locked)
+                {
+                    <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+                }
             }
         </div>
 
@@ -189,6 +241,27 @@
             && (search == "" || c.NamaPelanggan.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || c.NoForm.Contains(search, StringComparison.OrdinalIgnoreCase)))
         .ToList();
+
+    private bool Locked => stored.Any(s => s.Titip > 0);
+    private readonly HashSet<string> chosen = [];
+
+    private IEnumerable<(string Code, string Name, int Count, int Deposited)> Customers => stored
+        .GroupBy(s => s.KodePelanggan)
+        .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+        .Select(g => (g.Key, g.First().NamaPelanggan, g.Count(), g.Max(s => s.Titip)));
+
+    private void Choose(string code, bool on)
+    {
+        if (on) chosen.Add(code);
+        else chosen.Remove(code);
+    }
+
+    private async Task Deposit(bool mark)
+    {
+        problem = await Collections.DepositAsync(noForm, versi!, [.. chosen], mark);
+        // Versi dan tanda berubah, jadi muat ulang dari database.
+        if (problem is null) Nav.NavigateTo($"penjualan/tagihan/ubah?no={Uri.EscapeDataString(noForm)}", forceLoad: true);
+    }
 
     private static bool Same(CollectionInvoice a, CollectionInvoice b) => a.Tipe == b.Tipe && a.NoForm == b.NoForm;
 
@@ -270,7 +343,8 @@
             problem = await Collections.SaveAsync(draft, versi);
             if (problem is null)
             {
-                Nav.NavigateTo("penjualan/tagihan");
+                // Daftar baru langsung dibuka lagi supaya bisa dicetak.
+                Nav.NavigateTo(versi is null ? $"penjualan/tagihan/ubah?no={Uri.EscapeDataString(noForm)}" : "penjualan/tagihan", forceLoad: versi is null);
                 return;
             }
         }
