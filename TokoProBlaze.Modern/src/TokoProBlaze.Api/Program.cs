@@ -129,6 +129,9 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlInventoryReports(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlCostReports(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
@@ -150,6 +153,7 @@ api.MapSales();
 api.MapSalesReports();
 api.MapPayableReports();
 api.MapInventoryReports();
+api.MapCostReports();
 api.MapSalesInput();
 api.MapReceipts();
 api.MapPayments();
