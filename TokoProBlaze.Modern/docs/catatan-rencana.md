@@ -8,8 +8,8 @@ akuntansi (sebagian logika jurnal lama hanya ada di DLL tanpa source). Saat ini 
 ### Faktur pajak
 Dokumen pajak yang wajib dibuat pengusaha kena pajak (PKP) untuk penjualan ber-PPN, lalu dilaporkan ke DJP. TokoPro lama
 menyimpannya di `tbfakturpajak` (data contoh: hampir satu per faktur jual) dan punya layar Faktur Pajak dengan ekspor ke
-Coretax/e-Faktur. Mesin baru **belum** punya layar maupun ekspornya; yang ada baru isian No Faktur Pajak di sebagian layar.
-Perlu ditanyakan ke klien: apakah mereka mengekspor dari TokoPro atau mengisi Coretax sendiri.
+Coretax/e-Faktur. Pajak keluaran (daftar, Simpan, XML Coretax) sudah ada di web, lihat [faktur-pajak.md](faktur-pajak.md).
+Pajak masukan, ekspor retur, gunggungan, dan cetak faktur pajak belum ada.
 
 ### Credit Note
 Nota yang **mengurangi piutang pelanggan tanpa harus ada barang kembali**, misalnya potongan susulan, klaim promo, koreksi
