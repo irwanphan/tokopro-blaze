@@ -93,7 +93,9 @@
 
     private static readonly TopMenu.Item[] Reports =
     [
-        new("Lap Inventori"),
+        new("Lap Inventori", Heading: true),
+        new("Kartu Stok", "inventori/kartu-stok", 1),
+        new("Pergerakan Barang", "inventori/pergerakan-barang", 1),
         new("Lap Penjualan", Heading: true),
         new("Daftar Piutang", "penjualan/daftar-piutang", 1),
         new("Aging Piutang", "penjualan/aging-piutang", 1),
