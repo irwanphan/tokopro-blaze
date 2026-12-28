@@ -10,6 +10,7 @@
             <div class="hidden items-center gap-0.5 border-l border-white/15 pl-2 md:flex">
                 <RibbonToolbarIcon Label="Keamanan" Icon="@RibbonIcons.Shield" />
                 <RibbonToolbarIcon Label="Paket" Icon="@RibbonIcons.Package" />
+                <TopMenu Label="Daftar" Icon="@RibbonIcons.List" Items="Lists" />
                 <TopMenu Label="Laporan" Icon="@RibbonIcons.Chart" Items="Reports" />
                 <TopMenu Label="Pengaturan" Icon="@RibbonIcons.Gear" Items="Settings" />
                 <RibbonToolbarIcon Label="Tema" Icon="@RibbonIcons.Theme" />
@@ -73,6 +74,21 @@
     [
         ("inventori", "Inventori"), ("penjualan", "Penjualan"), ("pembelian", "Pembelian"), ("keuangan", "Keuangan"),
         ("aset", "Aset Tetap"), ("akuntansi", "Akuntansi"), ("pajak", "Pajak"),
+    ];
+
+    private static readonly TopMenu.Item[] Lists =
+    [
+        new("Penjualan", Heading: true),
+        new("Daftar Pesanan Penjualan", "penjualan/pesanan", 1),
+        new("Detail Pesanan Penjualan", Level: 1),
+        new("Daftar Faktur Penjualan", "penjualan/faktur", 1),
+        new("Detail Faktur Penjualan", "penjualan/detail-faktur", 1),
+        new("Daftar Pengiriman Barang", "penjualan/kirim", 1),
+        new("Detail Pengiriman Barang", Level: 1),
+        new("Daftar Retur Penjualan", "penjualan/retur", 1),
+        new("Detail Retur Penjualan", Level: 1),
+        new("Daftar Penagihan Faktur", "penjualan/tagihan", 1),
+        new("Detail Penagihan Faktur", Level: 1),
     ];
 
     private static readonly TopMenu.Item[] Reports =
