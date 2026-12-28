@@ -30,3 +30,8 @@ public sealed record CashFlow(CashAmount Awal, List<CashLine> Masuk, CashAmount 
 /// <param name="Jenis">0 akun, 1 modal awal, 2 subtotal, 3 modal akhir.</param>
 public sealed record EquityRow(string Kode, string Nama, decimal Jumlah, int Jenis);
 public sealed record EquityChanges(List<EquityRow> Rows);
+
+public sealed record JournalLine(string KodeAkun, string Keterangan, decimal Debet, decimal Kredit);
+public sealed record JournalDraft(string NoForm, DateTime TglForm, string Catatan, List<JournalLine> Items);
+public sealed record StoredJournal(JournalDraft Draft, bool Otomatis, int Versi);
+public sealed record JournalRow(string NoForm, DateTime TglForm, decimal Total, string Catatan, bool Otomatis);
