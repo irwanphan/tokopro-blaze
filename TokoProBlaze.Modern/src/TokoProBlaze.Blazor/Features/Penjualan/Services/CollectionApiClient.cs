@@ -31,6 +31,10 @@ public sealed class CollectionApiClient(HttpClient httpClient)
 
     public Task<string?> ReturnedAsync(string noForm, string versi) => PostAsync("returned", noForm, versi);
 
+    public async Task<string?> DepositAsync(string noForm, string versi, List<string> customers, bool mark) =>
+        (await ReadAsync<Written>(await httpClient.PostAsJsonAsync(
+            $"{Api}/deposit?no={Uri.EscapeDataString(noForm)}&versi={versi}&mark={mark}", customers))).Error;
+
     public Task<string?> DeleteAsync(string noForm, string versi) => PostAsync("delete", noForm, versi);
 
     private async Task<string?> PostAsync(string action, string noForm, string versi) =>
