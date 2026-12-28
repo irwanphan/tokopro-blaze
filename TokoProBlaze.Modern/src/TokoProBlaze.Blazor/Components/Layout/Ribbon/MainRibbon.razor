@@ -10,8 +10,8 @@
             <div class="hidden items-center gap-0.5 border-l border-white/15 pl-2 md:flex">
                 <RibbonToolbarIcon Label="Keamanan" Icon="@RibbonIcons.Shield" />
                 <RibbonToolbarIcon Label="Paket" Icon="@RibbonIcons.Package" />
-                <ReportMenu />
-                <RibbonToolbarIcon Label="Pengaturan" Icon="@RibbonIcons.Gear" />
+                <TopMenu Label="Laporan" Icon="@RibbonIcons.Chart" Items="Reports" />
+                <TopMenu Label="Pengaturan" Icon="@RibbonIcons.Gear" Items="Settings" />
                 <RibbonToolbarIcon Label="Tema" Icon="@RibbonIcons.Theme" />
             </div>
         </div>
@@ -73,6 +73,33 @@
     [
         ("inventori", "Inventori"), ("penjualan", "Penjualan"), ("pembelian", "Pembelian"), ("keuangan", "Keuangan"),
         ("aset", "Aset Tetap"), ("akuntansi", "Akuntansi"), ("pajak", "Pajak"),
+    ];
+
+    private static readonly TopMenu.Item[] Reports =
+    [
+        new("Lap Inventori"), new("Lap Penjualan"), new("Lap Pembelian"), new("Lap Aset Tetap"),
+        new("Lap Akuntansi", Heading: true, Line: true),
+        new("Arus Kas", Level: 1),
+        new("Buku Besar", "akuntansi/buku-besar", 1),
+        new("Neraca Saldo", "akuntansi/neraca-saldo", 1),
+        new("Laba Rugi", "akuntansi/laba-rugi", 1),
+        new("Laba Rugi (Periodik)", Level: 1),
+        new("Perubahan Modal", Level: 1),
+        new("Neraca", "akuntansi/neraca", 1),
+        new("Neraca Lajur", Level: 1),
+        new("Rekapan", Line: true),
+    ];
+
+    private static readonly TopMenu.Item[] Settings =
+    [
+        new("Database"), new("Ubah Password"), new("Generate PIN"),
+        new("Posting Transaksi", Heading: true, Line: true),
+        new("Cek Posting", Level: 1),
+        new("Invalid Calc", Level: 2), new("Invalid Stok", Level: 2), new("Stok Minus", Level: 2),
+        new("Repair Stok", Level: 2), new("Rekalkulasi HPP", Level: 2),
+        new("Posting Transaksi Baru", Level: 1),
+        new("Posting Tutup Buku", "pengaturan/tutup-buku", 1),
+        new("Maintenance Data", Line: true), new("Extra Tools"), new("Log Events"), new("Setting Client-side"), new("Registrasi"),
     ];
 
     private string _activeTab = "inventori";
