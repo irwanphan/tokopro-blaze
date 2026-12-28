@@ -40,7 +40,12 @@ Oktober 2020 ditutup lewat Blaze di `_baru` dan lewat TokoPro di `_lama` (2026-1
 waktu/workstation di `tblog`, dan `HPPK`/`AvgHargaBeliK` di 11 baris faktur beli yang beda paling besar 0,000000000009
 rupiah (pembulatan desimal terakhir). Jurnal identik. Tombol layar diuji dengan November 2020 di `_baru`.
 
+Pembatalan Desember 2022 dijalankan lewat layar di `_baru` dan lewat TokoPro di `_lama`: identik, kecuali waktu dan
+workstation di `tblog`.
+
 Belum diuji: bulan yang memuat retur, konsinyasi, repacking, koreksi stok, mutasi, servis, atau memakai cabang.
 
-## Belum
-Membatalkan tutup buku dari versi web.
+## Pembatalan
+**Batalkan Tutup Buku <bulan>** (`POST /api/accounting/closing/cancel`) hanya untuk bulan tutup yang terakhir, sama
+dengan desktop. Mencabut kunci bulan dan semua hari sejak tanggal 1 bulan itu, lalu log `Batal (Tutup Buku)`. Jurnal dan
+HPP tidak diubah. Desktop meminta hak `LL_BUKABUKU`; di web semua yang bisa login adalah supervisor.
