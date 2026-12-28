@@ -1,0 +1,54 @@
+@* Menu turun di bar atas, susunannya mengikuti TokoPro lama. Yang belum dibuat tampil pudar. *@
+@implements IDisposable
+@inject NavigationManager Nav
+
+<div class="relative">
+    <button type="button" aria-label="@Label" title="@Label" aria-haspopup="true" aria-expanded="@(open ? "true" : "false")"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-white/10 [&>svg]:h-4 [&>svg]:w-4 @(open ? "bg-white/15 text-white" : "text-slate-100")"
+            @onclick="() => open = !open">
+        @Icon
+    </button>
+
+    @if (open)
+    {
+        <div class="fixed inset-0 z-40" @onclick="() => open = false"></div>
+        <nav class="absolute left-0 top-8 z-50 max-h-[calc(100dvh-4rem)] w-64 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 text-sm text-slate-800 shadow-lg">
+            @foreach (var item in Items)
+            {
+                var style = $"block py-1.5 pr-3 {(item.Level == 0 ? "pl-3" : item.Level == 1 ? "pl-6" : "pl-10")} {(item.Line ? "border-t border-slate-100" : "")}";
+                if (item.Heading)
+                {
+                    <span class="@style font-semibold">@item.Text</span>
+                }
+                else if (item.Href is null)
+                {
+                    <span class="@style text-slate-400" title="Belum tersedia di versi web">@item.Text</span>
+                }
+                else
+                {
+                    <a href="@item.Href" class="@style hover:bg-sky-50 hover:text-sky-800">@item.Text</a>
+                }
+            }
+        </nav>
+    }
+</div>
+
+@code {
+    public sealed record Item(string Text, string? Href = null, int Level = 0, bool Heading = false, bool Line = false);
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment? Icon { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    private bool open;
+
+    protected override void OnInitialized() => Nav.LocationChanged += Close;
+
+    private void Close(object? sender, LocationChangedEventArgs e)
+    {
+        open = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= Close;
+}
