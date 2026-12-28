@@ -38,6 +38,9 @@
                 <span><b>@pending.Value.ToString("N0", Id)</b> transaksi menunggu posting.</span>
             }
         </p>
+        <p class="text-sm text-blue-700">
+            Sebelum mulai, pastikan semua Faktur Pembelian, Penerimaan Barang, dan Assembling sampai hari ini sudah selesai diinput.
+        </p>
         <p class="text-xs text-slate-500">Mutasi gudang tidak berjurnal, jadi selalu ikut terhitung, sama seperti di TokoPro lama.</p>
         <button class="rounded-lg bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40" disabled="@(pending == 0)" @onclick="Post">
             Mulai Posting

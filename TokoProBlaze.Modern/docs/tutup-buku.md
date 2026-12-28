@@ -63,7 +63,8 @@ KK, KM, M, K), lalu Desember 2026 ditutup. Tidak ada query gagal dan semua jurna
 Sama dengan `frmPostingHarian`: dokumen di bulan terbuka yang belum berjurnal otomatis (atau berjurnal `Perlu
 posting...`), LJ/LB/KK/KM tanpa jurnal, dan semua repacking; lalu log `Posting Transaksi Baru`. Mutasi gudang tidak
 berjurnal sehingga selalu terhitung (desktop juga). Query daftarnya perlu `SET NAMES latin1`.
-Diuji 2026-12-28 di `_baru` (8 dokumen baru terposting); pembanding dari desktop di `_lama` belum ada.
+Diuji 2026-12-28 dengan dokumen yang sama di `_baru` (lewat layar) dan `_lama` (desktop): sama-sama 2388 menunggu,
+jurnal identik; bedanya hanya desimal ke-12 `HPPK`/`AvgHargaBeliK` dan waktu di `tblog`.
 
 ## Pembatalan
 **Batalkan Tutup Buku <bulan>** (`POST /api/accounting/closing/cancel`) hanya untuk bulan tutup yang terakhir, sama
