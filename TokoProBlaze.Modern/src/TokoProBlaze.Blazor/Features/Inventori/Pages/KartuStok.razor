@@ -1,0 +1,191 @@
+@page "/inventori/kartu-stok"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject InventoryReportApiClient Reports
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Kartu Stok</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Kartu Stok</h1>
+            <p class="text-sm text-slate-600">Keluar masuk satu barang dengan sisa berjalan.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label>Barang
+                <input class="w-80 rounded-lg border border-slate-300 px-2 py-1.5" list="barang" placeholder="Ketik nama atau kode" @bind="item" @bind:after="Load" />
+            </label>
+            <datalist id="barang">
+                @foreach (var option in items)
+                {
+                    <option value="@option.Kode">@option.Nama</option>
+                }
+            </datalist>
+            <label>Gudang
+                <select class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="warehouse" @bind:after="Load">
+                    <option value="">Semua gudang</option>
+                    @foreach (var option in warehouses)
+                    {
+                        <option value="@option.Kode">@option.Nama</option>
+                    }
+                </select>
+            </label>
+            <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+            <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    <MudDataGrid @ref="grid" T="StockCardRow" Items="Shown" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="false" RowClick="Open"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 24rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@ItemName @(rows.Count > 0 ? $"— sisa akhir {rows[^1].QtyReady}" : "")</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.Tanggal" Title="Tgl Form" Format="dd/MM/yyyy" Hidden='layout.IsHidden("Tanggal")' HiddenChanged='v => layout.SetHidden("Tanggal", v)'
+                            Grouping='layout.IsGrouped("Tanggal")' GroupingChanged='v => layout.SetGrouped("Tanggal", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Keterangan" Title="Keterangan" Hidden='layout.IsHidden("Keterangan")' HiddenChanged='v => layout.SetHidden("Keterangan", v)'
+                            Grouping='layout.IsGrouped("Keterangan")' GroupingChanged='v => layout.SetGrouped("Keterangan", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Batch" Title="Batch Num" Hidden='layout.IsHidden("Batch")' HiddenChanged='v => layout.SetHidden("Batch", v)'
+                            Grouping='layout.IsGrouped("Batch")' GroupingChanged='v => layout.SetGrouped("Batch", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Kedaluwarsa" Title="Tgl Expired" Format="dd/MM/yyyy" Hidden='layout.IsHidden("Kedaluwarsa")' HiddenChanged='v => layout.SetHidden("Kedaluwarsa", v)'
+                            Grouping='layout.IsGrouped("Kedaluwarsa")' GroupingChanged='v => layout.SetGrouped("Kedaluwarsa", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NoTransaksi" Title="No Transaksi" Hidden='layout.IsHidden("NoTransaksi")' HiddenChanged='v => layout.SetHidden("NoTransaksi", v)'
+                            Grouping='layout.IsGrouped("NoTransaksi")' GroupingChanged='v => layout.SetGrouped("NoTransaksi", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NoForm" Title="No Form" Hidden='layout.IsHidden("NoForm", true)' HiddenChanged='v => layout.SetHidden("NoForm", v)'
+                            Grouping='layout.IsGrouped("NoForm")' GroupingChanged='v => layout.SetGrouped("NoForm", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Masuk" Title="Masuk" Hidden='layout.IsHidden("Masuk")' HiddenChanged='v => layout.SetHidden("Masuk", v)'
+                            Grouping='layout.IsGrouped("Masuk")' GroupingChanged='v => layout.SetGrouped("Masuk", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Keluar" Title="Keluar" Hidden='layout.IsHidden("Keluar")' HiddenChanged='v => layout.SetHidden("Keluar", v)'
+                            Grouping='layout.IsGrouped("Keluar")' GroupingChanged='v => layout.SetGrouped("Keluar", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.QtyReady" Title="Qty Ready" Hidden='layout.IsHidden("QtyReady")' HiddenChanged='v => layout.SetHidden("QtyReady", v)'
+                            Grouping='layout.IsGrouped("QtyReady")' GroupingChanged='v => layout.SetGrouped("QtyReady", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.QtyTotal" Title="Qty Total" Hidden='layout.IsHidden("QtyTotal")' HiddenChanged='v => layout.SetHidden("QtyTotal", v)'
+                            Grouping='layout.IsGrouped("QtyTotal")' GroupingChanged='v => layout.SetGrouped("QtyTotal", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="StockCardRow" PageSizeOptions="new[] { 100, 500, 1000 }" />
+        </PagerContent>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string GridName = "kartu-stok";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private MudDataGrid<StockCardRow>? grid;
+    private bool loading;
+    private string? error, notice;
+    private GridLayoutState layout = new();
+    private string userId = "";
+
+    private List<StockCardRow> rows = [];
+    private List<ReportItem> items = [];
+    private List<ReportWarehouse> warehouses = [];
+    private string item = "", warehouse = "";
+    private DateTime? from, to;
+    private IEnumerable<StockCardRow> Shown => rows;
+
+    [SupplyParameterFromQuery(Name = "barang")] public string? QueryItem { get; set; }
+
+    private string ItemName => items.FirstOrDefault(c => c.Kode.Equals(item.Trim(), StringComparison.OrdinalIgnoreCase))?.Nama ?? "";
+
+    private RenderFragment GroupRow(GroupDefinition<StockCardRow> group) => builder =>
+        builder.AddContent(0, $"{group.Title}: {(group.Grouping.Key is DateTime date ? date.ToString("dd/MM/yyyy") : group.Grouping.Key)} — {group.Grouping.Count()} baris");
+
+    private void Open(DataGridRowClickEventArgs<StockCardRow> e) { }
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        to = DateTime.Today;
+        from = new DateTime(to.Value.Year, to.Value.Month, 1);
+        item = QueryItem ?? "";
+        items = await Reports.ItemsAsync();
+        warehouses = await Reports.WarehousesAsync();
+        if (item != "") await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            (rows, error) = await Reports.StockCardAsync(item, warehouse, from ?? DateTime.Today, to ?? DateTime.Today);
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
