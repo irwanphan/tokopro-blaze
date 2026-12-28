@@ -113,11 +113,10 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @for (var i = 0; i < selected.Count; i++)
+                        @foreach (var (item, number) in selected.OrderBy(s => s.NamaPelanggan, StringComparer.CurrentCultureIgnoreCase).Select((s, i) => (s, i + 1)))
                         {
-                            var item = selected[i];
                             <tr @key="item" class="border-t border-slate-100">
-                                <td>@(i + 1)</td>
+                                <td>@number</td>
                                 <td>@item.NamaPelanggan</td>
                                 <td>@item.NoForm</td>
                                 <td>@item.TglForm.ToString("dd/MM/yyyy")</td>

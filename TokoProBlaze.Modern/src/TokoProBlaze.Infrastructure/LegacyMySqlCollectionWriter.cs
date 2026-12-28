@@ -35,6 +35,7 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
 {
     private const string ChangedByOther = "Transaksi sudah diubah atau dihapus user lain. Buka ulang.";
     private const string LogType = "Daftar Penagihan";
+    private static readonly StringComparer ByName = StringComparer.Create(CultureInfo.GetCultureInfo("id-ID"), ignoreCase: true);
 
     public async Task<string> NextNumberAsync(DateTime date, CancellationToken cancellationToken = default)
     {
@@ -119,6 +120,8 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         var log = Summary(header);
         await work.Run("DELETE FROM tbtagihjual_item WHERE NoForm=@noForm");
         await work.Run("DELETE FROM tbtagihjual WHERE NoForm=@noForm");
+        // Versi negatif menandai transaksi yang sudah dihapus.
+        await work.Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('TG', @noForm, -1) ON DUPLICATE KEY UPDATE Versi=-(ABS(Versi)+1)");
         await LogAsync(work, userId, workstation, "HAPUS", date, log, "");
         await work.CommitAsync();
     }
@@ -182,7 +185,9 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         foreach (var item in stored) available[new CollectionRef(item.Tipe, item.NoForm)] = item;
         var lines = draft.Items.Select(i => available.TryGetValue(i, out var found)
             ? found
-            : throw new PurchaseRejectedException($"'{i.NoForm}' tidak bisa ditagih (sudah lunas, tanggalnya setelah daftar ini, atau sedang dibawa daftar lain).")).ToList();
+            : throw new PurchaseRejectedException($"'{i.NoForm}' tidak bisa ditagih (sudah lunas, tanggalnya setelah daftar ini, atau sedang dibawa daftar lain)."))
+            // TokoPro menyimpan sesuai tampilannya: dikelompokkan per nama pelanggan, urutan masuk dipertahankan.
+            .OrderBy(l => l.NamaPelanggan, ByName).ToList();
         var total = lines.Sum(l => l.Piutang);
 
         if (!edit)
@@ -226,6 +231,8 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
                     ["diskon"] = line.DiskonSB, ["piutang"] = line.Piutang,
                 });
         }
+
+        await work.Run("INSERT INTO tbversiform (TipeForm, NoForm, Versi) VALUES ('TG', @noForm, 1) ON DUPLICATE KEY UPDATE Versi=ABS(Versi)+1");
 
         var summary = Summary((await work.Row("SELECT * FROM tbtagihjual WHERE NoForm=@noForm"))!);
         if (edit) await LogAsync(work, userId, workstation, "UBAH", date, beforeLog, $"{draft.NoForm} [{Day(date)}]|{summary}");
@@ -308,7 +315,7 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         return header;
     }
 
-    /// <summary>TokoPro tidak mencatat versi untuk TG, jadi versinya dihitung dari isinya.</summary>
+    /// <summary>Dihitung dari isi daftar: TG lama belum punya baris di tbversiform, dan ubah status belum tentu menaikkannya.</summary>
     private static async Task<string> VersionAsync(Work work)
     {
         var rows = await work.Rows("SELECT * FROM tbtagihjual WHERE NoForm=@noForm");

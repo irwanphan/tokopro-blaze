@@ -11,8 +11,9 @@ Tidak membuat jurnal, tidak mengubah faktur atau piutang. Sumber: `frmDaftarTagi
   aktif, faktur yang sudah dititipkan juga tidak muncul.
 - Piutang = total - dibayar di faktur - pelunasan - diskon tunai yang masih berlaku - PPN pemungut (tipe pajak 05/06).
   CN dan retur bernilai negatif. Baris yang sudah tersimpan mempertahankan nilai saat pertama dimasukkan.
+- Baris disimpan urut nama pelanggan, seperti tampilan grid TokoPro.
 - **Tandai sudah kembali** mengubah status Menunggu menjadi Kembali; faktur yang belum lunas bisa ditagih lagi.
-- Tidak ada nomor versi TG di TokoPro, jadi perubahan user lain dideteksi dari isi daftar.
+- Versi dicatat di `tbversiform` (tipe `TG`). Perubahan user lain dideteksi dari isi daftar.
 
 ## Belum didukung
 - Cetak daftar penagihan dan bukti penitipan faktur.
@@ -23,4 +24,9 @@ Tidak membuat jurnal, tidak mengubah faktur atau piutang. Sumber: `frmDaftarTagi
 ## Verifikasi
 - Pada salinan: tolak tanpa kolektor, faktur dobel, faktur yang sedang dibawa, dan versi lama; simpan, ubah, tandai
   kembali, hapus. Lewat layar: simpan, tandai kembali, hapus.
-- **Belum dibandingkan dengan TokoPro lama.**
+- Simpan baru `TG/26/12/000001` (1 faktur, 1 retur) sama dengan TokoPro lama, kecuali jam di log.
+- Ubah (tambah satu faktur) juga sama, termasuk urutan baris dan versi.
+- Tandai kembali di TokoPro lama ada dua jalan. Lewat **Ubah** lalu ganti status: tersimpan sebagai ubah biasa
+  (versi naik, log `UBAH`). Langsung tanpa Ubah: hanya status dan log `STATUS` (menurut sumber lama). Tombol di layar
+  baru mengikuti jalan langsung, **belum dibandingkan**.
+- Belum dibandingkan dengan TokoPro lama: hapus.
