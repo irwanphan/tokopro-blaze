@@ -6,6 +6,7 @@ using TokoProBlaze.Blazor.Components;
 using TokoProBlaze.Blazor.Features.Akun.Services;
 using TokoProBlaze.Blazor.Features.Laporan.Services;
 using TokoProBlaze.Blazor.Features.Master.Services;
+using TokoProBlaze.Blazor.Features.Inventori.Services;
 using TokoProBlaze.Blazor.Features.Pembelian.Services;
 using TokoProBlaze.Blazor.Features.Penjualan.Services;
 using TokoProBlaze.Blazor.Features.Akuntansi.Services;
@@ -47,6 +48,7 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Akuntans
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pajak.Services.TaxInvoiceApiClient(http));
 AddApiClient(builder.Services, http => new SalesReportApiClient(http));
 AddApiClient(builder.Services, http => new PayableReportApiClient(http));
+AddApiClient(builder.Services, http => new InventoryReportApiClient(http));
 AddApiClient(builder.Services, http => new CollectionApiClient(http));
 AddApiClient(builder.Services, http =>
 {
