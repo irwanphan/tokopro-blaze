@@ -138,6 +138,9 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlItemUseWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlWarehouseStock(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
@@ -173,6 +176,7 @@ api.MapTransfers();
 api.MapAdjustments();
 api.MapOpnames();
 api.MapItemUses();
+api.MapWarehouseStock();
 api.MapCash();
 api.MapCollections();
 api.MapAccounting();
