@@ -4,7 +4,7 @@ using MySqlConnector;
 namespace TokoProBlaze.Infrastructure;
 
 /// <summary>Hasil hitung fisik per satuan barang.</summary>
-public sealed record OpnameDraftItem(string KodeBarang, decimal Qty1, decimal Qty2, decimal Qty3, decimal Qty4, string Catatan = "");
+public sealed record OpnameDraftItem(string KodeBarang, decimal Qty1, decimal Qty2, decimal Qty3, decimal Qty4, string Catatan = "", string Catatan2 = "");
 public sealed record OpnameDraft(string NoForm, DateTime TglForm, string KodeGudang, string Catatan, List<OpnameDraftItem> Items);
 public sealed record StoredOpname(OpnameDraft Draft, int Versi, string NoKoreksi, List<decimal> QtyReady);
 public sealed record OpnameRow(string NoForm, DateTime TglForm, string Gudang, string TotalJenis, string Catatan, int Cetak, string NoKoreksi);
@@ -78,12 +78,12 @@ public sealed class LegacyMySqlOpnameWriter(string connectionString)
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var header = await work.Row("SELECT * FROM tbopnamestok WHERE NoForm=@noForm")
             ?? throw new PurchaseRejectedException("Stok opname tidak ditemukan.");
-        var items = await work.Rows("SELECT KodeBarang, Qty1, Qty2, Qty3, Qty4, IFNULL(CatatanItem,'') CatatanItem, QtyReady FROM tbopnamestok_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var items = await work.Rows("SELECT KodeBarang, Qty1, Qty2, Qty3, Qty4, IFNULL(CatatanItem,'') CatatanItem, IFNULL(CatatanItem2,'') CatatanItem2, QtyReady FROM tbopnamestok_item WHERE NoForm=@noForm ORDER BY NoItem");
         var version = await work.Row("SELECT Versi FROM tbversiform WHERE TipeForm='O' AND NoForm=@noForm");
         return new StoredOpname(
             new OpnameDraft(noForm, Date(header["TglForm"]), Text(header["KodeGudang"]), Text(header["Catatan"]),
                 items.Select(i => new OpnameDraftItem(Text(i["KodeBarang"]), Number(i["Qty1"]), Number(i["Qty2"]), Number(i["Qty3"]),
-                    Number(i["Qty4"]), Text(i["CatatanItem"]))).ToList()),
+                    Number(i["Qty4"]), Text(i["CatatanItem"]), Text(i["CatatanItem2"]))).ToList()),
             version is null ? 0 : (int)Number(version["Versi"]),
             await AdjustmentOfAsync(work),
             items.Select(i => Number(i["QtyReady"])).ToList());
@@ -235,14 +235,14 @@ public sealed class LegacyMySqlOpnameWriter(string connectionString)
             await work.Run("""
                 INSERT INTO tbopnamestok_item (NoForm, NoItem, KodeBarang, KodeInput, NamaBarang, Qty1, Satuan1, Qty2, Satuan2, Qty3, Satuan3,
                   Qty4, Satuan4, CatatanItem, CatatanItem2, QtyK, KodePaket, QtyReady, TglExpired)
-                VALUES (@noForm, @no, @barang, @barang, @nama, @q1, @s1, @q2, @s2, @q3, @s3, @q4, @s4, @catatan, '', @qtyK, NULL, @ready, '9999-12-31')
+                VALUES (@noForm, @no, @barang, @barang, @nama, @q1, @s1, @q2, @s2, @q3, @s3, @q4, @s4, @catatan, @catatan2, @qtyK, NULL, @ready, '9999-12-31')
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["barang"] = code, ["nama"] = name,
                     ["q1"] = counts[0], ["s1"] = units[0], ["q2"] = counts[1], ["s2"] = units[1],
                     ["q3"] = counts[2], ["s3"] = units[2], ["q4"] = counts[3], ["s4"] = units[3],
-                    ["catatan"] = item.Catatan, ["qtyK"] = quantity,
+                    ["catatan"] = item.Catatan, ["catatan2"] = item.Catatan2, ["qtyK"] = quantity,
                     ["ready"] = recorded.TryGetValue(code, out var kept) ? kept : Number(stock["QtyReady"]),
                 });
         }
