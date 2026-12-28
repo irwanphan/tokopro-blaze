@@ -1,0 +1,80 @@
+@page "/akuntansi/neraca"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Neraca</PageTitle>
+
+<ReportShell Title="Neraca" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Per tanggal <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="date" /></label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
+                @foreach (var assets in new[] { true, false })
+                {
+                    <table class="h-fit w-full text-sm">
+                        <tbody>
+                            @foreach (var type in report.Rows.Where(r => r.Aktiva == assets).GroupBy(r => r.Tipe))
+                            {
+                                <tr><th colspan="2" class="pt-3 text-left">@type.Key</th></tr>
+                                @foreach (var parent in type.GroupBy(r => r.Induk))
+                                {
+                                    @if (parent.Key != "")
+                                    {
+                                        <tr><td class="pl-3 text-slate-600">@parent.Key</td><td class="text-right tabular-nums text-slate-600">@parent.Sum(r => r.Jumlah).ToString("N0", Id)</td></tr>
+                                    }
+                                    @foreach (var row in parent)
+                                    {
+                                        <tr class="border-b border-slate-100">
+                                            <td class="@(parent.Key == "" ? "pl-3" : "pl-8")">@row.Nama</td>
+                                            <td class="text-right tabular-nums">@row.Jumlah.ToString("N0", Id)</td>
+                                        </tr>
+                                    }
+                                }
+                                <tr class="font-semibold"><td>Jumlah @type.Key</td><td class="border-t border-slate-300 text-right tabular-nums">@type.Sum(r => r.Jumlah).ToString("N0", Id)</td></tr>
+                            }
+                            <tr class="border-t-2 border-slate-400 font-semibold">
+                                <td class="pt-2">TOTAL @(assets ? "AKTIVA" : "PASIVA")</td>
+                                <td class="pt-2 text-right tabular-nums">@((assets ? report.TotalAktiva : report.TotalPasiva).ToString("N0", Id))</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                }
+            </div>
+            @if (Math.Abs(report.TotalAktiva - report.TotalPasiva) >= 1)
+            {
+                <p class="text-sm text-rose-700">Tidak imbang, selisih @((report.TotalAktiva - report.TotalPasiva).ToString("N0", Id)).</p>
+            }
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private DateTime date = DateTime.Today;
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private BalanceSheet? report;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.BalanceSheetAsync(date);
+            period = $"Per {date.ToString("d MMMM yyyy", Id)}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
