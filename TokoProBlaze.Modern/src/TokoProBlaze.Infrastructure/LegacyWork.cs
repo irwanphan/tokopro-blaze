@@ -57,6 +57,22 @@ internal sealed class Work : IAsyncDisposable
         return rows;
     }
 
+    /// <summary>Seperti Rows, tetapi untuk nama kolom kembar (dari "tbl.*") dipakai kolom pertama, seperti di desktop.</summary>
+    public async Task<List<Dictionary<string, object>>> RowsFirstColumn(string sql, Dictionary<string, object?>? values = null)
+    {
+        await using var command = Command(sql, values);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var rows = new List<Dictionary<string, object>>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var row = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < reader.FieldCount; i++) row.TryAdd(reader.GetName(i), reader.GetValue(i));
+            rows.Add(row);
+        }
+
+        return rows;
+    }
+
     public async Task<Dictionary<string, object>?> Row(string sql, Dictionary<string, object?>? values = null) =>
         (await Rows(sql, values)).FirstOrDefault();
 
