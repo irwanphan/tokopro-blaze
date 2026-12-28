@@ -5,7 +5,8 @@ using MySqlConnector;
 
 namespace TokoProBlaze.Infrastructure;
 
-/// <param name="Tipe">FJ (faktur jual), CN (credit note), atau RJ (retur jual).</param>
+/// <param name="Tipe">FJ (faktur jual), CN (credit note), RJ (retur jual), atau TG (rekap faktur yang dititipkan).</param>
+/// <param name="NoForm">Untuk TG berisi "nomor daftar asal#kode pelanggan".</param>
 public sealed record CollectionRef(string Tipe, string NoForm);
 
 public sealed record CollectionDraft(
@@ -17,7 +18,7 @@ public sealed record CollectionDraft(
 public sealed record CollectionInvoice(
     string Tipe, string NoForm, DateTime TglForm, DateTime? JatuhTempo, string KodePelanggan, string NamaPelanggan,
     string Alamat, string KodeSalesman, string KodeTipePelanggan, string KodeAreaPelanggan, string KodeRutePelanggan,
-    decimal TotalNet, decimal DiskonSB, decimal Piutang);
+    decimal TotalNet, decimal DiskonSB, decimal Piutang, int Titip = 0);
 
 /// <param name="Status">U = menunggu, T = kembali.</param>
 public sealed record StoredCollection(CollectionDraft Draft, string Status, string Versi, List<CollectionInvoice> Invoices);
@@ -28,8 +29,8 @@ public sealed record CollectionOptions(
     List<CollectionOption> AreaPelanggan, List<CollectionOption> RutePelanggan);
 
 /// <summary>
-/// Daftar Penagihan (TG). Tidak membuat jurnal dan tidak mengubah faktur. Bukti penitipan faktur, rekap daftar
-/// penagihan lain, tagihan servis/aset/giro, cabang, dan mata uang asing belum didukung.
+/// Daftar Penagihan (TG) dan penanda Bukti Penitipan Faktur. Tidak membuat jurnal dan tidak mengubah faktur.
+/// Tagihan servis/aset/giro, cabang, dan mata uang asing belum didukung.
 /// </summary>
 public sealed class LegacyMySqlCollectionWriter(string connectionString)
 {
@@ -111,11 +112,60 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         await work.CommitAsync();
     }
 
+    /// <summary>Menandai faktur pelanggan terpilih sudah dititipkan; TokoPro melakukannya saat bukti dicetak ke printer.</summary>
+    public Task MarkDepositedAsync(string noForm, string versi, List<string> customers, string userId, string workstation, CancellationToken cancellationToken = default) =>
+        DepositAsync(noForm, versi, customers, true, userId, workstation, cancellationToken);
+
+    public Task CancelDepositAsync(string noForm, string versi, List<string> customers, string userId, string workstation, CancellationToken cancellationToken = default) =>
+        DepositAsync(noForm, versi, customers, false, userId, workstation, cancellationToken);
+
+    private async Task DepositAsync(string noForm, string versi, List<string> customers, bool mark, string userId, string workstation, CancellationToken cancellationToken)
+    {
+        Require(customers.Count > 0, "Belum memilih pelanggan.");
+        await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
+        await ReadEditableAsync(work);
+        Require(await VersionAsync(work) == versi, ChangedByOther);
+        var items = await StoredItemsAsync(work);
+        var chosen = items.Where(i => customers.Contains(i.KodePelanggan)).ToList();
+        Require(chosen.Count > 0, "Pelanggan itu tidak ada di daftar ini.");
+        if (!mark)
+        {
+            Require(chosen.Any(i => i.Titip > 0), "Belum pernah ditandai dititipkan.");
+            var used = await work.Row("SELECT NoForm FROM tbtagihjual_item WHERE NoTagih=@noForm LIMIT 1");
+            Require(used is null, $"Tidak bisa dibatalkan, sudah dipakai di daftar {(used is null ? "" : Text(used["NoForm"]))}.");
+        }
+
+        foreach (var customer in chosen.Select(i => i.KodePelanggan).Distinct())
+        {
+            var set = mark ? "IFNULL(NULLIF(bCetakBuktiPenitipanFaktur,''),'0')+1" : "'0'";
+            await work.Run($"""
+                UPDATE tbtagihjual_item i
+                  LEFT JOIN tbfakturjual f ON f.NoForm=i.NoFaktur
+                  LEFT JOIN tbreturjual r ON r.NoForm=i.NoRetur
+                SET i.bCetakBuktiPenitipanFaktur={set}
+                WHERE i.NoForm=@noForm AND COALESCE(f.KodePelanggan, r.KodePelanggan, i.TGRekap_KodePelanggan)=@pelanggan
+                """, new() { ["noForm"] = noForm, ["pelanggan"] = customer });
+        }
+
+        var names = string.Join(", ", chosen.OrderBy(i => i.KodePelanggan, StringComparer.OrdinalIgnoreCase).Select(i => i.NamaPelanggan).Distinct());
+        await work.Run("""
+            INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
+            VALUES (@user, @komputer, 'Bukti Penitipan Faktur', @noForm, @tipe, CURDATE(), CURTIME(), @awal, '')
+            """,
+            new()
+            {
+                ["user"] = userId, ["komputer"] = workstation, ["noForm"] = noForm,
+                ["tipe"] = mark ? "CETAK" : "CETAK [BATAL]", ["awal"] = mark ? $"[HALF]: {names}" : names,
+            });
+        await work.CommitAsync();
+    }
+
     public async Task DeleteAsync(string noForm, string versi, string userId, string workstation, CancellationToken cancellationToken = default)
     {
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var header = await ReadEditableAsync(work);
         Require(await VersionAsync(work) == versi, ChangedByOther);
+        Require(!await DepositedAsync(work), "Tidak dapat dihapus, sudah ada bukti penitipan faktur.");
         var date = Date(header["TglForm"]);
         await LegacyMySqlSalesWriter.RequireOpenPeriodAsync(work, await ReadCompanyAsync(work), date);
 
@@ -157,6 +207,7 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         var oldCollector = "";
         var status = "U";
         var stored = new List<CollectionInvoice>();
+        var locked = false;
         if (edit)
         {
             var header = await ReadEditableAsync(work);
@@ -166,6 +217,9 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
             oldCollector = Text(header["KodeKolektor"]);
             status = Text(header["Status"]);
             stored = await StoredItemsAsync(work);
+            locked = await DepositedAsync(work);
+            Require(!locked || draft.Items.ToHashSet().SetEquals(stored.Select(s => new CollectionRef(s.Tipe, s.NoForm))),
+                "Sudah ada bukti penitipan faktur, fakturnya tidak bisa diubah.");
         }
         else
         {
@@ -217,20 +271,22 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
                 ["catatan"] = draft.Catatan, ["status"] = status,
             });
 
-        await work.Run("DELETE FROM tbtagihjual_item WHERE NoForm=@noForm");
-        for (var i = 0; i < lines.Count; i++)
+        if (!locked) await work.Run("DELETE FROM tbtagihjual_item WHERE NoForm=@noForm");
+        for (var i = 0; !locked && i < lines.Count; i++)
         {
             var line = lines[i];
+            var recap = line.Tipe == "TG";
             await work.Run("""
-                INSERT INTO tbtagihjual_item (NoForm, NoItem, TipeForm, NoFaktur, NoRetur, DiskonSB, JumlahPiutang,
+                INSERT INTO tbtagihjual_item (NoForm, NoItem, TipeForm, NoFaktur, NoRetur, NoTagih, DiskonSB, JumlahPiutang,
                   bCetakBuktiPenitipanFaktur, TGRekap_KodePelanggan, TGRekap_TotalNET)
-                VALUES (@noForm, @no, @tipe, @faktur, @retur, @diskon, @piutang, '0', NULL, 0)
+                VALUES (@noForm, @no, @tipe, @faktur, @retur, @tagih, @diskon, @piutang, @titip, @pelanggan, @net)
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["tipe"] = line.Tipe,
                     ["faktur"] = line.Tipe is "FJ" or "CN" ? line.NoForm : null, ["retur"] = line.Tipe == "RJ" ? line.NoForm : null,
-                    ["diskon"] = line.DiskonSB, ["piutang"] = line.Piutang,
+                    ["tagih"] = recap ? line.NoForm.Split('#')[0] : null, ["diskon"] = line.DiskonSB, ["piutang"] = line.Piutang,
+                    ["titip"] = recap ? "" : "0", ["pelanggan"] = recap ? line.KodePelanggan : null, ["net"] = recap ? line.TotalNet : 0,
                 });
         }
 
@@ -279,28 +335,70 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
             ) x ORDER BY Nama, Tipe, JatuhTempo, NoForm
             """,
             new() { ["noForm"] = work.Parameters["noForm"], ["tgl"] = date });
+        var result = rows.Select(Invoice).ToList();
+        if (titip != "") result.AddRange(await RecapAsync(work, date, paid));
+        return result;
+    }
+
+    /// <summary>Faktur yang dititipkan ditagih lagi sebagai satu baris per pelanggan per daftar asal, seperti TokoPro.</summary>
+    private static async Task<List<CollectionInvoice>> RecapAsync(Work work, DateTime date, string paid)
+    {
+        var rows = await work.Rows($"""
+            SELECT 'TG' Tipe, CONCAT(x.Asal,'#',x.KodePelanggan) NoForm, a.TglForm, NULL JatuhTempo, x.KodePelanggan,
+              IFNULL(p.Nama,'') Nama, '' Alamat, '' Sales, IFNULL(p.KodeTipePelanggan,'') Tipe1,
+              IFNULL(p.KodeAreaPelanggan,'') Area, IFNULL(p.KodeRutePelanggan,'') Rute,
+              SUM(x.Net) Net, 0 Diskon, SUM(x.Piutang) Piutang
+            FROM (
+              -- Faktur yang dititipkan lebih dari sekali ikut daftar yang terbaru.
+              SELECT MAX(i.NoForm) Asal, h.NoForm, h.KodePelanggan, h.TotalNET Net,
+                (h.TotalNET-(IFNULL(h.JumlahVia1,0)+IFNULL(h.JumlahVia2,0))) - {paid} l.NoFaktur=h.NoForm AND l.TipeForm=h.TipeForm) Piutang
+              FROM tbtagihjual_item i JOIN tbfakturjual h ON h.NoForm=i.NoFaktur
+              WHERE i.bCetakBuktiPenitipanFaktur>='1' AND h.bLunas='0' AND h.SubTotal<>0 AND h.TglForm<=@tgl AND h.TipeForm='FJ'
+              GROUP BY h.NoForm
+              UNION ALL
+              SELECT MAX(i.NoForm), h.NoForm, h.KodePelanggan, -h.TotalNET,
+                -(h.TotalNET-(IFNULL(h.JumlahVia1,0)+IFNULL(h.JumlahVia2,0))) - {paid} l.NoRetur=h.NoForm)
+              FROM tbtagihjual_item i JOIN tbreturjual h ON h.NoForm=i.NoRetur
+              WHERE i.bCetakBuktiPenitipanFaktur>='1' AND h.bLunas='0' AND h.SubTotal<>0 AND h.TglForm<=@tgl
+              GROUP BY h.NoForm
+            ) x
+              JOIN tbtagihjual a ON a.NoForm=x.Asal
+              LEFT JOIN tbpelanggan p ON p.Kode=x.KodePelanggan
+            WHERE a.Status<>'U' AND a.NoForm<>@noForm
+              AND NOT EXISTS (SELECT 1 FROM tbtagihjual_item r JOIN tbtagihjual t ON t.NoForm=r.NoForm
+                WHERE r.NoTagih=x.Asal AND r.TGRekap_KodePelanggan=x.KodePelanggan AND t.Status='U' AND t.NoForm<>@noForm)
+            GROUP BY x.KodePelanggan, x.Asal
+            HAVING Piutang<>0
+            ORDER BY Nama, NoForm
+            """, new() { ["noForm"] = work.Parameters["noForm"], ["tgl"] = date });
         return rows.Select(Invoice).ToList();
     }
 
     private static async Task<List<CollectionInvoice>> StoredItemsAsync(Work work) =>
         (await work.Rows("""
-            SELECT i.TipeForm Tipe, IFNULL(i.NoFaktur, i.NoRetur) NoForm, IFNULL(f.TglForm, r.TglForm) TglForm,
-              IF(i.TipeForm='FJ', f.JatuhTempo, NULL) JatuhTempo, IFNULL(f.KodePelanggan, r.KodePelanggan) KodePelanggan,
+            SELECT i.TipeForm Tipe,
+              IF(i.TipeForm='TG', CONCAT(i.NoTagih,'#',i.TGRekap_KodePelanggan), IFNULL(i.NoFaktur, i.NoRetur)) NoForm,
+              COALESCE(f.TglForm, r.TglForm, s.TglForm) TglForm,
+              IF(i.TipeForm='FJ', f.JatuhTempo, NULL) JatuhTempo,
+              COALESCE(f.KodePelanggan, r.KodePelanggan, i.TGRekap_KodePelanggan) KodePelanggan,
               IFNULL(p.Nama,'') Nama, IFNULL(IFNULL(f.AlamatTujuan, r.AlamatTujuan),'') Alamat,
               IFNULL(IFNULL(f.KodeSalesman, r.KodeSalesman),'') Sales, IFNULL(p.KodeTipePelanggan,'') Tipe1,
               IFNULL(p.KodeAreaPelanggan,'') Area, IFNULL(p.KodeRutePelanggan,'') Rute,
-              IF(i.TipeForm='FJ', f.TotalNET, -IFNULL(f.TotalNET, r.TotalNET)) Net, i.DiskonSB Diskon, i.JumlahPiutang Piutang
+              IF(i.TipeForm='TG', i.TGRekap_TotalNET, IF(i.TipeForm='FJ', f.TotalNET, -IFNULL(f.TotalNET, r.TotalNET))) Net,
+              i.DiskonSB Diskon, i.JumlahPiutang Piutang, IFNULL(NULLIF(i.bCetakBuktiPenitipanFaktur,''),'0') Titip
             FROM tbtagihjual_item i
               LEFT JOIN tbfakturjual f ON f.NoForm=i.NoFaktur
               LEFT JOIN tbreturjual r ON r.NoForm=i.NoRetur
-              LEFT JOIN tbpelanggan p ON p.Kode=IFNULL(f.KodePelanggan, r.KodePelanggan)
+              LEFT JOIN tbtagihjual s ON s.NoForm=i.NoTagih
+              LEFT JOIN tbpelanggan p ON p.Kode=COALESCE(f.KodePelanggan, r.KodePelanggan, i.TGRekap_KodePelanggan)
             WHERE i.NoForm=@noForm ORDER BY i.NoItem
             """)).Select(Invoice).ToList();
 
     private static CollectionInvoice Invoice(Dictionary<string, object> r) => new(
         Text(r["Tipe"]), Text(r["NoForm"]), Date(r["TglForm"]), r["JatuhTempo"] is DBNull ? null : Date(r["JatuhTempo"]),
         Text(r["KodePelanggan"]), Text(r["Nama"]), Text(r["Alamat"]), Text(r["Sales"]), Text(r["Tipe1"]), Text(r["Area"]),
-        Text(r["Rute"]), Number(r["Net"]), Number(r["Diskon"]), Number(r["Piutang"]));
+        Text(r["Rute"]), Number(r["Net"]), Number(r["Diskon"]), Number(r["Piutang"]),
+        r.TryGetValue("Titip", out var titip) ? (int)Number(titip) : 0);
 
     private static async Task<Dictionary<string, object>> ReadHeaderAsync(Work work) =>
         await work.Row("SELECT * FROM tbtagihjual WHERE NoForm=@noForm FOR UPDATE")
@@ -311,11 +409,14 @@ public sealed class LegacyMySqlCollectionWriter(string connectionString)
         var header = await ReadHeaderAsync(work);
         Require(Text(header["NoPrefix"]) == "" && await work.Row("""
                 SELECT NoItem FROM tbtagihjual_item WHERE NoForm=@noForm
-                  AND (TipeForm NOT IN ('FJ','CN','RJ') OR IFNULL(bCetakBuktiPenitipanFaktur,'')>='1') LIMIT 1
+                  AND TipeForm NOT IN ('FJ','CN','RJ','TG') LIMIT 1
                 """) is null,
-            "Daftar ini memakai fitur yang belum didukung (misalnya bukti penitipan faktur); ubah atau hapus lewat TokoPro lama.");
+            "Daftar ini memakai fitur yang belum didukung (servis, aset, atau giro); ubah atau hapus lewat TokoPro lama.");
         return header;
     }
+
+    private static async Task<bool> DepositedAsync(Work work) =>
+        await work.Row("SELECT NoItem FROM tbtagihjual_item WHERE NoForm=@noForm AND bCetakBuktiPenitipanFaktur>='1' LIMIT 1") is not null;
 
     /// <summary>Dihitung dari isi daftar: TG lama belum punya baris di tbversiform.</summary>
     private static async Task<string> VersionAsync(Work work)
