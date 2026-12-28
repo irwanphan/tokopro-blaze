@@ -51,6 +51,7 @@ AddApiClient(builder.Services, http => new PayableReportApiClient(http));
 AddApiClient(builder.Services, http => new InventoryReportApiClient(http));
 AddApiClient(builder.Services, http => new CostReportApiClient(http));
 AddApiClient(builder.Services, http => new OpnameApiClient(http));
+AddApiClient(builder.Services, http => new ItemUseApiClient(http));
 AddApiClient(builder.Services, http => new CollectionApiClient(http));
 AddApiClient(builder.Services, http =>
 {
