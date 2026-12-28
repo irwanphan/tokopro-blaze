@@ -11,9 +11,13 @@ public sealed class AccountingApiClient(HttpClient httpClient)
         (await httpClient.GetFromJsonAsync<ClosingStatus>($"{Api}/closing?year={year}"))!;
 
     /// <returns>Pesan kegagalan, atau null kalau berhasil.</returns>
-    public async Task<string?> CloseAsync(int year, int month)
+    public Task<string?> CloseAsync(int year, int month) => PostAsync($"{Api}/closing?year={year}&month={month}");
+
+    public Task<string?> CancelClosingAsync(int year, int month) => PostAsync($"{Api}/closing/cancel?year={year}&month={month}");
+
+    private async Task<string?> PostAsync(string url)
     {
-        var response = await httpClient.PostAsync($"{Api}/closing?year={year}&month={month}", null);
+        var response = await httpClient.PostAsync(url, null);
         if (response.IsSuccessStatusCode) return null;
         return response.StatusCode == System.Net.HttpStatusCode.BadRequest
             ? (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Message ?? "Permintaan ditolak."
