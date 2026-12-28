@@ -15,6 +15,13 @@ public sealed class AccountingApiClient(HttpClient httpClient)
 
     public Task<string?> CancelClosingAsync(int year, int month) => PostAsync($"{Api}/closing/cancel?year={year}&month={month}");
 
+    public async Task<int> PendingPostingAsync() =>
+        (await httpClient.GetFromJsonAsync<PostingCount>($"{Api}/posting"))!.Count;
+
+    public Task<string?> PostNewAsync() => PostAsync($"{Api}/posting");
+
+    private sealed record PostingCount(int Count);
+
     private async Task<string?> PostAsync(string url)
     {
         var response = await httpClient.PostAsync(url, null);
