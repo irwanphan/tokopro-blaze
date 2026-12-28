@@ -1,0 +1,447 @@
+@page "/inventori/barang-per-gudang"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject WarehouseStockApiClient Stock
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Barang per Gudang</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Barang per Gudang</h1>
+            <p class="text-sm text-slate-600">Stok tiap gudang berdampingan. Klik baris untuk mengubah rak, membuka Kartu Stok, atau Tabel HPP.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-3 text-sm">
+            <label class="flex items-center gap-1"><input type="radio" name="qty" checked="@(!total)" @onchange="() => SetTotal(false)" /> Qty Ready</label>
+            <label class="flex items-center gap-1"><input type="radio" name="qty" checked="@total" @onchange="() => SetTotal(true)" /> Qty Total</label>
+            <input class="rounded-lg border border-slate-300 px-2 py-1.5" placeholder="Cari kode, nama, barcode" aria-label="Cari barang"
+                   @bind="search" @bind:event="oninput" />
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Muat ulang</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (selected is not null && data is not null)
+    {
+        <div class="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="font-semibold">@selected.Kode - @selected.Nama</span>
+                <a class="text-sky-700 underline" href="@($"inventori/kartu-stok?barang={Uri.EscapeDataString(selected.Kode)}")">Kartu Stok</a>
+                @if (selected.Tipe == "BRG")
+                {
+                    <a class="text-sky-700 underline" href="@($"inventori/tabel-hpp?barang={Uri.EscapeDataString(selected.Kode)}")">Tabel HPP</a>
+                }
+                <button type="button" class="ml-auto px-2 text-slate-500" title="Tutup" @onclick="() => selected = null">×</button>
+            </div>
+            <div class="flex flex-wrap gap-3">
+                @for (var i = 0; i < data.Warehouses.Count; i++)
+                {
+                    var index = i;
+                    <label class="flex flex-col gap-1">@data.Warehouses[index] (@(selected.Qty[index] == "" ? "0" : selected.Qty[index]))
+                        <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" placeholder="Rak" @bind="racks[index]" />
+                    </label>
+                }
+            </div>
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="SaveRacks">Simpan rak</button>
+        </div>
+    }
+
+    @if (data is not null)
+    {
+        <MudDataGrid @ref="grid" T="WarehouseStockRow" Items="Shown" Loading="loading"
+                     Dense="true" Hover="true" Striped="true"
+                     Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                     SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                     Groupable="true" GroupExpanded="false" RowClick="Open"
+                     ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                     ColumnResizeMode="ResizeMode.Column" HorizontalScrollbar="true"
+                     FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 24rem)))">
+            <ToolBarContent>
+                <MudText Typo="Typo.caption">@Shown.Count() barang</MudText>
+                <MudSpacer />
+                @if (notice is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+                }
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+            </ToolBarContent>
+            <Columns>
+            <PropertyColumn Property="x => x.Kode" Title="Kode" Hidden='layout.IsHidden("Kode")' HiddenChanged='v => layout.SetHidden("Kode", v)'
+                            Grouping='layout.IsGrouped("Kode")' GroupingChanged='v => layout.SetGrouped("Kode", v)' />
+            <PropertyColumn Property="x => x.Nama" Title="Nama" Hidden='layout.IsHidden("Nama")' HiddenChanged='v => layout.SetHidden("Nama", v)'
+                            Grouping='layout.IsGrouped("Nama")' GroupingChanged='v => layout.SetGrouped("Nama", v)' />
+            <PropertyColumn Property="x => x.IsiSatuan" Title="Isi Satuan" Hidden='layout.IsHidden("IsiSatuan")' HiddenChanged='v => layout.SetHidden("IsiSatuan", v)'
+                            Grouping='layout.IsGrouped("IsiSatuan")' GroupingChanged='v => layout.SetGrouped("IsiSatuan", v)' />
+                @if (data.Warehouses.Count > 0)
+                {
+                    <PropertyColumn Property="x => x.Gudang1" Title="@(data.Warehouses[0])" Hidden='layout.IsHidden("Gudang1")' HiddenChanged='v => layout.SetHidden("Gudang1", v)' />
+                }
+                @if (data.Warehouses.Count > 1)
+                {
+                    <PropertyColumn Property="x => x.Gudang2" Title="@(data.Warehouses[1])" Hidden='layout.IsHidden("Gudang2")' HiddenChanged='v => layout.SetHidden("Gudang2", v)' />
+                }
+                @if (data.Warehouses.Count > 2)
+                {
+                    <PropertyColumn Property="x => x.Gudang3" Title="@(data.Warehouses[2])" Hidden='layout.IsHidden("Gudang3")' HiddenChanged='v => layout.SetHidden("Gudang3", v)' />
+                }
+                @if (data.Warehouses.Count > 3)
+                {
+                    <PropertyColumn Property="x => x.Gudang4" Title="@(data.Warehouses[3])" Hidden='layout.IsHidden("Gudang4")' HiddenChanged='v => layout.SetHidden("Gudang4", v)' />
+                }
+                @if (data.Warehouses.Count > 4)
+                {
+                    <PropertyColumn Property="x => x.Gudang5" Title="@(data.Warehouses[4])" Hidden='layout.IsHidden("Gudang5")' HiddenChanged='v => layout.SetHidden("Gudang5", v)' />
+                }
+                @if (data.Warehouses.Count > 5)
+                {
+                    <PropertyColumn Property="x => x.Gudang6" Title="@(data.Warehouses[5])" Hidden='layout.IsHidden("Gudang6")' HiddenChanged='v => layout.SetHidden("Gudang6", v)' />
+                }
+                @if (data.Warehouses.Count > 6)
+                {
+                    <PropertyColumn Property="x => x.Gudang7" Title="@(data.Warehouses[6])" Hidden='layout.IsHidden("Gudang7")' HiddenChanged='v => layout.SetHidden("Gudang7", v)' />
+                }
+                @if (data.Warehouses.Count > 7)
+                {
+                    <PropertyColumn Property="x => x.Gudang8" Title="@(data.Warehouses[7])" Hidden='layout.IsHidden("Gudang8")' HiddenChanged='v => layout.SetHidden("Gudang8", v)' />
+                }
+                @if (data.Warehouses.Count > 8)
+                {
+                    <PropertyColumn Property="x => x.Gudang9" Title="@(data.Warehouses[8])" Hidden='layout.IsHidden("Gudang9")' HiddenChanged='v => layout.SetHidden("Gudang9", v)' />
+                }
+                @if (data.Warehouses.Count > 9)
+                {
+                    <PropertyColumn Property="x => x.Gudang10" Title="@(data.Warehouses[9])" Hidden='layout.IsHidden("Gudang10")' HiddenChanged='v => layout.SetHidden("Gudang10", v)' />
+                }
+                @if (data.Warehouses.Count > 10)
+                {
+                    <PropertyColumn Property="x => x.Gudang11" Title="@(data.Warehouses[10])" Hidden='layout.IsHidden("Gudang11")' HiddenChanged='v => layout.SetHidden("Gudang11", v)' />
+                }
+                @if (data.Warehouses.Count > 11)
+                {
+                    <PropertyColumn Property="x => x.Gudang12" Title="@(data.Warehouses[11])" Hidden='layout.IsHidden("Gudang12")' HiddenChanged='v => layout.SetHidden("Gudang12", v)' />
+                }
+                @if (data.Warehouses.Count > 12)
+                {
+                    <PropertyColumn Property="x => x.Gudang13" Title="@(data.Warehouses[12])" Hidden='layout.IsHidden("Gudang13")' HiddenChanged='v => layout.SetHidden("Gudang13", v)' />
+                }
+                @if (data.Warehouses.Count > 13)
+                {
+                    <PropertyColumn Property="x => x.Gudang14" Title="@(data.Warehouses[13])" Hidden='layout.IsHidden("Gudang14")' HiddenChanged='v => layout.SetHidden("Gudang14", v)' />
+                }
+                @if (data.Warehouses.Count > 14)
+                {
+                    <PropertyColumn Property="x => x.Gudang15" Title="@(data.Warehouses[14])" Hidden='layout.IsHidden("Gudang15")' HiddenChanged='v => layout.SetHidden("Gudang15", v)' />
+                }
+                @if (data.Warehouses.Count > 15)
+                {
+                    <PropertyColumn Property="x => x.Gudang16" Title="@(data.Warehouses[15])" Hidden='layout.IsHidden("Gudang16")' HiddenChanged='v => layout.SetHidden("Gudang16", v)' />
+                }
+                @if (data.Warehouses.Count > 16)
+                {
+                    <PropertyColumn Property="x => x.Gudang17" Title="@(data.Warehouses[16])" Hidden='layout.IsHidden("Gudang17")' HiddenChanged='v => layout.SetHidden("Gudang17", v)' />
+                }
+                @if (data.Warehouses.Count > 17)
+                {
+                    <PropertyColumn Property="x => x.Gudang18" Title="@(data.Warehouses[17])" Hidden='layout.IsHidden("Gudang18")' HiddenChanged='v => layout.SetHidden("Gudang18", v)' />
+                }
+                @if (data.Warehouses.Count > 18)
+                {
+                    <PropertyColumn Property="x => x.Gudang19" Title="@(data.Warehouses[18])" Hidden='layout.IsHidden("Gudang19")' HiddenChanged='v => layout.SetHidden("Gudang19", v)' />
+                }
+                @if (data.Warehouses.Count > 19)
+                {
+                    <PropertyColumn Property="x => x.Gudang20" Title="@(data.Warehouses[19])" Hidden='layout.IsHidden("Gudang20")' HiddenChanged='v => layout.SetHidden("Gudang20", v)' />
+                }
+            <PropertyColumn Property="x => x.QtyNet" Title='@(total ? "Qty Total" : "Qty Ready")' Hidden='layout.IsHidden("QtyNet")' HiddenChanged='v => layout.SetHidden("QtyNet", v)'
+                            Grouping='layout.IsGrouped("QtyNet")' GroupingChanged='v => layout.SetGrouped("QtyNet", v)' />
+                @if (data.Warehouses.Count > 0)
+                {
+                    <PropertyColumn Property="x => x.NamaRak1" Title='@($"Rak {data.Warehouses[0]}")' Hidden='layout.IsHidden("NamaRak1", true)' HiddenChanged='v => layout.SetHidden("NamaRak1", v)' />
+                }
+                @if (data.Warehouses.Count > 1)
+                {
+                    <PropertyColumn Property="x => x.NamaRak2" Title='@($"Rak {data.Warehouses[1]}")' Hidden='layout.IsHidden("NamaRak2", true)' HiddenChanged='v => layout.SetHidden("NamaRak2", v)' />
+                }
+                @if (data.Warehouses.Count > 2)
+                {
+                    <PropertyColumn Property="x => x.NamaRak3" Title='@($"Rak {data.Warehouses[2]}")' Hidden='layout.IsHidden("NamaRak3", true)' HiddenChanged='v => layout.SetHidden("NamaRak3", v)' />
+                }
+                @if (data.Warehouses.Count > 3)
+                {
+                    <PropertyColumn Property="x => x.NamaRak4" Title='@($"Rak {data.Warehouses[3]}")' Hidden='layout.IsHidden("NamaRak4", true)' HiddenChanged='v => layout.SetHidden("NamaRak4", v)' />
+                }
+                @if (data.Warehouses.Count > 4)
+                {
+                    <PropertyColumn Property="x => x.NamaRak5" Title='@($"Rak {data.Warehouses[4]}")' Hidden='layout.IsHidden("NamaRak5", true)' HiddenChanged='v => layout.SetHidden("NamaRak5", v)' />
+                }
+                @if (data.Warehouses.Count > 5)
+                {
+                    <PropertyColumn Property="x => x.NamaRak6" Title='@($"Rak {data.Warehouses[5]}")' Hidden='layout.IsHidden("NamaRak6", true)' HiddenChanged='v => layout.SetHidden("NamaRak6", v)' />
+                }
+                @if (data.Warehouses.Count > 6)
+                {
+                    <PropertyColumn Property="x => x.NamaRak7" Title='@($"Rak {data.Warehouses[6]}")' Hidden='layout.IsHidden("NamaRak7", true)' HiddenChanged='v => layout.SetHidden("NamaRak7", v)' />
+                }
+                @if (data.Warehouses.Count > 7)
+                {
+                    <PropertyColumn Property="x => x.NamaRak8" Title='@($"Rak {data.Warehouses[7]}")' Hidden='layout.IsHidden("NamaRak8", true)' HiddenChanged='v => layout.SetHidden("NamaRak8", v)' />
+                }
+                @if (data.Warehouses.Count > 8)
+                {
+                    <PropertyColumn Property="x => x.NamaRak9" Title='@($"Rak {data.Warehouses[8]}")' Hidden='layout.IsHidden("NamaRak9", true)' HiddenChanged='v => layout.SetHidden("NamaRak9", v)' />
+                }
+                @if (data.Warehouses.Count > 9)
+                {
+                    <PropertyColumn Property="x => x.NamaRak10" Title='@($"Rak {data.Warehouses[9]}")' Hidden='layout.IsHidden("NamaRak10", true)' HiddenChanged='v => layout.SetHidden("NamaRak10", v)' />
+                }
+                @if (data.Warehouses.Count > 10)
+                {
+                    <PropertyColumn Property="x => x.NamaRak11" Title='@($"Rak {data.Warehouses[10]}")' Hidden='layout.IsHidden("NamaRak11", true)' HiddenChanged='v => layout.SetHidden("NamaRak11", v)' />
+                }
+                @if (data.Warehouses.Count > 11)
+                {
+                    <PropertyColumn Property="x => x.NamaRak12" Title='@($"Rak {data.Warehouses[11]}")' Hidden='layout.IsHidden("NamaRak12", true)' HiddenChanged='v => layout.SetHidden("NamaRak12", v)' />
+                }
+                @if (data.Warehouses.Count > 12)
+                {
+                    <PropertyColumn Property="x => x.NamaRak13" Title='@($"Rak {data.Warehouses[12]}")' Hidden='layout.IsHidden("NamaRak13", true)' HiddenChanged='v => layout.SetHidden("NamaRak13", v)' />
+                }
+                @if (data.Warehouses.Count > 13)
+                {
+                    <PropertyColumn Property="x => x.NamaRak14" Title='@($"Rak {data.Warehouses[13]}")' Hidden='layout.IsHidden("NamaRak14", true)' HiddenChanged='v => layout.SetHidden("NamaRak14", v)' />
+                }
+                @if (data.Warehouses.Count > 14)
+                {
+                    <PropertyColumn Property="x => x.NamaRak15" Title='@($"Rak {data.Warehouses[14]}")' Hidden='layout.IsHidden("NamaRak15", true)' HiddenChanged='v => layout.SetHidden("NamaRak15", v)' />
+                }
+                @if (data.Warehouses.Count > 15)
+                {
+                    <PropertyColumn Property="x => x.NamaRak16" Title='@($"Rak {data.Warehouses[15]}")' Hidden='layout.IsHidden("NamaRak16", true)' HiddenChanged='v => layout.SetHidden("NamaRak16", v)' />
+                }
+                @if (data.Warehouses.Count > 16)
+                {
+                    <PropertyColumn Property="x => x.NamaRak17" Title='@($"Rak {data.Warehouses[16]}")' Hidden='layout.IsHidden("NamaRak17", true)' HiddenChanged='v => layout.SetHidden("NamaRak17", v)' />
+                }
+                @if (data.Warehouses.Count > 17)
+                {
+                    <PropertyColumn Property="x => x.NamaRak18" Title='@($"Rak {data.Warehouses[17]}")' Hidden='layout.IsHidden("NamaRak18", true)' HiddenChanged='v => layout.SetHidden("NamaRak18", v)' />
+                }
+                @if (data.Warehouses.Count > 18)
+                {
+                    <PropertyColumn Property="x => x.NamaRak19" Title='@($"Rak {data.Warehouses[18]}")' Hidden='layout.IsHidden("NamaRak19", true)' HiddenChanged='v => layout.SetHidden("NamaRak19", v)' />
+                }
+                @if (data.Warehouses.Count > 19)
+                {
+                    <PropertyColumn Property="x => x.NamaRak20" Title='@($"Rak {data.Warehouses[19]}")' Hidden='layout.IsHidden("NamaRak20", true)' HiddenChanged='v => layout.SetHidden("NamaRak20", v)' />
+                }
+            <PropertyColumn Property="x => x.Tipe" Title="Tipe" Hidden='layout.IsHidden("Tipe", true)' HiddenChanged='v => layout.SetHidden("Tipe", v)'
+                            Grouping='layout.IsGrouped("Tipe")' GroupingChanged='v => layout.SetGrouped("Tipe", v)' />
+            <PropertyColumn Property="x => x.Ukuran" Title="Ukuran" Hidden='layout.IsHidden("Ukuran", true)' HiddenChanged='v => layout.SetHidden("Ukuran", v)'
+                            Grouping='layout.IsGrouped("Ukuran")' GroupingChanged='v => layout.SetGrouped("Ukuran", v)' />
+            <PropertyColumn Property="x => x.Divisi" Title="Divisi" Hidden='layout.IsHidden("Divisi", true)' HiddenChanged='v => layout.SetHidden("Divisi", v)'
+                            Grouping='layout.IsGrouped("Divisi")' GroupingChanged='v => layout.SetGrouped("Divisi", v)' />
+            <PropertyColumn Property="x => x.Grup" Title="Grup" Hidden='layout.IsHidden("Grup", true)' HiddenChanged='v => layout.SetHidden("Grup", v)'
+                            Grouping='layout.IsGrouped("Grup")' GroupingChanged='v => layout.SetGrouped("Grup", v)' />
+            <PropertyColumn Property="x => x.Merk" Title="Merk" Hidden='layout.IsHidden("Merk", true)' HiddenChanged='v => layout.SetHidden("Merk", v)'
+                            Grouping='layout.IsGrouped("Merk")' GroupingChanged='v => layout.SetGrouped("Merk", v)' />
+            <PropertyColumn Property="x => x.Catatan" Title="Catatan" Hidden='layout.IsHidden("Catatan", true)' HiddenChanged='v => layout.SetHidden("Catatan", v)'
+                            Grouping='layout.IsGrouped("Catatan")' GroupingChanged='v => layout.SetGrouped("Catatan", v)' />
+            <PropertyColumn Property="x => x.Barcode1" Title="Barcode #1" Hidden='layout.IsHidden("Barcode1", true)' HiddenChanged='v => layout.SetHidden("Barcode1", v)'
+                            Grouping='layout.IsGrouped("Barcode1")' GroupingChanged='v => layout.SetGrouped("Barcode1", v)' />
+            <PropertyColumn Property="x => x.Barcode2" Title="Barcode #2" Hidden='layout.IsHidden("Barcode2", true)' HiddenChanged='v => layout.SetHidden("Barcode2", v)'
+                            Grouping='layout.IsGrouped("Barcode2")' GroupingChanged='v => layout.SetGrouped("Barcode2", v)' />
+            <PropertyColumn Property="x => x.Barcode3" Title="Barcode #3" Hidden='layout.IsHidden("Barcode3", true)' HiddenChanged='v => layout.SetHidden("Barcode3", v)'
+                            Grouping='layout.IsGrouped("Barcode3")' GroupingChanged='v => layout.SetGrouped("Barcode3", v)' />
+            <PropertyColumn Property="x => x.Barcode4" Title="Barcode #4" Hidden='layout.IsHidden("Barcode4", true)' HiddenChanged='v => layout.SetHidden("Barcode4", v)'
+                            Grouping='layout.IsGrouped("Barcode4")' GroupingChanged='v => layout.SetGrouped("Barcode4", v)' />
+            <PropertyColumn Property="x => x.QtyMin" Title="Minimal" Hidden='layout.IsHidden("QtyMin", true)' HiddenChanged='v => layout.SetHidden("QtyMin", v)'
+                            Grouping='layout.IsGrouped("QtyMin")' GroupingChanged='v => layout.SetGrouped("QtyMin", v)' />
+            <PropertyColumn Property="x => x.QtyReorder" Title="Reorder" Hidden='layout.IsHidden("QtyReorder", true)' HiddenChanged='v => layout.SetHidden("QtyReorder", v)'
+                            Grouping='layout.IsGrouped("QtyReorder")' GroupingChanged='v => layout.SetGrouped("QtyReorder", v)' />
+            <PropertyColumn Property="x => x.SatuanDef" Title="Satuan Def" Hidden='layout.IsHidden("SatuanDef", true)' HiddenChanged='v => layout.SetHidden("SatuanDef", v)'
+                            Grouping='layout.IsGrouped("SatuanDef")' GroupingChanged='v => layout.SetGrouped("SatuanDef", v)' />
+            <PropertyColumn Property="x => x.NonAktif" Title="Non-Aktif" Hidden='layout.IsHidden("NonAktif", true)' HiddenChanged='v => layout.SetHidden("NonAktif", v)'
+                            Grouping='layout.IsGrouped("NonAktif")' GroupingChanged='v => layout.SetGrouped("NonAktif", v)' />
+            <PropertyColumn Property="x => x.TglBuat" Title="Tgl Buat" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglBuat", true)' HiddenChanged='v => layout.SetHidden("TglBuat", v)'
+                            Grouping='layout.IsGrouped("TglBuat")' GroupingChanged='v => layout.SetGrouped("TglBuat", v)' />
+            <PropertyColumn Property="x => x.Pemasok" Title="Pemasok" Hidden='layout.IsHidden("Pemasok", true)' HiddenChanged='v => layout.SetHidden("Pemasok", v)'
+                            Grouping='layout.IsGrouped("Pemasok")' GroupingChanged='v => layout.SetGrouped("Pemasok", v)' />
+            <PropertyColumn Property="x => x.MuBeli" Title="MU Beli" Hidden='layout.IsHidden("MuBeli", true)' HiddenChanged='v => layout.SetHidden("MuBeli", v)'
+                            Grouping='layout.IsGrouped("MuBeli")' GroupingChanged='v => layout.SetGrouped("MuBeli", v)' />
+            <PropertyColumn Property="x => x.HargaBeli1" Title="Hrg Beli #1" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaBeli1", true)' HiddenChanged='v => layout.SetHidden("HargaBeli1", v)'
+                            Grouping='layout.IsGrouped("HargaBeli1")' GroupingChanged='v => layout.SetGrouped("HargaBeli1", v)' />
+            <PropertyColumn Property="x => x.HargaBeli2" Title="Hrg Beli #2" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaBeli2", true)' HiddenChanged='v => layout.SetHidden("HargaBeli2", v)'
+                            Grouping='layout.IsGrouped("HargaBeli2")' GroupingChanged='v => layout.SetGrouped("HargaBeli2", v)' />
+            <PropertyColumn Property="x => x.HargaBeli3" Title="Hrg Beli #3" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaBeli3", true)' HiddenChanged='v => layout.SetHidden("HargaBeli3", v)'
+                            Grouping='layout.IsGrouped("HargaBeli3")' GroupingChanged='v => layout.SetGrouped("HargaBeli3", v)' />
+            <PropertyColumn Property="x => x.HargaBeli4" Title="Hrg Beli #4" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaBeli4", true)' HiddenChanged='v => layout.SetHidden("HargaBeli4", v)'
+                            Grouping='layout.IsGrouped("HargaBeli4")' GroupingChanged='v => layout.SetGrouped("HargaBeli4", v)' />
+            <PropertyColumn Property="x => x.HargaBeliK" Title="Hrg Beli #K" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaBeliK", true)' HiddenChanged='v => layout.SetHidden("HargaBeliK", v)'
+                            Grouping='layout.IsGrouped("HargaBeliK")' GroupingChanged='v => layout.SetGrouped("HargaBeliK", v)' />
+            <PropertyColumn Property="x => x.DiskonBeli" Title="DiscB %" Hidden='layout.IsHidden("DiskonBeli", true)' HiddenChanged='v => layout.SetHidden("DiskonBeli", v)'
+                            Grouping='layout.IsGrouped("DiskonBeli")' GroupingChanged='v => layout.SetGrouped("DiskonBeli", v)' />
+            <PropertyColumn Property="x => x.Hpp1" Title="HPP FBK #1" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("Hpp1", true)' HiddenChanged='v => layout.SetHidden("Hpp1", v)'
+                            Grouping='layout.IsGrouped("Hpp1")' GroupingChanged='v => layout.SetGrouped("Hpp1", v)' />
+            <PropertyColumn Property="x => x.Hpp2" Title="HPP FBK #2" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("Hpp2", true)' HiddenChanged='v => layout.SetHidden("Hpp2", v)'
+                            Grouping='layout.IsGrouped("Hpp2")' GroupingChanged='v => layout.SetGrouped("Hpp2", v)' />
+            <PropertyColumn Property="x => x.Hpp3" Title="HPP FBK #3" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("Hpp3", true)' HiddenChanged='v => layout.SetHidden("Hpp3", v)'
+                            Grouping='layout.IsGrouped("Hpp3")' GroupingChanged='v => layout.SetGrouped("Hpp3", v)' />
+            <PropertyColumn Property="x => x.Hpp4" Title="HPP FBK #4" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("Hpp4", true)' HiddenChanged='v => layout.SetHidden("Hpp4", v)'
+                            Grouping='layout.IsGrouped("Hpp4")' GroupingChanged='v => layout.SetGrouped("Hpp4", v)' />
+            <PropertyColumn Property="x => x.HppK" Title="HPP FBK #K" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HppK", true)' HiddenChanged='v => layout.SetHidden("HppK", v)'
+                            Grouping='layout.IsGrouped("HppK")' GroupingChanged='v => layout.SetGrouped("HppK", v)' />
+            <PropertyColumn Property="x => x.MarginMinimal" Title="Margin Min." Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("MarginMinimal", true)' HiddenChanged='v => layout.SetHidden("MarginMinimal", v)'
+                            Grouping='layout.IsGrouped("MarginMinimal")' GroupingChanged='v => layout.SetGrouped("MarginMinimal", v)' />
+            <PropertyColumn Property="x => x.MuJual" Title="MU Jual" Hidden='layout.IsHidden("MuJual", true)' HiddenChanged='v => layout.SetHidden("MuJual", v)'
+                            Grouping='layout.IsGrouped("MuJual")' GroupingChanged='v => layout.SetGrouped("MuJual", v)' />
+            <PropertyColumn Property="x => x.HargaJual1" Title="Hrg Jual #1" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaJual1", true)' HiddenChanged='v => layout.SetHidden("HargaJual1", v)'
+                            Grouping='layout.IsGrouped("HargaJual1")' GroupingChanged='v => layout.SetGrouped("HargaJual1", v)' />
+            <PropertyColumn Property="x => x.HargaJual2" Title="Hrg Jual #2" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaJual2", true)' HiddenChanged='v => layout.SetHidden("HargaJual2", v)'
+                            Grouping='layout.IsGrouped("HargaJual2")' GroupingChanged='v => layout.SetGrouped("HargaJual2", v)' />
+            <PropertyColumn Property="x => x.HargaJual3" Title="Hrg Jual #3" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaJual3", true)' HiddenChanged='v => layout.SetHidden("HargaJual3", v)'
+                            Grouping='layout.IsGrouped("HargaJual3")' GroupingChanged='v => layout.SetGrouped("HargaJual3", v)' />
+            <PropertyColumn Property="x => x.HargaJual4" Title="Hrg Jual #4" Format="#,##0.##" Culture="Id" Hidden='layout.IsHidden("HargaJual4", true)' HiddenChanged='v => layout.SetHidden("HargaJual4", v)'
+                            Grouping='layout.IsGrouped("HargaJual4")' GroupingChanged='v => layout.SetGrouped("HargaJual4", v)' />
+            <PropertyColumn Property="x => x.Diskon1" Title="Disc #1" Hidden='layout.IsHidden("Diskon1", true)' HiddenChanged='v => layout.SetHidden("Diskon1", v)'
+                            Grouping='layout.IsGrouped("Diskon1")' GroupingChanged='v => layout.SetGrouped("Diskon1", v)' />
+            <PropertyColumn Property="x => x.Diskon2" Title="Disc #2" Hidden='layout.IsHidden("Diskon2", true)' HiddenChanged='v => layout.SetHidden("Diskon2", v)'
+                            Grouping='layout.IsGrouped("Diskon2")' GroupingChanged='v => layout.SetGrouped("Diskon2", v)' />
+            <PropertyColumn Property="x => x.Diskon3" Title="Disc #3" Hidden='layout.IsHidden("Diskon3", true)' HiddenChanged='v => layout.SetHidden("Diskon3", v)'
+                            Grouping='layout.IsGrouped("Diskon3")' GroupingChanged='v => layout.SetGrouped("Diskon3", v)' />
+            <PropertyColumn Property="x => x.Diskon4" Title="Disc #4" Hidden='layout.IsHidden("Diskon4", true)' HiddenChanged='v => layout.SetHidden("Diskon4", v)'
+                            Grouping='layout.IsGrouped("Diskon4")' GroupingChanged='v => layout.SetGrouped("Diskon4", v)' />
+            <PropertyColumn Property="x => x.Pajak" Title="Keterangan Pajak" Hidden='layout.IsHidden("Pajak", true)' HiddenChanged='v => layout.SetHidden("Pajak", v)'
+                            Grouping='layout.IsGrouped("Pajak")' GroupingChanged='v => layout.SetGrouped("Pajak", v)' />
+            <PropertyColumn Property="x => x.Custom1" Title="Custom #1" Hidden='layout.IsHidden("Custom1", true)' HiddenChanged='v => layout.SetHidden("Custom1", v)'
+                            Grouping='layout.IsGrouped("Custom1")' GroupingChanged='v => layout.SetGrouped("Custom1", v)' />
+            <PropertyColumn Property="x => x.Custom2" Title="Custom #2" Hidden='layout.IsHidden("Custom2", true)' HiddenChanged='v => layout.SetHidden("Custom2", v)'
+                            Grouping='layout.IsGrouped("Custom2")' GroupingChanged='v => layout.SetGrouped("Custom2", v)' />
+            <PropertyColumn Property="x => x.Custom3" Title="Custom #3" Hidden='layout.IsHidden("Custom3", true)' HiddenChanged='v => layout.SetHidden("Custom3", v)'
+                            Grouping='layout.IsGrouped("Custom3")' GroupingChanged='v => layout.SetGrouped("Custom3", v)' />
+            <PropertyColumn Property="x => x.Custom4" Title="Custom #4" Hidden='layout.IsHidden("Custom4", true)' HiddenChanged='v => layout.SetHidden("Custom4", v)'
+                            Grouping='layout.IsGrouped("Custom4")' GroupingChanged='v => layout.SetGrouped("Custom4", v)' />
+            <PropertyColumn Property="x => x.Custom5" Title="Custom #5" Hidden='layout.IsHidden("Custom5", true)' HiddenChanged='v => layout.SetHidden("Custom5", v)'
+                            Grouping='layout.IsGrouped("Custom5")' GroupingChanged='v => layout.SetGrouped("Custom5", v)' />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="WarehouseStockRow" PageSizeOptions="new[] { 100, 500, 1000, 5000 }" />
+            </PagerContent>
+        </MudDataGrid>
+    }
+    else if (loading)
+    {
+        <p class="text-sm text-slate-500">Memuat stok…</p>
+    }
+</section>
+
+@code {
+    private const string GridName = "barang-per-gudang";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private MudDataGrid<WarehouseStockRow>? grid;
+    private WarehouseStock? data;
+    private WarehouseStockRow? selected;
+    private List<string> racks = [];
+    private bool total, loading, saving;
+    private string search = "", userId = "";
+    private string? error, notice;
+    private readonly GridLayoutState layout = new();
+
+    private IEnumerable<WarehouseStockRow> Shown => data is null ? [] : search.Trim() == "" ? data.Rows : data.Rows.Where(Matches);
+
+    // Semua kata harus ada, di kolom mana pun yang dicari.
+    private bool Matches(WarehouseStockRow row)
+    {
+        var text = $"{row.Kode} {row.Nama} {row.Divisi} {row.Merk} {row.Grup} {row.Ukuran} {row.Barcode1} {row.Barcode2} {row.Barcode3} {row.Barcode4}";
+        return search.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        selected = null;
+        try
+        {
+            data = await Stock.ListAsync(total);
+        }
+        catch (HttpRequestException ex)
+        {
+            data = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    private async Task SetTotal(bool value)
+    {
+        total = value;
+        await Load();
+    }
+
+    private void Open(DataGridRowClickEventArgs<WarehouseStockRow> e)
+    {
+        selected = e.Item;
+        racks = [.. e.Item.Rak];
+    }
+
+    private async Task SaveRacks()
+    {
+        if (saving || selected is null || data is null) return;
+        saving = true;
+        error = null;
+        try
+        {
+            await Stock.SaveRacksAsync(selected.Kode, data.Warehouses.Select((w, i) => new WarehouseRack(w, racks[i])).ToList());
+            selected.Rak.Clear();
+            selected.Rak.AddRange(racks.Select(r => r.Trim()));
+            notice = $"Rak {selected.Kode} disimpan.";
+            selected = null;
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Rak gagal disimpan: {ex.Message}";
+        }
+        saving = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
