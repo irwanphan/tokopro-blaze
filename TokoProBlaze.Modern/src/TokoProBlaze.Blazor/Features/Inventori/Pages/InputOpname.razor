@@ -1,0 +1,326 @@
+@page "/inventori/opname/baru"
+@page "/inventori/opname/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject OpnameApiClient Opnames
+@inject AdjustmentApiClient Adjustments
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi daftar pilihan butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+        <p class="text-sm text-slate-600">Catat hasil hitung fisik. Stok belum berubah sampai selisihnya dibuatkan Koreksi Stok.</p>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        @if (adjustment != "")
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                Sudah dibuat <a class="underline" href="@($"inventori/koreksi/ubah?no={Uri.EscapeDataString(adjustment)}")">Koreksi Stok @adjustment</a>,
+                jadi opname ini tidak bisa diubah atau dihapus.
+            </div>
+        }
+
+        <fieldset class="space-y-3" disabled="@Locked">
+            <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-3">
+                <label class="flex flex-col gap-1">No. Opname
+                    <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" />
+                </label>
+                <label class="flex flex-col gap-1">Tanggal
+                    <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+                </label>
+                <label class="flex flex-col gap-1">Gudang
+                    <select class="@Field" @bind="warehouse" @bind:after="() => dirty = true">
+                        @foreach (var kode in options.Warehouses)
+                        {
+                            <option value="@kode">@kode</option>
+                        }
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1 md:col-span-3">Catatan
+                    <input class="@Field" @bind="remark" @bind:after="() => dirty = true" />
+                </label>
+            </div>
+
+            <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-slate-500">
+                            <th class="w-1/3 py-1">Barang</th>
+                            <th>Hasil hitung</th>
+                            <th class="text-right">Stok sistem</th>
+                            <th class="text-right">Selisih</th>
+                            <th>Catatan item</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in lines)
+                        {
+                            <tr @key="line" class="border-t border-slate-100 align-middle">
+                                <td class="py-1 pr-2">
+                                    <MudAutocomplete T="TransferItemOption" Value="line.Item" ValueChanged="v => ChooseItem(line, v)" Disabled="Locked"
+                                                     SearchFunc="Adjustments.ItemsAsync" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
+                                                     Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
+                                                     MaxItems="30" ResetValueOnEmptyText="true" />
+                                </td>
+                                <td class="pr-2">
+                                    <div class="flex flex-wrap gap-2">
+                                        @for (var i = 0; i < 4; i++)
+                                        {
+                                            var level = i;
+                                            if (line.Info is null || line.Info.Satuan[level] == "") continue;
+                                            <label class="flex items-center gap-1">
+                                                <input type="number" step="any" min="0" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right"
+                                                       value="@Plain(line.Qty[level])" @onchange="e => SetQty(line, level, e)" />
+                                                @line.Info.Satuan[level]
+                                            </label>
+                                        }
+                                    </div>
+                                </td>
+                                <td class="pr-2 text-right whitespace-nowrap">@(line.Info is null ? "" : Units(line.Info, Ready(line)))</td>
+                                <td class="pr-2 text-right whitespace-nowrap">@Difference(line)</td>
+                                <td class="pr-2"><input class="@Field w-full" aria-label="Catatan item" @bind="line.Catatan" @bind:after="() => dirty = true" /></td>
+                                <td class="text-right"><button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Remove(line)">×</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <button type="button" class="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" @onclick="() => lines.Add(new())">+ Baris</button>
+            </div>
+        </fieldset>
+
+        @if (lines.Where(l => l.Item is not null).GroupBy(l => l.Item!.Kode).Any(g => g.Count() > 1))
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                Ada barang yang tertulis lebih dari satu baris. Tiap baris dibandingkan sendiri dengan seluruh stok, jadi koreksinya bisa keliru.
+            </div>
+        }
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            @if (!Locked)
+            {
+                <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan opname</button>
+            }
+            <a href="inventori/opname" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Kembali</a>
+            @if (Editing && !Locked)
+            {
+                @if (dirty)
+                {
+                    <span class="self-center text-slate-500">Simpan dulu sebelum membuat koreksi.</span>
+                }
+                else
+                {
+                    <a class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" href="@($"inventori/koreksi/baru?opname={Uri.EscapeDataString(noForm)}")">Buat Koreksi Stok</a>
+                }
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus opname @noForm? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/opname/ubah", StringComparison.OrdinalIgnoreCase);
+    private bool Locked => adjustment != "";
+    private string Heading => Editing ? $"Stock Opname {No}" : "Stock Opname Baru";
+
+    private TransferOptions? options;
+    private readonly List<OpnameLine> lines = [new()];
+    private DateTime date = DateTime.Today;
+    private string noForm = "", suggested = "", warehouse = "", savedWarehouse = "", remark = "", adjustment = "";
+    private int? versi;
+    private bool saving, confirmDelete, dirty;
+    private string? problem, loadError;
+
+    // Simpan dari halaman "baru" pindah ke "ubah" di komponen yang sama, jadi datanya dimuat di sini.
+    private string? loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Editing ? No ?? "" : "";
+        if (key == loadedFor) return;
+        loadedFor = key;
+        options = null;
+        (loadError, problem, adjustment, remark, versi, dirty, saving, confirmDelete) = (null, null, "", "", null, false, false, false);
+        lines.Clear();
+        lines.Add(new());
+        try
+        {
+            var loaded = await Adjustments.OptionsAsync();
+            if (Editing)
+            {
+                var (stored, error) = await Opnames.LoadAsync(key);
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var draft = stored.Draft;
+                (versi, adjustment) = (stored.Versi, stored.NoKoreksi);
+                (noForm, date, warehouse, remark) = (draft.NoForm, draft.TglForm, draft.KodeGudang, draft.Catatan);
+                savedWarehouse = warehouse;
+                var found = await Adjustments.ItemUnitsAsync(draft.Items.Select(i => i.KodeBarang).Distinct());
+                lines.Clear();
+                for (var index = 0; index < draft.Items.Count; index++)
+                {
+                    var item = draft.Items[index];
+                    var line = new OpnameLine
+                    {
+                        Item = found.FirstOrDefault(o => o.Kode == item.KodeBarang), Catatan = item.Catatan,
+                        Info = (await Opnames.ItemAsync(item.KodeBarang)).Item, RecordedReady = stored.QtyReady[index],
+                    };
+                    (line.Qty[0], line.Qty[1], line.Qty[2], line.Qty[3]) = (item.Qty1, item.Qty2, item.Qty3, item.Qty4);
+                    lines.Add(line);
+                }
+            }
+            else
+            {
+                warehouse = savedWarehouse = loaded.Warehouse;
+                date = DateTime.Today;
+                noForm = suggested = await Opnames.NextNumberAsync(date);
+            }
+
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Plain(decimal value) => value.ToString("0.###", Invariant);
+
+    // Stok sistem tersimpan dipakai selama gudangnya tidak diganti, sama seperti di server.
+    private decimal Ready(OpnameLine line) =>
+        line.RecordedReady is decimal recorded && warehouse == savedWarehouse
+            ? recorded
+            : line.Info?.Stok.FirstOrDefault(s => s.Gudang == warehouse)?.QtyReady ?? 0;
+
+    private static decimal Counted(OpnameLine line) => line.Info is null ? 0 : line.Qty.Select((q, i) => q * line.Info.Isi[i]).Sum();
+
+    private string Difference(OpnameLine line)
+    {
+        if (line.Info is null) return "";
+        var difference = Counted(line) - Ready(line);
+        if (difference == 0) return "sama";
+        return $"{(difference > 0 ? "lebih" : "kurang")} {Units(line.Info, Math.Abs(difference))}";
+    }
+
+    private static string Units(OpnameItem item, decimal quantity)
+    {
+        List<string> parts = [];
+        var sign = quantity < 0 ? "-" : "";
+        var rest = Math.Abs(quantity);
+        for (var level = 0; level < 3; level++)
+        {
+            if (item.Satuan[level] == "" || item.Isi[level] <= 1) continue;
+            var count = Math.Truncate(rest / item.Isi[level]);
+            if (count == 0) continue;
+            parts.Add($"{Plain(count)} {item.Satuan[level]}");
+            rest -= count * item.Isi[level];
+        }
+
+        if (rest != 0 || parts.Count == 0) parts.Add($"{Plain(rest)} {item.Satuan.LastOrDefault(u => u != "")}");
+        return sign + string.Join(" ", parts);
+    }
+
+    private void SetQty(OpnameLine line, int level, ChangeEventArgs e)
+    {
+        line.Qty[level] = decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+        dirty = true;
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, out var value)) return;
+        date = value;
+        dirty = true;
+        if (Editing) return;
+        var next = await Opnames.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    private async Task ChooseItem(OpnameLine line, TransferItemOption? item)
+    {
+        problem = null;
+        dirty = true;
+        line.Item = item;
+        line.Info = null;
+        line.RecordedReady = null;
+        Array.Clear(line.Qty);
+        if (item is null) return;
+        if (lines[^1] == line) lines.Add(new());
+        (line.Info, problem) = await Opnames.ItemAsync(item.Kode);
+    }
+
+    private void Remove(OpnameLine line)
+    {
+        dirty = true;
+        lines.Remove(line);
+        if (lines.Count == 0) lines.Add(new());
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        var items = lines.Where(l => l.Item is not null)
+            .Select(l => new OpnameDraftItem(l.Item!.Kode, l.Qty[0], l.Qty[1], l.Qty[2], l.Qty[3], l.Catatan)).ToList();
+        try
+        {
+            problem = await Opnames.SaveAsync(new OpnameDraft(noForm, date, warehouse, remark, items), versi);
+            if (problem is null)
+            {
+                // Muat ulang dari server: nomor versi dan stok sistem tercatat berasal dari sana.
+                loadedFor = null;
+                var target = $"inventori/opname/ubah?no={Uri.EscapeDataString(noForm)}";
+                if (Editing) await OnParametersSetAsync();
+                else Nav.NavigateTo(target);
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftar opname sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Opnames.DeleteAsync(noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo("inventori/opname");
+    }
+}
