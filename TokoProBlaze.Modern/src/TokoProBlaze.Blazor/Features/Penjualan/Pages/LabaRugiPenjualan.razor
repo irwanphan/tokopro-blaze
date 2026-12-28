@@ -152,23 +152,23 @@
     private string? error, notice;
     private GridLayoutState layout = new();
     private string userId = "";
-    private readonly AggregateDefinition<ProfitRow> sumTerutang = Sum(r => r.Terutang);
-    private readonly AggregateDefinition<ProfitRow> sumJumFJ = Sum(r => r.JumFJ);
-    private readonly AggregateDefinition<ProfitRow> sumJumRJ = Sum(r => r.JumRJ);
-    private readonly AggregateDefinition<ProfitRow> sumTotal = Sum(r => r.Total);
-    private readonly AggregateDefinition<ProfitRow> sumNilai = Sum(r => r.Nilai);
-    private readonly AggregateDefinition<ProfitRow> sumHpp = Sum(r => r.Hpp);
-    private readonly AggregateDefinition<ProfitRow> sumLaba = Sum(r => r.Laba);
-    private static readonly AggregateDefinition<ProfitRow> margin = new()
+    private AggregateDefinition<ProfitRow> sumTerutang => Sum(r => r.Terutang);
+    private AggregateDefinition<ProfitRow> sumJumFJ => Sum(r => r.JumFJ);
+    private AggregateDefinition<ProfitRow> sumJumRJ => Sum(r => r.JumRJ);
+    private AggregateDefinition<ProfitRow> sumTotal => Sum(r => r.Total);
+    private AggregateDefinition<ProfitRow> sumNilai => Sum(r => r.Nilai);
+    private AggregateDefinition<ProfitRow> sumHpp => Sum(r => r.Hpp);
+    private AggregateDefinition<ProfitRow> sumLaba => Sum(r => r.Laba);
+    private AggregateDefinition<ProfitRow> margin => new()
     {
         Type = AggregateType.Custom,
-        CustomAggregate = items => items.Sum(i => i.Nilai) is var value && value != 0 ? (items.Sum(i => i.Laba) / value * 100).ToString("N2", Id) : "",
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return items.Sum(i => i.Nilai) is var value && value != 0 ? (items.Sum(i => i.Laba) / value * 100).ToString("N2", Id) : ""; },
     };
 
-    private static AggregateDefinition<ProfitRow> Sum(Func<ProfitRow, decimal> value) => new()
+    private AggregateDefinition<ProfitRow> Sum(Func<ProfitRow, decimal> value) => new()
     {
         Type = AggregateType.Custom,
-        CustomAggregate = items => $"Σ {items.Sum(value).ToString("#,##0.##", Id)}",
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return $"Σ {items.Sum(value).ToString("#,##0.##", Id)}"; },
     };
 
     // Grup yang tertutup sudah menunjukkan totalnya.
