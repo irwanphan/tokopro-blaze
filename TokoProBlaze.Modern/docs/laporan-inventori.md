@@ -36,3 +36,17 @@ Daftar/Detail Stock Opname, Daftar/Detail Item Used (modul Stock Opname dan Item
 ## Total di bawah tabel
 Total bawah tabel dihitung dari semua baris yang lolos filter, bukan hanya halaman yang tampil
 (`Features/Umum/Services/GridTotals.cs`). Berlaku untuk semua laporan dan daftar yang punya total.
+
+## Stock Opname
+
+Mengikuti `frmStockOpname` desktop. Menu: ikon **Stock Opname** di ribbon Inventori, serta **Daftar Stock Opname** dan **Detail Stock Opname** di menu atas.
+
+- Nomor `O/yy/MM/000001`. Opname hanya mencatat hasil hitung dan stok ready saat itu; stok tidak berubah.
+- **Buat Koreksi Stok** mengisi koreksi dari selisihnya, dipecah per satuan. Satu opname hanya boleh punya satu koreksi, di gudang yang sama.
+- Selama koreksinya masih ada, opname tidak bisa diubah atau dihapus.
+- Koreksi yang berasal dari opname (termasuk yang dibuat di desktop) sekarang bisa diubah dan dihapus di web.
+- Saat opname diubah, stok sistem yang sudah tercatat dipertahankan, kecuali gudangnya diganti.
+- Belum didukung: barang paket, nomor seri, tanggal kedaluwarsa, cetak lembar opname, dan Daftar Stok Selisih.
+
+Diuji di `dbnjalocal_baru`: simpan, ubah, buat koreksi (stok ready menjadi sama dengan hasil hitung), hapus koreksi (stok kembali), hapus opname. Data ujinya sudah dihapus. Belum dibandingkan langsung dengan TokoPro desktop, karena tabel opname di data yang ada masih kosong.
+
