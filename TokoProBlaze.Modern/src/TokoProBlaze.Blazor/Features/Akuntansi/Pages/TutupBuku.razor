@@ -1,0 +1,75 @@
+@page "/pengaturan/tutup-buku"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Posting Tutup Buku</PageTitle>
+
+<section class="max-w-2xl space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Posting Tutup Buku</h1>
+            <p class="text-sm text-slate-600">Di versi web baru bisa melihat status. Tutup buku masih lewat TokoPro lama.</p>
+        </div>
+        <label class="text-sm">Tahun
+            <input type="number" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" min="@status?.TahunAwal" @bind="year" @bind:after="Load" />
+        </label>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (status is not null)
+    {
+        @if (status.BelumTutup.Length == 6)
+        {
+            <p class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                Tutup buku harus berurutan. Bulan paling awal yang belum ditutup: <b>@Month(status.BelumTutup)</b>.
+            </p>
+        }
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="border-b border-slate-300 text-left text-slate-500">
+                    <th>Bulan</th><th>Status</th><th class="text-right">Jurnal</th><th class="text-right">Penerimaan menunggu</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var month in status.Bulan)
+                {
+                    <tr class="border-b border-slate-100 @(month.SebelumAwal ? "text-slate-400" : "")">
+                        <td class="py-1">@Id.DateTimeFormat.GetMonthName(month.Bulan)</td>
+                        <td>@(month.SebelumAwal ? "Sebelum awal periode" : month.Tutup ? "Sudah tutup" : "Terbuka")</td>
+                        <td class="text-right tabular-nums">@month.Jurnal.ToString("N0", Id)</td>
+                        <td class="text-right tabular-nums @(month.Penerimaan > 0 ? "font-semibold text-amber-700" : "")">@month.Penerimaan</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private int year = DateTime.Today.Year;
+    private string? error;
+    private ClosingStatus? status;
+
+    private static string Month(string yyyymm) => $"{Id.DateTimeFormat.GetMonthName(int.Parse(yyyymm[4..]))} {yyyymm[..4]}";
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        error = null;
+        try
+        {
+            status = await Accounting.ClosingStatusAsync(year);
+        }
+        catch (HttpRequestException ex)
+        {
+            status = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+}
