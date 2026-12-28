@@ -1,0 +1,306 @@
+@page "/data-induk/{Slug}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ReferenceApiClient Api
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>@(data?.Title ?? "Data induk")</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">@(data?.Title ?? "Data induk")</h1>
+            <p class="text-sm text-slate-600">Klik baris untuk mengubah atau menghapus.</p>
+        </div>
+        <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-sm text-white disabled:opacity-50" disabled="@(data is null)" @onclick="New">Baru</button>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">@error</div>
+    }
+
+    @if (values is not null && data is not null)
+    {
+        <form class="space-y-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm" @onsubmit="Save">
+            <div class="flex items-center">
+                <span class="font-semibold">@(original is null ? "Baru" : $"Ubah {original}")</span>
+                <button type="button" class="ml-auto px-2 text-slate-500" title="Tutup" @onclick="Close">×</button>
+            </div>
+            <div class="grid gap-3 md:grid-cols-2">
+                @foreach (var field in data.Fields.Where(f => f.Type != "auto"))
+                {
+                    var key = field.Key;
+                    @if (field.Type == "bool")
+                    {
+                        <label class="flex items-center gap-2">
+                            <input type="checkbox" checked="@(values[key] == "1")" @onchange='e => Set(key, e.Value is true ? "1" : "0")' /> @field.Label
+                        </label>
+                    }
+                    else
+                    {
+                        <label class="flex flex-col gap-1">
+                            <span>@field.Label@(field.Required ? " *" : "")</span>
+                            @if (field.Type == "choice")
+                            {
+                                <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value="@values[key]" @onchange='e => Set(key, e.Value?.ToString() ?? "")'>
+                                    <option value="">-- kosong --</option>
+                                    @foreach (var choice in field.Choices)
+                                    {
+                                        <option value="@choice.Value">@choice.Text</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value="@values[key]" maxlength="@(key == "Kode" ? 100 : 255)"
+                                       inputmode="@(field.Type == "number" ? "decimal" : "text")" @onchange='e => Set(key, e.Value?.ToString() ?? "")' />
+                            }
+                            @if (field.Hint != "")
+                            {
+                                <span class="text-xs text-slate-500">@field.Hint</span>
+                            }
+                        </label>
+                    }
+                }
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="submit" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy">Simpan</button>
+                @if (original is not null)
+                {
+                    @if (confirmDelete)
+                    {
+                        <span>Hapus @original?</span>
+                        <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Delete">Ya, hapus</button>
+                        <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+                    }
+                }
+            </div>
+        </form>
+    }
+
+    @if (data is not null)
+    {
+        <MudDataGrid @key="loaded" @ref="grid" T="ReferenceRow" Items="rows" Dense="true" Hover="true" Striped="true"
+                     Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                     SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                     Groupable="true" GroupExpanded="false" RowClick="Open"
+                     ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                     ColumnResizeMode="ResizeMode.Column" HorizontalScrollbar="true">
+            <ToolBarContent>
+                <MudText Typo="Typo.caption">@rows.Count data</MudText>
+                <MudSpacer />
+                @if (notice is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+                }
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+            </ToolBarContent>
+            <Columns>
+                @if (data.Fields.Count > 0)
+                {
+                    <PropertyColumn Property="x => x.F0" Title="@(data.Fields[0].Label)" Hidden='layout.IsHidden("F0")' HiddenChanged='v => layout.SetHidden("F0", v)'
+                                    Grouping='layout.IsGrouped("F0")' GroupingChanged='v => layout.SetGrouped("F0", v)' />
+                }
+                @if (data.Fields.Count > 1)
+                {
+                    <PropertyColumn Property="x => x.F1" Title="@(data.Fields[1].Label)" Hidden='layout.IsHidden("F1")' HiddenChanged='v => layout.SetHidden("F1", v)'
+                                    Grouping='layout.IsGrouped("F1")' GroupingChanged='v => layout.SetGrouped("F1", v)' />
+                }
+                @if (data.Fields.Count > 2)
+                {
+                    <PropertyColumn Property="x => x.F2" Title="@(data.Fields[2].Label)" Hidden='layout.IsHidden("F2")' HiddenChanged='v => layout.SetHidden("F2", v)'
+                                    Grouping='layout.IsGrouped("F2")' GroupingChanged='v => layout.SetGrouped("F2", v)' />
+                }
+                @if (data.Fields.Count > 3)
+                {
+                    <PropertyColumn Property="x => x.F3" Title="@(data.Fields[3].Label)" Hidden='layout.IsHidden("F3")' HiddenChanged='v => layout.SetHidden("F3", v)'
+                                    Grouping='layout.IsGrouped("F3")' GroupingChanged='v => layout.SetGrouped("F3", v)' />
+                }
+                @if (data.Fields.Count > 4)
+                {
+                    <PropertyColumn Property="x => x.F4" Title="@(data.Fields[4].Label)" Hidden='layout.IsHidden("F4")' HiddenChanged='v => layout.SetHidden("F4", v)'
+                                    Grouping='layout.IsGrouped("F4")' GroupingChanged='v => layout.SetGrouped("F4", v)' />
+                }
+                @if (data.Fields.Count > 5)
+                {
+                    <PropertyColumn Property="x => x.F5" Title="@(data.Fields[5].Label)" Hidden='layout.IsHidden("F5")' HiddenChanged='v => layout.SetHidden("F5", v)'
+                                    Grouping='layout.IsGrouped("F5")' GroupingChanged='v => layout.SetGrouped("F5", v)' />
+                }
+                @if (data.Fields.Count > 6)
+                {
+                    <PropertyColumn Property="x => x.F6" Title="@(data.Fields[6].Label)" Hidden='layout.IsHidden("F6")' HiddenChanged='v => layout.SetHidden("F6", v)'
+                                    Grouping='layout.IsGrouped("F6")' GroupingChanged='v => layout.SetGrouped("F6", v)' />
+                }
+                @if (data.Fields.Count > 7)
+                {
+                    <PropertyColumn Property="x => x.F7" Title="@(data.Fields[7].Label)" Hidden='layout.IsHidden("F7")' HiddenChanged='v => layout.SetHidden("F7", v)'
+                                    Grouping='layout.IsGrouped("F7")' GroupingChanged='v => layout.SetGrouped("F7", v)' />
+                }
+                @if (data.Fields.Count > 8)
+                {
+                    <PropertyColumn Property="x => x.F8" Title="@(data.Fields[8].Label)" Hidden='layout.IsHidden("F8")' HiddenChanged='v => layout.SetHidden("F8", v)'
+                                    Grouping='layout.IsGrouped("F8")' GroupingChanged='v => layout.SetGrouped("F8", v)' />
+                }
+                @if (data.Fields.Count > 9)
+                {
+                    <PropertyColumn Property="x => x.F9" Title="@(data.Fields[9].Label)" Hidden='layout.IsHidden("F9")' HiddenChanged='v => layout.SetHidden("F9", v)'
+                                    Grouping='layout.IsGrouped("F9")' GroupingChanged='v => layout.SetGrouped("F9", v)' />
+                }
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="ReferenceRow" PageSizeOptions="new[] { 50, 100, 500 }" />
+            </PagerContent>
+        </MudDataGrid>
+    }
+</section>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+
+    private MudDataGrid<ReferenceRow>? grid;
+    private ReferenceList? data;
+    private List<ReferenceRow> rows = [];
+    private Dictionary<string, string>? values;
+    private string? original, error, notice;
+    private bool confirmDelete, busy;
+    private string current = "", userId = "";
+    private int loaded;
+    private GridLayoutState layout = new();
+
+    private string GridName => $"data-induk-{current}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (current == Slug) return;
+        current = Slug;
+        data = null;
+        error = notice = null;
+        Close();
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout = new();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        var slug = current;
+        try
+        {
+            var list = await Api.ListAsync(slug);
+            if (slug != current) return;
+            data = list;
+            rows = list.Rows.Select(row => new ReferenceRow(list.Fields.Select(f => Display(f, row.GetValueOrDefault(f.Key, ""))).ToList(), row)).ToList();
+            layout.Use(await Layouts.LoadAsync(userId, GridName));
+            loaded++;
+        }
+        catch (HttpRequestException ex)
+        {
+            data = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Display(ReferenceField field, string value) => field.Type switch
+    {
+        "bool" => value == "1" ? "Ya" : "",
+        "choice" => field.Choices.FirstOrDefault(c => c.Value == value)?.Text ?? value,
+        _ => value,
+    };
+
+    private void New()
+    {
+        original = null;
+        confirmDelete = false;
+        error = null;
+        values = data!.Fields.ToDictionary(f => f.Key, f => f.Default);
+    }
+
+    private void Open(DataGridRowClickEventArgs<ReferenceRow> e)
+    {
+        original = e.Item.Values["Kode"];
+        confirmDelete = false;
+        error = null;
+        values = new(e.Item.Values);
+    }
+
+    private void Close()
+    {
+        values = null;
+        original = null;
+        confirmDelete = false;
+    }
+
+    private void Set(string key, string value)
+    {
+        values![key] = value;
+
+        // Grup: akun barang dan akun servis saling menggantikan, seperti di desktop.
+        if (current != "grup" || value == "" || !key.StartsWith("KodeAkun")) return;
+        var service = key.EndsWith("Servis");
+        foreach (var other in values.Keys.Where(k => k.StartsWith("KodeAkun") && k.EndsWith("Servis") != service).ToList())
+        {
+            values[other] = "";
+        }
+    }
+
+    private async Task Save()
+    {
+        if (busy || values is null) return;
+        busy = true;
+        error = await Api.SaveAsync(current, new ReferenceSave(original, values));
+        if (error is null)
+        {
+            Close();
+            await Load();
+            notice = "Disimpan.";
+        }
+        busy = false;
+    }
+
+    private async Task Delete()
+    {
+        if (busy || original is null) return;
+        busy = true;
+        error = await Api.DeleteAsync(current, original);
+        confirmDelete = false;
+        if (error is null)
+        {
+            Close();
+            await Load();
+            notice = "Dihapus.";
+        }
+        busy = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (grid is not null && data is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
