@@ -7,6 +7,22 @@ import { defaultLayout } from './template.js';
 const plugins = { Text: text, Table: table, Line: line, Rectangle: rectangle, Image: image, QR: barcodes.qrcode };
 const tableOf = (template) => template.schemas.flat().find((s) => s.type === 'table');
 
+// Bukti penitipan dicetak satu lembar (atau lebih) per pelanggan.
+const amount = (value) => Number(String(value).replaceAll('.', '').replace(',', '.')) || 0;
+function perCustomer({ header, items }) {
+  const groups = Map.groupBy(items, (item) => item.KodePelanggan);
+  return [...groups.values()].map((rows) => ({
+    header: {
+      ...header,
+      NamaPelanggan: rows[0].NamaPelanggan ?? '',
+      AlamatPelanggan: rows[0].AlamatPelanggan ?? '',
+      JumlahNota: String(rows.length),
+      TotalNET: rows.reduce((sum, row) => sum + amount(row.JumlahPiutang), 0).toLocaleString('id-ID'),
+    },
+    items: rows.map((row, i) => ({ ...row, NoItem: String(i + 1) })),
+  }));
+}
+
 // Menulis daftar kolom ke schema tabel pdfme.
 function applyColumns(template, columns) {
   const target = tableOf(template);
@@ -52,15 +68,20 @@ export function create(container, savedJson, documentId) {
     applyColumns(layout.template, layout.columns);
   }
 
-  async function buildPdf({ header, items }) {
+  async function buildPdf(data) {
     pull();
+    const pages = documentId === 'bukti-titip' ? perCustomer(data) : [data];
+    return generate({ template: layout.template, inputs: pages.map(toInput), plugins });
+  }
+
+  function toInput({ header, items }) {
     const rows = items.map((item) => layout.columns.map((c) => item[c.tag] ?? ''));
     const target = tableOf(layout.template);
     // pdfme menjalankan JSON.parse pada nilai yang mirip angka, sehingga "25.000"
     // tercetak 25. Dikirim sebagai string JSON supaya kembali persis seperti aslinya.
     const input = Object.fromEntries(Object.entries(header).map(([key, value]) => [key, JSON.stringify(value)]));
     if (target) input[target.name] = JSON.stringify(rows);
-    return generate({ template: layout.template, inputs: [input], plugins });
+    return input;
   }
 
   const release = () => { urls.forEach(URL.revokeObjectURL); urls = []; };
