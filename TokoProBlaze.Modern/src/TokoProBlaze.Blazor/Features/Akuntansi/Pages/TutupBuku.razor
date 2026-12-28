@@ -8,7 +8,7 @@
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-2xl font-semibold text-slate-900">Posting Tutup Buku</h1>
-            <p class="text-sm text-slate-600">Posting ulang satu bulan lalu menguncinya. Pembatalan tutup buku masih lewat TokoPro lama.</p>
+            <p class="text-sm text-slate-600">Posting ulang satu bulan lalu menguncinya, atau membuka kembali bulan tutup yang terakhir.</p>
         </div>
         <label class="text-sm">Tahun
             <input type="number" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" min="@status?.TahunAwal" @bind="year" @bind:after="Load" />
@@ -48,11 +48,30 @@
                         Tutup Buku @Month(status.BelumTutup)
                     </button>
                 }
-                @if (message is not null)
-                {
-                    <p class="text-sm text-emerald-700">@message</p>
-                }
             </div>
+        }
+        @if (message is not null)
+        {
+            <p class="text-sm text-emerald-700">@message</p>
+        }
+        @if (status.TerakhirTutup.Length == 6 && !running)
+        {
+            @if (cancelling)
+            {
+                <div class="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm">
+                    <p>Batalkan tutup buku <b>@Month(status.TerakhirTutup)</b>? Transaksi bulan itu bisa diubah lagi. Jurnal tidak diubah.</p>
+                    <div class="mt-2 flex gap-2">
+                        <button class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="CancelMonth">Ya, batalkan</button>
+                        <button class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => cancelling = false">Tidak</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <button class="rounded-lg border border-rose-300 px-3 py-1.5 text-sm text-rose-700" @onclick="() => cancelling = true">
+                    Batalkan Tutup Buku @Month(status.TerakhirTutup)
+                </button>
+            }
         }
         <table class="w-full text-sm">
             <thead>
@@ -81,8 +100,27 @@
     private string? error;
     private ClosingStatus? status;
     private bool confirming;
+    private bool cancelling;
     private bool running;
     private string? message;
+
+    private async Task CancelMonth()
+    {
+        var period = status!.TerakhirTutup;
+        (cancelling, message, error) = (false, null, null);
+        string? failure;
+        try
+        {
+            failure = await Accounting.CancelClosingAsync(int.Parse(period[..4]), int.Parse(period[4..]));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            failure = $"Jawaban tidak diterima: {ex.Message}. Periksa status bulan sebelum mengulang.";
+        }
+        await Load();
+        if (failure is null) message = $"Tutup buku {Month(period)} dibatalkan.";
+        else error = failure;
+    }
 
     private async Task CloseMonth()
     {
