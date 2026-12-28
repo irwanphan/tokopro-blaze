@@ -18,3 +18,15 @@ public sealed record Ledger(List<LedgerAccount> Accounts, bool Dipotong);
 
 public sealed record ClosingMonth(int Bulan, bool SebelumAwal, bool Tutup, int Jurnal, int Penerimaan);
 public sealed record ClosingStatus(int Tahun, int TahunAwal, string BelumTutup, string TerakhirTutup, List<ClosingMonth> Bulan);
+
+
+public sealed record CashAmount(decimal Kas, decimal Bank, decimal Total);
+/// <param name="Rincian">Baris rincian per akun; tidak ikut dijumlahkan.</param>
+/// <param name="SetelahJumlah">TokoPro lama mencetaknya di bawah baris jumlah, walau tetap ikut terjumlah (transfer rekening).</param>
+public sealed record CashLine(string Uraian, bool Rincian, CashAmount Jumlah, bool SetelahJumlah = false);
+public sealed record CashFlow(CashAmount Awal, List<CashLine> Masuk, CashAmount TotalMasuk,
+    List<CashLine> Keluar, CashAmount TotalKeluar, CashAmount Akhir);
+
+/// <param name="Jenis">0 akun, 1 modal awal, 2 subtotal, 3 modal akhir.</param>
+public sealed record EquityRow(string Kode, string Nama, decimal Jumlah, int Jenis);
+public sealed record EquityChanges(List<EquityRow> Rows);
