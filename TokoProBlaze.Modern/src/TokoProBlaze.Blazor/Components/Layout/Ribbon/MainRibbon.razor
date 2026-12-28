@@ -8,7 +8,7 @@
         <div class="flex items-center gap-2">
             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-500 text-sm font-bold" title="TokoProBlaze">$</span>
             <div class="hidden items-center gap-0.5 border-l border-white/15 pl-2 md:flex">
-                <RibbonToolbarIcon Label="Keamanan" Icon="@RibbonIcons.Shield" />
+                <TopMenu Label="Informasi" Icon="@RibbonIcons.Shield" Items="Information" />
                 <RibbonToolbarIcon Label="Paket" Icon="@RibbonIcons.Package" />
                 <TopMenu Label="Daftar" Icon="@RibbonIcons.List" Items="Lists" />
                 <TopMenu Label="Laporan" Icon="@RibbonIcons.Chart" Items="Reports" />
@@ -74,6 +74,31 @@
     [
         ("inventori", "Inventori"), ("penjualan", "Penjualan"), ("pembelian", "Pembelian"), ("keuangan", "Keuangan"),
         ("aset", "Aset Tetap"), ("akuntansi", "Akuntansi"), ("pajak", "Pajak"),
+    ];
+
+    private static readonly TopMenu.Item[] Information =
+    [
+        new("Info Perusahaan"),
+        new("User & Hak Akses"),
+        new("Preferensi"),
+        new("Informasi Pelengkap", Heading: true, Line: true),
+        new("Divisi", "data-induk/divisi", Level: 1),
+        new("Merk", "data-induk/merk", Level: 1),
+        new("Grup", "data-induk/grup", Level: 1),
+        new("Gudang", "data-induk/gudang", Level: 1),
+        new("Kode Harga", "data-induk/kode-harga", Level: 1),
+        new("Tipe Pelanggan", "data-induk/tipe-pelanggan", Level: 1, Line: true),
+        new("Area Pelanggan", "data-induk/area-pelanggan", Level: 1),
+        new("Rute Pelanggan", "data-induk/rute-pelanggan", Level: 1),
+        new("Salesman", "data-induk/salesman", Level: 1, Line: true),
+        new("Kolektor", "data-induk/kolektor", Level: 1),
+        new("Jasa Pengiriman", "data-induk/jasa-pengiriman", Level: 1),
+        new("Pajak", "data-induk/pajak", Level: 1, Line: true),
+        new("Syarat Bayar", "data-induk/syarat-bayar", Level: 1),
+        new("Kartu EDC", "data-induk/kartu-edc", Level: 1, Line: true),
+        new("Saldo Awal", Line: true),
+        new("Setting Periode"),
+        new("Berkas Perusahaan", Line: true),
     ];
 
     private static readonly TopMenu.Item[] Lists =
