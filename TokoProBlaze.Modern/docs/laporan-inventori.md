@@ -46,7 +46,9 @@ Mengikuti `frmStockOpname` desktop. Menu: ikon **Stock Opname** di ribbon Invent
 - Selama koreksinya masih ada, opname tidak bisa diubah atau dihapus.
 - Koreksi yang berasal dari opname (termasuk yang dibuat di desktop) sekarang bisa diubah dan dihapus di web.
 - Saat opname diubah, stok sistem yang sudah tercatat dipertahankan, kecuali gudangnya diganti.
-- Belum didukung: barang paket, nomor seri, tanggal kedaluwarsa, cetak lembar opname, dan Daftar Stok Selisih.
+- Belum didukung: barang paket, nomor seri, tanggal kedaluwarsa, dan cetak lembar opname.
 
-Diuji di `dbnjalocal_baru`: simpan, ubah, buat koreksi (stok ready menjadi sama dengan hasil hitung), hapus koreksi (stok kembali), hapus opname. Data ujinya sudah dihapus. Belum dibandingkan langsung dengan TokoPro desktop, karena tabel opname di data yang ada masih kosong.
+"Daftar Stok Selisih" sengaja tidak dibuat: di kode TokoPro desktop tombolnya dideklarasikan tetapi tidak dipasang di menu dan tidak punya aksi.
+
+Diuji di `dbnjalocal_baru`: simpan, ubah, buat koreksi (stok ready menjadi sama dengan hasil hitung), hapus koreksi (stok kembali), hapus opname. Data ujinya sudah dihapus. Dibandingkan dengan desktop (`O/26/12/000001` dan koreksinya `K/26/12/000002`, 3 barang satu satuan): isi tabel opname, koreksi, dan stok sama; yang beda hanya nomor versi (sisa uji sebelumnya), jam, dan nama komputer di log. Barang bersatuan bertingkat belum dibandingkan dengan desktop.
 
