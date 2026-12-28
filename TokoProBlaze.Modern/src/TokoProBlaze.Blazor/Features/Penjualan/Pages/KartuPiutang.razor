@@ -105,10 +105,10 @@
     private GridLayoutState layout = new();
     private string userId = "";
 
-    private static AggregateDefinition<ReceivableCardRow> Sum(Func<ReceivableCardRow, decimal> value) => new()
+    private AggregateDefinition<ReceivableCardRow> Sum(Func<ReceivableCardRow, decimal> value) => new()
     {
         Type = AggregateType.Custom,
-        CustomAggregate = items => $"Σ {items.Sum(value).ToString("#,##0.##", Id)}",
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return $"Σ {items.Sum(value).ToString("#,##0.##", Id)}"; },
     };
 
     private List<ReceivableCardRow> rows = [];
