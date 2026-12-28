@@ -10,8 +10,8 @@ public sealed class TaxInvoiceApiClient(HttpClient httpClient)
     private sealed record ErrorResponse(string Message);
     private sealed record Saved(int Count);
 
-    public async Task<(List<TaxInvoiceRow>? Rows, string? Error)> ListAsync(int year, int month) =>
-        await ReadAsync<List<TaxInvoiceRow>>(await httpClient.GetAsync($"{Api}?year={year}&month={month}"));
+    public async Task<(List<TaxInvoiceRow>? Rows, string? Error)> ListAsync(int year, int month, bool input) =>
+        await ReadAsync<List<TaxInvoiceRow>>(await httpClient.GetAsync($"{Api}?year={year}&month={month}&input={(input ? "true" : "false")}"));
 
     public async Task<string?> SaveAsync(TaxInvoiceSave save) =>
         (await ReadAsync<Saved>(await httpClient.PostAsJsonAsync($"{Api}/save", save))).Error;
