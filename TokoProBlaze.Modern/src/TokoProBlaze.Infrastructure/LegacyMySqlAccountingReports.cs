@@ -19,6 +19,17 @@ public sealed record BalanceSheet(List<BalanceRow> Rows, decimal TotalAktiva, de
 public sealed record ProfitRow(string KodeLR, string NamaLR, string Label, string Kode, string Nama, decimal Jumlah);
 public sealed record ProfitLoss(List<ProfitRow> Rows);
 
+public sealed record CashAmount(decimal Kas, decimal Bank, decimal Total);
+/// <param name="Rincian">Baris rincian per akun; tidak ikut dijumlahkan.</param>
+/// <param name="SetelahJumlah">TokoPro lama mencetaknya di bawah baris jumlah, walau tetap ikut terjumlah (transfer rekening).</param>
+public sealed record CashLine(string Uraian, bool Rincian, CashAmount Jumlah, bool SetelahJumlah = false);
+public sealed record CashFlow(CashAmount Awal, List<CashLine> Masuk, CashAmount TotalMasuk,
+    List<CashLine> Keluar, CashAmount TotalKeluar, CashAmount Akhir);
+
+/// <param name="Jenis">0 akun, 1 modal awal, 2 subtotal, 3 modal akhir.</param>
+public sealed record EquityRow(string Kode, string Nama, decimal Jumlah, int Jenis);
+public sealed record EquityChanges(List<EquityRow> Rows);
+
 public sealed record LedgerLine(DateTime? Tanggal, string Ref, string Keterangan, decimal Debet, decimal Kredit, decimal Saldo);
 public sealed record LedgerAccount(string Kode, string Nama, decimal SaldoAwal, decimal Debet, decimal Kredit, decimal SaldoAkhir, List<LedgerLine> Lines);
 public sealed record Ledger(List<LedgerAccount> Accounts, bool Dipotong);
@@ -205,6 +216,132 @@ public sealed class LegacyMySqlAccountingReports(string connectionString)
         }
 
         return new Ledger(accounts, cut);
+    }
+
+    private static readonly Dictionary<string, string> FormNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["K"] = "Koreksi Stok", ["U"] = "Item Used", ["NB"] = "Penukaran Barang", ["R"] = "Assembling", ["KN"] = "Konsinyasi",
+        ["RN"] = "Retur Konsinyasi", ["FJ"] = "Faktur Penjualan", ["KB"] = "Pengiriman Barang", ["RJ"] = "Retur Penjualan",
+        ["FB"] = "Faktur Pembelian", ["TB"] = "Penerimaan Barang", ["RB"] = "Retur Pembelian", ["SP"] = "Sampel Produk",
+        ["TR"] = "Transfer Rekening", ["LJ"] = "Pelunasan Piutang", ["LB"] = "Pelunasan Hutang", ["KK"] = "Pengeluaran Lainnya",
+        ["KM"] = "Penerimaan Lainnya", ["DP"] = "Down Payment", ["ROV"] = "Refund Overpay", ["CN"] = "Credit Note",
+        ["DN"] = "Debet Note", ["BG"] = "Giro Cek", ["SVJ"] = "Servis Pelanggan", ["SVB"] = "Servis Pemasok",
+        ["TA"] = "Perolehan Aset", ["KA"] = "Pelepasan Aset", ["JU"] = "Jurnal Umum",
+    };
+
+    /// <summary>Arus kas dan bank (akun 1000 dan 1001), rumusnya dari Lap_ArusKas tanpa pemisahan cabang.</summary>
+    public async Task<CashFlow> CashFlowAsync(DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        var period = new Dictionary<string, object?> { ["dari"] = from.Date, ["sampai"] = to.Date };
+        CashAmount Amount(Dictionary<string, object> r) => new(Number(r["Kas"]), Number(r["Bank"]), Number(r["Total"]));
+        static CashAmount Sum(IEnumerable<CashAmount> items) =>
+            items.Aggregate(new CashAmount(0, 0, 0), (a, b) => new CashAmount(a.Kas + b.Kas, a.Bank + b.Bank, a.Total + b.Total));
+
+        const string CashAccount = "(i.KodeAkun LIKE '1000%' OR i.KodeAkun LIKE '1001%') AND i.KodeAkun IN (SELECT Kode FROM tbakun)";
+        var opening = Amount((await work.Row($"""
+            SELECT SUM(IF(i.KodeAkun LIKE '1000%', i.DebetIDR-i.KreditIDR, 0)) Kas,
+                   SUM(IF(i.KodeAkun LIKE '1001%', i.DebetIDR-i.KreditIDR, 0)) Bank, SUM(i.DebetIDR-i.KreditIDR) Total
+            FROM tbju j JOIN tbju_item i ON i.NoForm=j.NoForm
+            WHERE j.TglForm<@dari AND {CashAccount}
+            """, period))!);
+
+        // Per jenis transaksi: debet adalah uang masuk, kredit uang keluar.
+        var journals = await work.Rows($"""
+            SELECT MID(j.NoForm,1,INSTR(j.NoForm,'/')-1) Tipe, MAX(INSTR(j.NoForm,'HISTBALANCE')>0) Histori,
+                   SUM(IF(i.KodeAkun LIKE '1000%', i.DebetIDR, 0)) KasMasuk, SUM(IF(i.KodeAkun LIKE '1001%', i.DebetIDR, 0)) BankMasuk, SUM(i.DebetIDR) Masuk,
+                   SUM(IF(i.KodeAkun LIKE '1000%', i.KreditIDR, 0)) KasKeluar, SUM(IF(i.KodeAkun LIKE '1001%', i.KreditIDR, 0)) BankKeluar, SUM(i.KreditIDR) Keluar
+            FROM tbju j JOIN tbju_item i ON i.NoForm=j.NoForm
+            WHERE j.TglForm>=@dari AND j.TglForm<=@sampai AND {CashAccount}
+            GROUP BY 1
+            """, period);
+        string Name(Dictionary<string, object> r) =>
+            FormNames.GetValueOrDefault(Text(r["Tipe"])) ?? (Number(r["Histori"]) != 0 ? "Historical Balance" : "-----");
+
+        // Rincian per akun untuk penerimaan dan pengeluaran lain, dibagi menurut porsi pembayaran lewat kas atau bank.
+        async Task<List<(string Order, CashLine Line)>> Other(string table, string order)
+        {
+            static string Part(string account) =>
+                $"SUM(IF(t.KodeAkunVia1 LIKE '{account}%', i.Jumlah*t.JumlahVia1/t.TotalNET, 0)" +
+                $"+IF(t.KodeAkunVia2 LIKE '{account}%', i.Jumlah*t.JumlahVia2/t.TotalNET, 0)" +
+                $"-IF(t.KodeAkunSaldo LIKE '{account}%', i.Jumlah*t.JumlahSaldo/t.TotalNET, 0))";
+            var rows = await work.Rows($"""
+                SELECT a.Nama, {Part("1000")} Kas, {Part("1001")} Bank, SUM(i.Jumlah) Total
+                FROM {table} t JOIN {table}_item i ON i.NoForm=t.NoForm JOIN tbakun a ON a.Kode=i.KodeAkun
+                WHERE t.TglForm>=@dari AND t.TglForm<=@sampai
+                  AND (t.KodeAkunVia1 LIKE '1000%' OR t.KodeAkunVia1 LIKE '1001%' OR t.KodeAkunVia2 LIKE '1000%' OR t.KodeAkunVia2 LIKE '1001%')
+                GROUP BY i.KodeAkun
+                """, period);
+            return rows.Where(r => Number(r["Total"]) != 0)
+                .Select(r => (order, new CashLine(Text(r["Nama"]), true, Amount(r)))).ToList();
+        }
+
+        async Task<List<(string Order, CashLine Line)>> Transfer(string account, string via, string amount, string order, string suffix)
+        {
+            var rows = await work.Rows($"""
+                SELECT CONCAT(a.Nama, '{suffix}') Nama, SUM(IF(t.{via} LIKE '1000%', t.{amount}, 0)) Kas,
+                       SUM(IF(t.{via} LIKE '1001%', t.{amount}, 0)) Bank,
+                       SUM(IF(t.{via} LIKE '1000%' OR t.{via} LIKE '1001%', t.{amount}, 0)) Total
+                FROM tbtransferrek t JOIN tbakun a ON a.Kode=t.{account}
+                WHERE t.TglForm>=@dari AND t.TglForm<=@sampai AND (t.{via} LIKE '1000%' OR t.{via} LIKE '1001%')
+                GROUP BY t.{account}
+                """, period);
+            return rows.Where(r => Number(r["Total"]) != 0)
+                .Select(r => (order, new CashLine(Text(r["Nama"]), true, Amount(r)))).ToList();
+        }
+
+        // Urutan baris mengikuti kolom urut pada query lama.
+        static List<CashLine> Ordered(List<(string Order, CashLine Line)> lines, string totalOrder) => lines
+            .OrderBy(l => l.Order, StringComparer.Ordinal).ThenBy(l => l.Line.Uraian, StringComparer.OrdinalIgnoreCase)
+            .Select(l => l.Line with { SetelahJumlah = string.CompareOrdinal(l.Order, totalOrder) > 0 }).ToList();
+
+        var moneyIn = journals.Where(r => Number(r["Masuk"]) != 0).Select(r => (
+            Order: Text(r["Tipe"]).ToUpperInvariant() switch { "FJ" or "KB" or "LJ" => "102", "KM" => "103", "TR" => "198", _ => "109" },
+            Line: new CashLine(Name(r), false, new CashAmount(Number(r["KasMasuk"]), Number(r["BankMasuk"]), Number(r["Masuk"]))))).ToList();
+        moneyIn.AddRange(await Other("tbkasmasuk", "104"));
+        moneyIn.AddRange(await Transfer("KodeAkunPotongDiterima", "KodeAkunTuju", "PotongDiterima", "199", " (pemotongan)"));
+
+        var moneyOut = journals.Where(r => Number(r["Keluar"]) != 0).Select(r => (
+            Order: Text(r["Tipe"]).ToUpperInvariant() switch { "FB" or "TB" or "LB" => "210", "KK" => "211", "TR" => "298", _ => "219" },
+            Line: new CashLine(Name(r), false, new CashAmount(Number(r["KasKeluar"]), Number(r["BankKeluar"]), Number(r["Keluar"]))))).ToList();
+        moneyOut.AddRange(await Other("tbkaskeluar", "212"));
+        moneyOut.AddRange(await Transfer("KodeAkunBiayaTransfer", "KodeAkunVia_BiayaTransfer", "BiayaTransfer", "299", ""));
+        moneyOut.AddRange(await Transfer("KodeAkunBiayaDiterima", "KodeAkunVia_BiayaDiterima", "BiayaDiterima", "299b", ""));
+
+        var totalIn = Sum(moneyIn.Where(l => !l.Line.Rincian).Select(l => l.Line.Jumlah));
+        var totalOut = Sum(moneyOut.Where(l => !l.Line.Rincian).Select(l => l.Line.Jumlah));
+        var closing = new CashAmount(opening.Kas + totalIn.Kas - totalOut.Kas,
+            opening.Bank + totalIn.Bank - totalOut.Bank, opening.Total + totalIn.Total - totalOut.Total);
+        return new CashFlow(opening, Ordered(moneyIn, "110"), totalIn, Ordered(moneyOut, "220"), totalOut, closing);
+    }
+
+    /// <summary>Perubahan modal satu bulan (0 = satu tahun), rumusnya dari Lap_PerubahanModal tanpa pemisahan cabang.</summary>
+    public async Task<EquityChanges> EquityChangesAsync(int year, int month, CancellationToken cancellationToken = default)
+    {
+        var from = new DateTime(year, month == 0 ? 1 : month, 1);
+        var books = await ReadAsync(from, from.AddMonths(month == 0 ? 12 : 1).AddDays(-1), cancellationToken);
+        var current = books.Equity(n => n.StartsWith("LABA") && !n.Contains("TAHAN"));
+        var retained = books.Equity(n => n.StartsWith("LABA") && n.Contains("TAHAN"));
+        // Kredit dikurangi debet, supaya modal bernilai positif.
+        var income = -books.Accounts.Where(a => a.LabaRugi).Sum(a => books.Of(a.Kode).End);
+        var equity = books.Accounts.Where(a => a.Tipe == "05" && !a.Induk).ToList();
+        var capital = equity.Where(a => !Under(a.Kode, current) && !Under(a.Kode, retained)).ToList();
+
+        var rows = new List<EquityRow>();
+        if (capital.Count > 0)
+            rows.Add(new EquityRow("", "MODAL AWAL", -capital.Sum(a => books.Of(a.Kode).Before), 1));
+        var changed = capital.Where(a => books.Of(a.Kode).During != 0).ToList();
+        rows.AddRange(changed.Select(a => new EquityRow(a.Kode, a.Nama, -books.Of(a.Kode).During, 0)));
+        if (changed.Count > 0)
+            rows.Add(new EquityRow("", "", -capital.Sum(a => books.Of(a.Kode).End), 2));
+        rows.AddRange(equity.Where(a => Under(a.Kode, current))
+            .Select(a => new EquityRow(a.Kode, a.Nama, -books.Of(a.Kode).End + income, 0)));
+        rows.AddRange(equity.Where(a => Under(a.Kode, retained) && books.Balances.ContainsKey(a.Kode))
+            .Select(a => new EquityRow(a.Kode, a.Nama, -books.Of(a.Kode).End, 0)));
+        var end = from.AddMonths(month == 0 ? 12 : 1).AddDays(-1);
+        rows.Add(new EquityRow("", $"MODAL per {end.ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("id-ID"))}",
+            -equity.Sum(a => books.Of(a.Kode).End) + income, 3));
+        return new EquityChanges(rows);
     }
 
     /// <summary>Hanya membaca; TokoPro lama juga menambah baris tbtutupbuku saat layarnya dibuka, ini tidak.</summary>
