@@ -1,0 +1,120 @@
+@page "/akuntansi/buku-besar"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Buku Besar</PageTitle>
+
+<ReportShell Title="Buku Besar" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+        <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+        <label>Akun
+            <select class="max-w-56 rounded-lg border border-slate-300 px-2 py-1.5" @bind="first" @bind:after="() => last = first">
+                @foreach (var account in accounts)
+                {
+                    <option value="@account.Kode">@account.Kode @account.Nama</option>
+                }
+            </select>
+        </label>
+        <label>s/d
+            <select class="max-w-56 rounded-lg border border-slate-300 px-2 py-1.5" @bind="last">
+                @foreach (var account in accounts)
+                {
+                    <option value="@account.Kode">@account.Kode @account.Nama</option>
+                }
+            </select>
+        </label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            @if (report.Dipotong)
+            {
+                <p class="text-sm text-amber-700">Baris terlalu banyak, hanya 5.000 pertama yang tampil. Persempit tanggal atau akunnya.</p>
+            }
+            @if (report.Accounts.Count == 0)
+            {
+                <p class="text-sm text-slate-600">Tidak ada mutasi pada periode dan akun ini.</p>
+            }
+            @foreach (var account in report.Accounts)
+            {
+                <table class="w-full text-sm" @key="account.Kode">
+                    <thead>
+                        <tr><th colspan="6" class="pt-3 text-left text-base">@account.Kode @account.Nama</th></tr>
+                        <tr class="border-b border-slate-300 text-left text-slate-500">
+                            <th class="w-24">Tanggal</th><th class="w-44">No. Bukti</th><th>Keterangan</th>
+                            <th class="w-32 text-right">Debet</th><th class="w-32 text-right">Kredit</th><th class="w-36 text-right">Saldo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-b border-slate-100 text-slate-600"><td colspan="5">Saldo awal</td><td class="text-right tabular-nums">@account.SaldoAwal.ToString("N0", Id)</td></tr>
+                        @foreach (var line in account.Lines)
+                        {
+                            <tr class="border-b border-slate-100 align-top">
+                                <td>@line.Tanggal?.ToString("dd/MM/yyyy")</td>
+                                <td>@line.Ref</td>
+                                <td>@line.Keterangan</td>
+                                <td class="text-right tabular-nums">@Money(line.Debet)</td>
+                                <td class="text-right tabular-nums">@Money(line.Kredit)</td>
+                                <td class="text-right tabular-nums">@line.Saldo.ToString("N0", Id)</td>
+                            </tr>
+                        }
+                        <tr class="border-t-2 border-slate-400 font-semibold">
+                            <td colspan="3">Jumlah</td>
+                            <td class="text-right tabular-nums">@account.Debet.ToString("N0", Id)</td>
+                            <td class="text-right tabular-nums">@account.Kredit.ToString("N0", Id)</td>
+                            <td class="text-right tabular-nums">@account.SaldoAkhir.ToString("N0", Id)</td>
+                        </tr>
+                    </tbody>
+                </table>
+            }
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private DateTime from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime to = DateTime.Today;
+    private List<AccountOption> accounts = [];
+    private string first = "";
+    private string last = "";
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private Ledger? report;
+
+    private static string Money(decimal value) => value == 0 ? "" : value.ToString("N0", Id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            accounts = await Accounting.AccountsAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+            return;
+        }
+        first = last = accounts.FirstOrDefault()?.Kode ?? "";
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.LedgerAsync(from, to, first, last);
+            period = $"{from:dd/MM/yyyy} sampai {to:dd/MM/yyyy}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
