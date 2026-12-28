@@ -90,10 +90,10 @@
 @code {
     private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
 
-    private readonly AggregateDefinition<PurchaseInvoiceRow> totalSum = new()
+    private AggregateDefinition<PurchaseInvoiceRow> totalSum => new()
     {
         Type = AggregateType.Custom,
-        CustomAggregate = items => $"Σ {items.Sum(i => i.TotalNet ?? 0).ToString("N0", Id)}",
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return $"Σ {items.Sum(i => i.TotalNet ?? 0).ToString("N0", Id)}"; },
     };
 
     private MudDataGrid<PurchaseInvoiceRow>? grid;
