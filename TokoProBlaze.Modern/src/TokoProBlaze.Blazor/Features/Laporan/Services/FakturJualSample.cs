@@ -42,7 +42,9 @@ public static class FakturJualSample
         new("KodeGrup", "Grup", true),
     ];
 
-    public static string SpellOut(long amount) => $"{Terbilang(amount).Trim()} rupiah";
+    // Total daftar penagihan bisa negatif bila isinya lebih banyak retur.
+    public static string SpellOut(long amount) =>
+        amount < 0 ? $"minus {SpellOut(-amount)}" : $"{Terbilang(amount).Trim()} rupiah";
 
     /// <summary>Mengisi keterangan "dicetak oleh" pada saat hasil dibuat.</summary>
     public static void StampPrint(ReportData data, string printedBy, DateTime now)
