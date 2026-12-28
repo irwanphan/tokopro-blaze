@@ -25,6 +25,48 @@ public sealed class LegacyMySqlClosingWriter(string connectionString)
         }
     }
 
+    /// <summary>Buka kembali bulan yang sudah tutup. Hanya mencabut kunci; jurnal dan HPP tidak diubah.</summary>
+    public async Task CancelAsync(int year, int month, string userId, string workstation, CancellationToken cancellationToken = default)
+    {
+        var first = new DateOnly(year, month, 1);
+        var name = first.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("id-ID"));
+        var args = new Dictionary<string, object?>
+        {
+            ["periode"] = first.ToString("yyyyMM", CultureInfo.InvariantCulture),
+            ["dari"] = first.ToDateTime(TimeOnly.MinValue),
+        };
+        Require(await Running.WaitAsync(0, cancellationToken), "Tutup buku lain sedang berjalan.");
+        try
+        {
+            await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+            var company = (await work.Rows("SELECT dtStartingPeriod FROM tbumum")).Single();
+            var start = Convert.ToDateTime(company["dtStartingPeriod"], CultureInfo.InvariantCulture);
+            Require(first >= new DateOnly(start.Year, start.Month, 1), "Periode sebelum awal pembukuan.");
+            Require((await work.Rows("SELECT 1 FROM tbtutupbuku WHERE ThnBln=@periode AND TingkatTutup<>'0'", args)).Count == 1,
+                $"{name} belum tutup buku.");
+            Require((await work.Rows("SELECT 1 FROM tbtutupbuku WHERE ThnBln>@periode AND TingkatTutup<>'0' LIMIT 1", args)).Count == 0,
+                $"Tidak dapat membatalkan {name}. Ada periode sesudahnya yang sudah tutup buku.");
+
+            await work.Run("UPDATE tbtutupbuku SET TingkatTutup='0' WHERE ThnBln=@periode", args);
+            await work.Run("""
+                INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
+                VALUES (@user, @komputer, 'Batal (Tutup Buku)', '', 'POSTING', CURDATE(), CURTIME(), @awal, '')
+                """, new() { ["user"] = userId, ["komputer"] = workstation, ["awal"] = name });
+            for (var day = first; day.Month == month; day = day.AddDays(1))
+            {
+                await work.Run("INSERT INTO tbtutupharian (Tgl, TingkatTutup) VALUES (@tgl,'0') ON DUPLICATE KEY UPDATE TingkatTutup='0'",
+                    new() { ["tgl"] = day.ToDateTime(TimeOnly.MinValue) });
+            }
+            // TokoPro juga membuka semua hari sesudah bulan itu.
+            await work.Run("UPDATE tbtutupharian SET TingkatTutup='0' WHERE Tgl>=@dari", args);
+            await work.CommitAsync();
+        }
+        finally
+        {
+            Running.Release();
+        }
+    }
+
     private async Task RunAsync(int year, int month, string userId, string workstation, CancellationToken cancellationToken)
     {
         var first = new DateOnly(year, month, 1);
