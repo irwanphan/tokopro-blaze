@@ -50,6 +50,21 @@ koreksi stok, mutasi gudang, kirim dan terima barang.
 
 Belum diuji (tidak ada datanya): repacking, konsinyasi, servis, pemakaian barang, tukar barang/poin, DP, cabang.
 
+## Transaksi buatan Blaze lalu diposting ulang (2026-12-28, `_baru`)
+18 dokumen dibuat lewat penulis Blaze (FB, FB terima nanti, TB, FJ, FJ kirim nanti, KB, SO, FJ dari KB, RJ, RB, LJ, LB,
+KK, KM, M, K), lalu Desember 2026 ditutup. Tidak ada query gagal dan semua jurnal imbang.
+- Jurnal saat simpan (KK, KM, LJ, LB) tidak berubah sesudah posting ulang.
+- FB, TB, FJ, KB, RJ, RB, K baru berjurnal saat posting (sama dengan desktop). Sampai diposting, dokumen itu belum
+  masuk Neraca/Laba Rugi.
+- Satu-satunya angka yang berubah: `HPPK`/`AvgHargaBeliK` faktur beli BB001. Faktur disimpan sebelum TB hari yang
+  sama, jadi HPP-nya belum memuat TB itu; posting ulang menyamakannya.
+
+## Posting Transaksi Baru (`/pengaturan/posting`)
+Sama dengan `frmPostingHarian`: dokumen di bulan terbuka yang belum berjurnal otomatis (atau berjurnal `Perlu
+posting...`), LJ/LB/KK/KM tanpa jurnal, dan semua repacking; lalu log `Posting Transaksi Baru`. Mutasi gudang tidak
+berjurnal sehingga selalu terhitung (desktop juga). Query daftarnya perlu `SET NAMES latin1`.
+Diuji 2026-12-28 di `_baru` (8 dokumen baru terposting); pembanding dari desktop di `_lama` belum ada.
+
 ## Pembatalan
 **Batalkan Tutup Buku <bulan>** (`POST /api/accounting/closing/cancel`) hanya untuk bulan tutup yang terakhir, sama
 dengan desktop. Mencabut kunci bulan dan semua hari sejak tanggal 1 bulan itu, lalu log `Batal (Tutup Buku)`. Jurnal dan
