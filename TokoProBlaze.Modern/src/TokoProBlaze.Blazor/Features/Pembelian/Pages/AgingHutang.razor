@@ -1,0 +1,221 @@
+@page "/pembelian/aging-hutang"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject PayableReportApiClient Reports
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Aging Hutang</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Aging Hutang</h1>
+            <p class="text-sm text-slate-600">Sisa hutang menurut umur dokumen (hari). Klik baris untuk membuka Kartu Hutang.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label class="flex items-center gap-1 py-1.5"><input type="checkbox" checked="@perDocument" @onchange="e => SetPerDocument(e.Value is true)" /> Per faktur</label>
+            <label>Per tanggal <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="asOf" /></label>
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    <MudDataGrid @ref="grid" T="AgingRow" Items="Shown" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="false" RowClick="Open"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 24rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@aging.Count baris. Total @aging.Sum(r => r.Total).ToString("N0", Id)</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.KodePemasok" Title="Kode Pemasok" Hidden='layout.IsHidden("KodePemasok", true)' HiddenChanged='v => layout.SetHidden("KodePemasok", v)'
+                            Grouping='layout.IsGrouped("KodePemasok")' GroupingChanged='v => layout.SetGrouped("KodePemasok", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NamaPemasok" Title="Pemasok" Hidden='layout.IsHidden("NamaPemasok")' HiddenChanged='v => layout.SetHidden("NamaPemasok", v)'
+                            Grouping='layout.IsGrouped("NamaPemasok")' GroupingChanged='v => layout.SetGrouped("NamaPemasok", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.MataUang" Title="MU" Hidden='layout.IsHidden("MataUang", true)' HiddenChanged='v => layout.SetHidden("MataUang", v)'
+                            Grouping='layout.IsGrouped("MataUang")' GroupingChanged='v => layout.SetGrouped("MataUang", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NoForm" Title="No. Form" Hidden='layout.IsHidden("NoForm", true)' HiddenChanged='v => layout.SetHidden("NoForm", v)'
+                            Grouping='layout.IsGrouped("NoForm")' GroupingChanged='v => layout.SetGrouped("NoForm", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Hari30" Title="0–30" Format="N0" Culture="Id" AggregateDefinition="sumHari30" Hidden='layout.IsHidden("Hari30")' HiddenChanged='v => layout.SetHidden("Hari30", v)'
+                            Grouping='layout.IsGrouped("Hari30")' GroupingChanged='v => layout.SetGrouped("Hari30", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Hari60" Title="31–60" Format="N0" Culture="Id" AggregateDefinition="sumHari60" Hidden='layout.IsHidden("Hari60")' HiddenChanged='v => layout.SetHidden("Hari60", v)'
+                            Grouping='layout.IsGrouped("Hari60")' GroupingChanged='v => layout.SetGrouped("Hari60", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Hari90" Title="61–90" Format="N0" Culture="Id" AggregateDefinition="sumHari90" Hidden='layout.IsHidden("Hari90")' HiddenChanged='v => layout.SetHidden("Hari90", v)'
+                            Grouping='layout.IsGrouped("Hari90")' GroupingChanged='v => layout.SetGrouped("Hari90", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Hari120" Title="91–120" Format="N0" Culture="Id" AggregateDefinition="sumHari120" Hidden='layout.IsHidden("Hari120")' HiddenChanged='v => layout.SetHidden("Hari120", v)'
+                            Grouping='layout.IsGrouped("Hari120")' GroupingChanged='v => layout.SetGrouped("Hari120", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Hari180" Title="121–180" Format="N0" Culture="Id" AggregateDefinition="sumHari180" Hidden='layout.IsHidden("Hari180")' HiddenChanged='v => layout.SetHidden("Hari180", v)'
+                            Grouping='layout.IsGrouped("Hari180")' GroupingChanged='v => layout.SetGrouped("Hari180", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.HariN" Title="> 180" Format="N0" Culture="Id" AggregateDefinition="sumHariN" Hidden='layout.IsHidden("HariN")' HiddenChanged='v => layout.SetHidden("HariN", v)'
+                            Grouping='layout.IsGrouped("HariN")' GroupingChanged='v => layout.SetGrouped("HariN", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Total" Title="Total" Format="N0" Culture="Id" AggregateDefinition="sumTotal" Hidden='layout.IsHidden("Total")' HiddenChanged='v => layout.SetHidden("Total", v)'
+                            Grouping='layout.IsGrouped("Total")' GroupingChanged='v => layout.SetGrouped("Total", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="AgingRow" PageSizeOptions="new[] { 100, 500, 1000 }" />
+        </PagerContent>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string GridName = "aging-hutang";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private MudDataGrid<AgingRow>? grid;
+    private bool loading;
+    private string? error, notice;
+    private GridLayoutState layout = new();
+    private string userId = "";
+    private readonly AggregateDefinition<AgingRow> sumHari30 = Sum(r => r.Hari30);
+    private readonly AggregateDefinition<AgingRow> sumHari60 = Sum(r => r.Hari60);
+    private readonly AggregateDefinition<AgingRow> sumHari90 = Sum(r => r.Hari90);
+    private readonly AggregateDefinition<AgingRow> sumHari120 = Sum(r => r.Hari120);
+    private readonly AggregateDefinition<AgingRow> sumHari180 = Sum(r => r.Hari180);
+    private readonly AggregateDefinition<AgingRow> sumHariN = Sum(r => r.HariN);
+    private readonly AggregateDefinition<AgingRow> sumTotal = Sum(r => r.Total);
+
+    private static AggregateDefinition<AgingRow> Sum(Func<AgingRow, decimal> value) => new()
+    {
+        Type = AggregateType.Custom,
+        CustomAggregate = items => $"Σ {items.Sum(value).ToString("#,##0.##", Id)}",
+    };
+
+    // Grup yang tertutup sudah menunjukkan totalnya, jadi bisa dibaca sebagai rekap.
+    private RenderFragment GroupRow(GroupDefinition<AgingRow> group) => builder =>
+    {
+        var items = group.Grouping.ToList();
+        var key = group.Grouping.Key switch
+        {
+            DateTime date => date.ToString("dd/MM/yyyy"),
+            decimal number => number.ToString("#,##0.##", Id),
+            var other => other?.ToString() is { Length: > 0 } text ? text : "(kosong)",
+        };
+        builder.AddContent(0, $"{group.Title}: {key} — {items.Count} baris, Total {items.Sum(i => i.Total).ToString("N0", Id)}");
+    };
+
+    private bool perDocument;
+    private List<AgingRow> aging = [];
+    private IEnumerable<AgingRow> Shown => aging;
+
+    public sealed record AgingRow(string KodePemasok, string NamaPemasok, string MataUang, string NoForm,
+        decimal Hari30, decimal Hari60, decimal Hari90, decimal Hari120, decimal Hari180, decimal HariN, decimal Total);
+
+    // Umur dihitung dari tanggal dokumen (giro ditolak: jatuh temponya), seperti TokoPro. Baris giro belum cair tidak ikut.
+    private void Shape()
+    {
+        var open = rows.Where(r => r.Terutang != 0);
+        var groups = perDocument
+            ? open.Select(r => new[] { r }.AsEnumerable())
+            : open.GroupBy(r => (r.KodePemasok, r.MataUang)).Select(g => g.AsEnumerable());
+        aging = groups.Select(items =>
+        {
+            var first = items.First();
+            decimal Age(int low, int high) => items.Where(r => r.Umur >= low && r.Umur <= high).Sum(r => r.Terutang);
+            return new AgingRow(first.KodePemasok, first.NamaPemasok, first.MataUang,
+                perDocument ? first.NoTampil : "",
+                Age(int.MinValue, 30), Age(31, 60), Age(61, 90), Age(91, 120), Age(121, 180), Age(181, int.MaxValue), items.Sum(r => r.Terutang));
+        }).OrderBy(r => r.NamaPemasok).ToList();
+    }
+
+    private void SetPerDocument(bool value)
+    {
+        perDocument = value;
+        layout.SetHidden("NoForm", !value);
+        Shape();
+        layout.Reapply();
+    }
+
+    private void Open(DataGridRowClickEventArgs<AgingRow> e) =>
+        Nav.NavigateTo($"pembelian/kartu-hutang?pemasok={Uri.EscapeDataString(e.Item.KodePemasok)}&sampai={asOf:yyyy-MM-dd}");
+
+    private List<PayableRow> rows = [];
+    private DateTime? asOf = DateTime.Today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            rows = await Reports.PayablesAsync(asOf ?? DateTime.Today);
+            Shape();
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
