@@ -1,0 +1,85 @@
+@page "/akuntansi/arus-kas"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Arus Kas</PageTitle>
+
+<ReportShell Title="Arus Kas" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+        <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <table class="w-full max-w-3xl text-sm">
+                <thead>
+                    <tr class="border-b border-slate-500"><th class="text-left">Transaksi</th><th class="w-36 text-right">Kas</th><th class="w-36 text-right">Bank</th><th class="w-36 text-right">Total</th></tr>
+                </thead>
+                <tbody>
+                    @Line("AWAL", report.Awal, "font-bold")
+                    <tr><th colspan="4" class="pt-4 text-left">MASUK</th></tr>
+                    @foreach (var row in report.Masuk.Where(r => !r.SetelahJumlah))
+                    {
+                        @Line(row.Uraian, row.Jumlah, Css(row))
+                    }
+                    @Line("", report.TotalMasuk, "font-bold [&>td+td]:border-t [&>td+td]:border-slate-500")
+                    @foreach (var row in report.Masuk.Where(r => r.SetelahJumlah))
+                    {
+                        @Line(row.Uraian, row.Jumlah, Css(row))
+                    }
+                    <tr><th colspan="4" class="pt-4 text-left">KELUAR</th></tr>
+                    @foreach (var row in report.Keluar.Where(r => !r.SetelahJumlah))
+                    {
+                        @Line(row.Uraian, row.Jumlah, Css(row))
+                    }
+                    @Line("", report.TotalKeluar, "font-bold [&>td+td]:border-t [&>td+td]:border-slate-500")
+                    @foreach (var row in report.Keluar.Where(r => r.SetelahJumlah))
+                    {
+                        @Line(row.Uraian, row.Jumlah, Css(row))
+                    }
+                    @Line("AKHIR", report.Akhir, "font-bold [&>td]:pt-4")
+                </tbody>
+            </table>
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private DateTime from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime to = DateTime.Today;
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private CashFlow? report;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private static string Css(CashLine row) => row.Rincian ? "text-slate-500 [&>td:first-child]:pl-8" : "";
+
+    private RenderFragment Line(string label, CashAmount amount, string css) =>
+        @<tr class="@css">
+            <td>@label</td>
+            <td class="text-right tabular-nums">@amount.Kas.ToString("N0", Id)</td>
+            <td class="text-right tabular-nums">@amount.Bank.ToString("N0", Id)</td>
+            <td class="text-right tabular-nums">@amount.Total.ToString("N0", Id)</td>
+        </tr>;
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.CashFlowAsync(from, to);
+            period = $"{from:dd/MM/yyyy} sampai {to:dd/MM/yyyy}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
