@@ -8,15 +8,16 @@ public sealed record AdjustmentDraftItem(string KodeBarang, decimal Qty, string 
 
 /// <param name="KodeAkun">Kosong berarti selisihnya diposting ke Harga Pokok Penjualan.</param>
 public sealed record AdjustmentDraft(
-    string NoForm, DateTime TglForm, string KodeGudang, string Catatan, List<AdjustmentDraftItem> Items, string? KodeAkun = null);
+    string NoForm, DateTime TglForm, string KodeGudang, string Catatan, List<AdjustmentDraftItem> Items, string? KodeAkun = null,
+    string NoOpname = "");
 public sealed record StoredAdjustment(AdjustmentDraft Draft, int Versi);
 public sealed record AdjustmentRow(string NoForm, DateTime TglForm, string Gudang, string Qty, decimal Total, string Catatan);
 public sealed record AdjustmentAccount(string Kode, string Nama);
 
 /// <summary>
 /// Koreksi stok. Harga satuan diambil dari HPP pada tanggal formulir seperti TokoPro lama. Jurnalnya tidak ditulis di sini:
-/// TokoPro membuatnya saat reposting, jadi tanggal reposting dimundurkan. Barang paket, nomor seri, tanggal kedaluwarsa,
-/// dan koreksi dari stok opname belum didukung.
+/// TokoPro membuatnya saat reposting, jadi tanggal reposting dimundurkan. Barang paket, nomor seri, dan tanggal kedaluwarsa
+/// belum didukung. Koreksi boleh berasal dari satu stok opname.
 /// </summary>
 public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
 {
@@ -56,7 +57,7 @@ public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
         return new StoredAdjustment(new AdjustmentDraft(
             noForm, Date(header["TglForm"]), Text(header["KodeGudang"]), Text(header["Catatan"]),
             items.Select(i => new AdjustmentDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Text(i["CatatanItem"]))).ToList(),
-            Flag(header["bCentangHPP"]) || Text(header["KodeAkunBiaya"]) == "" ? null : Text(header["KodeAkunBiaya"])), versi);
+            Flag(header["bCentangHPP"]) || Text(header["KodeAkunBiaya"]) == "" ? null : Text(header["KodeAkunBiaya"]), Text(header["O_NoForm"])), versi);
     }
 
     public Task SaveAsync(AdjustmentDraft draft, string userId, string workstation, CancellationToken cancellationToken = default) =>
@@ -123,6 +124,18 @@ public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
         var company = await ReadCompanyAsync(work);
         await LegacyMySqlSalesWriter.RequireOpenPeriodAsync(work, company, date);
 
+        // Satu opname hanya boleh punya satu koreksi, di gudang yang sama.
+        var opname = draft.NoOpname;
+        if (opname != "")
+        {
+            var source = await work.Row("SELECT KodeGudang FROM tbopnamestok WHERE NoForm=@opname FOR UPDATE", new() { ["opname"] = opname })
+                ?? throw new PurchaseRejectedException($"Stok opname {opname} tidak ditemukan.");
+            Require(Text(source["KodeGudang"]) == draft.KodeGudang, "Gudang koreksi harus sama dengan gudang opname.");
+            var other = await work.Row("SELECT NoForm FROM tbkoreksistok WHERE O_NoForm=@opname AND NoForm<>@noForm LIMIT 1",
+                new() { ["opname"] = opname, ["noForm"] = draft.NoForm });
+            Require(other is null, $"Opname {opname} sudah punya koreksi {(other is null ? "" : Text(other["NoForm"]))}.");
+        }
+
         var beforeLog = "";
         var oldWarehouse = "";
         var touched = new HashSet<string>();
@@ -148,13 +161,13 @@ public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
 
         await work.Run("""
             UPDATE tbkoreksistok SET TglForm=@tgl, NoPrefix='', KodeGudang=@gudang, TotalJenis='', TotalQty='', Catatan=@catatan,
-              bCentangHPP=@hpp, KodeAkunBiaya=@akun, TotalBiaya=0, O_NoForm=NULL
+              bCentangHPP=@hpp, KodeAkunBiaya=@akun, TotalBiaya=0, O_NoForm=@opname
             WHERE NoForm=@noForm
             """,
             new()
             {
                 ["noForm"] = draft.NoForm, ["tgl"] = date, ["gudang"] = draft.KodeGudang, ["catatan"] = draft.Catatan,
-                ["hpp"] = account is null ? "1" : "0", ["akun"] = account,
+                ["hpp"] = account is null ? "1" : "0", ["akun"] = account, ["opname"] = opname == "" ? null : opname,
             });
 
         var lines = new List<(int No, string Code, string Name, string Unit, decimal Factor)>();
@@ -248,7 +261,6 @@ public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
     {
         var header = await work.Row("SELECT * FROM tbkoreksistok WHERE NoForm=@noForm FOR UPDATE")
             ?? throw new PurchaseRejectedException("Koreksi stok tidak ditemukan.");
-        Require(Text(header["O_NoForm"]) == "", $"Koreksi ini berasal dari stok opname {Text(header["O_NoForm"])}; ubah lewat TokoPro lama.");
         Require(Text(header["NoPrefix"]) == "" && await work.Row("""
             SELECT NoItem FROM tbkoreksistok_item WHERE NoForm=@noForm
               AND (KodePaket IS NOT NULL OR IFNULL(TglExpired,'9999-12-31')<>'9999-12-31') LIMIT 1
