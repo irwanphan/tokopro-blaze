@@ -67,6 +67,43 @@ public sealed class LegacyMySqlClosingWriter(string connectionString)
         }
     }
 
+    public Task<int> CountNewAsync(CancellationToken cancellationToken = default) =>
+        Posting(poster => poster.CountNew(connectionString), cancellationToken);
+
+    /// <summary>Posting Transaksi Baru seperti frmPostingHarian TokoPro: menjurnal dokumen bulan terbuka yang belum berjurnal.</summary>
+    public async Task<int> PostNewAsync(string userId, string workstation, CancellationToken cancellationToken = default)
+    {
+        Require(await Running.WaitAsync(0, cancellationToken), "Posting atau tutup buku lain sedang berjalan.");
+        try
+        {
+            var count = await Posting(poster => poster.PostNew(connectionString), CancellationToken.None);
+            if (count == 0) return 0;
+            await using var work = await Work.OpenAsync(connectionString, "", CancellationToken.None);
+            await work.Run("""
+                INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
+                VALUES (@user, @komputer, 'Posting Transaksi Baru', '', 'POSTING', CURDATE(), CURTIME(), '', '')
+                """, new() { ["user"] = userId, ["komputer"] = workstation });
+            await work.CommitAsync();
+            return count;
+        }
+        finally
+        {
+            Running.Release();
+        }
+    }
+
+    private static async Task<int> Posting(Func<PeriodPoster, int> action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Task.Run(() => action(new PeriodPoster()), cancellationToken);
+        }
+        catch (PostingException ex)
+        {
+            throw new PurchaseRejectedException(ex.Message);
+        }
+    }
+
     private async Task RunAsync(int year, int month, string userId, string workstation, CancellationToken cancellationToken)
     {
         var first = new DateOnly(year, month, 1);
