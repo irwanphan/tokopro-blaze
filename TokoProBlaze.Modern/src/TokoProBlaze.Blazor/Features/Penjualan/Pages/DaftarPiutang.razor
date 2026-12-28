@@ -134,15 +134,15 @@
     private string? error, notice;
     private GridLayoutState layout = new();
     private string userId = "";
-    private readonly AggregateDefinition<ReceivableRow> sumTotal = Sum(r => r.Total);
-    private readonly AggregateDefinition<ReceivableRow> sumTerutang = Sum(r => r.Terutang);
-    private readonly AggregateDefinition<ReceivableRow> sumPiutangGiro = Sum(r => r.PiutangGiro);
-    private readonly AggregateDefinition<ReceivableRow> sumPpnDipungut = Sum(r => r.PpnDipungut);
+    private AggregateDefinition<ReceivableRow> sumTotal => Sum(r => r.Total);
+    private AggregateDefinition<ReceivableRow> sumTerutang => Sum(r => r.Terutang);
+    private AggregateDefinition<ReceivableRow> sumPiutangGiro => Sum(r => r.PiutangGiro);
+    private AggregateDefinition<ReceivableRow> sumPpnDipungut => Sum(r => r.PpnDipungut);
 
-    private static AggregateDefinition<ReceivableRow> Sum(Func<ReceivableRow, decimal> value) => new()
+    private AggregateDefinition<ReceivableRow> Sum(Func<ReceivableRow, decimal> value) => new()
     {
         Type = AggregateType.Custom,
-        CustomAggregate = items => $"Σ {items.Sum(value).ToString("#,##0.##", Id)}",
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return $"Σ {items.Sum(value).ToString("#,##0.##", Id)}"; },
     };
 
     // Grup yang tertutup sudah menunjukkan totalnya, jadi bisa dibaca sebagai rekap.
