@@ -13,6 +13,24 @@ bertingkat, pembayaran, serial number, RJ/CN), dan paling banyak 30.000 baris se
 Pengujian: Desember 2026, Maret 2026, dan Juli–Agustus 2025 (20.902 baris) sama dengan query asli TokoPro untuk tanggal,
 barang, pelanggan, salesman, area, qty, harga, diskon, DPP, PPN, biaya kirim, total, dan nomor faktur pajak.
 
+## Piutang
+Menu **Laporan → Lap Penjualan**.
+
+| Halaman | Asal di TokoPro | Isi |
+|---|---|---|
+| Daftar Piutang (`/penjualan/daftar-piutang`) | `Lap_DaftarPiutang2` | Dokumen yang belum lunas per tanggal: faktur, credit note, retur, servis, pelepasan aset, giro ditolak, giro belum cair |
+| Aging Piutang (`/penjualan/aging-piutang`) | `Lap_AgingPiutang`, `Lap_AgingPiutangPerFaktur` | Sisa per umur dokumen (0–30 sampai lebih dari 180 hari), per pelanggan atau per faktur |
+| Kartu Piutang (`/penjualan/kartu-piutang`) | `Lap_KartuPiutang` | Saldo awal, mutasi, dan saldo berjalan satu pelanggan, mata uang utama |
+
+Umur dihitung dari **tanggal dokumen**, bukan jatuh tempo, seperti TokoPro. Klik baris di Daftar atau Aging membuka kartunya.
+
+Berbeda dengan desktop: desktop lebih dulu memperbaiki penanda lunas (`bLunas`) saat membuka Daftar Piutang; versi web
+hanya membaca. Opsi khusus `PAKAIAPPROVAL` (pelunasan yang belum disetujui tidak dihitung) belum didukung.
+
+Pengujian: Daftar dan Aging sama dengan query asli per 31 Agustus 2025, 30 Juni 2026, dan 28 Desember 2026. Kartu
+Piutang tujuh pelanggan untuk dua periode sama barisnya dan saldo akhirnya. Data uji hampir tidak punya giro ditolak,
+servis, aset, maupun pelanggan pemungut PPN, jadi bagian itu belum teruji.
+
 ## Belum ada
-Detail Pesanan, Pengiriman, Retur, dan Penagihan; semua laporan di menu Lap Penjualan (piutang, kuantitas dan nilai,
-perbandingan, omzet, komisi, laba rugi penjualan).
+Detail Pesanan, Pengiriman, Retur, dan Penagihan; Daftar Piutang Master-Detail dan per Periode, Saldo Piutang,
+kuantitas dan nilai, perbandingan, omzet, komisi, laba rugi penjualan.
