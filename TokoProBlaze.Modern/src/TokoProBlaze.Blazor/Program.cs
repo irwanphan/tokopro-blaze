@@ -8,6 +8,7 @@ using TokoProBlaze.Blazor.Features.Laporan.Services;
 using TokoProBlaze.Blazor.Features.Master.Services;
 using TokoProBlaze.Blazor.Features.Pembelian.Services;
 using TokoProBlaze.Blazor.Features.Penjualan.Services;
+using TokoProBlaze.Blazor.Features.Akuntansi.Services;
 using TokoProBlaze.Blazor.Features.Keuangan.Services;
 using TokoProBlaze.Blazor.Features.Umum.Services;
 
@@ -43,6 +44,7 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventor
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AdjustmentApiClient(http));
 AddApiClient(builder.Services, http => new CashApiClient(http));
 AddApiClient(builder.Services, http => new CollectionApiClient(http));
+AddApiClient(builder.Services, http => new AccountingApiClient(http));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
