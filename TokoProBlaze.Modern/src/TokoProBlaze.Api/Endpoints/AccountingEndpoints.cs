@@ -27,6 +27,19 @@ public static class AccountingEndpoints
                 return Results.BadRequest(new { message = ex.Message });
             }
         });
+        accounting.MapPost("/closing/cancel", async (int year, int month, HttpContext http, LegacyMySqlClosingWriter writer, CancellationToken cancellationToken) =>
+        {
+            if (!Valid(year, month) || month == 0) return Results.BadRequest(new { message = "Periode tidak sah." });
+            try
+            {
+                await writer.CancelAsync(year, month, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return Results.Ok(new { year, month });
+            }
+            catch (PurchaseRejectedException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        });
         accounting.MapGet("/accounts", async (LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.AccountsAsync(cancellationToken)));
         accounting.MapGet("/trial-balance", async (int year, int month, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
