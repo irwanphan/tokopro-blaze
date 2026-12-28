@@ -9,6 +9,10 @@ public static class AccountingEndpoints
     public static void MapAccounting(this RouteGroupBuilder api)
     {
         var accounting = api.MapGroup("/accounting");
+        accounting.MapGet("/closing", async (int year, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
+            Valid(year, 0)
+                ? Results.Ok(await reports.ClosingStatusAsync(year, cancellationToken))
+                : Results.BadRequest(new { message = "Tahun tidak sah." }));
         accounting.MapGet("/accounts", async (LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.AccountsAsync(cancellationToken)));
         accounting.MapGet("/trial-balance", async (int year, int month, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
