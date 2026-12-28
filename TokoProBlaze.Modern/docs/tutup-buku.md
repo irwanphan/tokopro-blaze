@@ -22,6 +22,19 @@ Berubah: `tbju` (37 faktur jual), `tbju_item`, `tbfakturbeli_item` (12 baris), `
   Pembulatan). Saat disimpan, jurnalnya memakai 5000. Total pendapatan tidak berubah.
 - Jurnal FB, LB, LJ, KK, RJ tidak berubah.
 
-## Belum
-Menjalankan atau membatalkan tutup buku dari versi web. Posting ulang HPP tidak bisa ditiru persis tanpa source
-`clsKSP`.
+## Versi web
+- `src/TokoProBlaze.Posting` (VB.NET): mesin `clsKSP` disalin dari `Program Kecil/_key/Module/clsKSP` (2026-02-24).
+  `PeriodPoster.vb` adalah `frmTutupBuku.MulaiProses` + `ReCalcKURNB` tanpa layar.
+- `LegacyMySqlClosingWriter`: pemeriksaan, posting ulang, kunci, log. **Belum dipasang ke API dan layar** sampai
+  hasilnya terbukti sama dengan desktop.
+
+Beda yang disengaja:
+- Cek registrasi desktop ditunda (keputusan 2026-12-28). Putuskan lagi sebelum dipakai klien.
+- Query yang gagal menghentikan proses (desktop mengulang terus atau diam).
+- `SET SESSION group_concat_max_len`, bukan `SET GLOBAL`, supaya server bersama tidak berubah.
+
+Posting ulang tidak satu transaksi: kalau gagal di tengah, bulan tetap terbuka dan diulang.
+
+## Pembuktian
+Oktober 2020 sudah ditutup lewat Blaze di `_baru`. Berikutnya: tutup Oktober 2020 lewat TokoPro di `_lama`, lalu
+bandingkan semua tabel. Belum ada: pembatalan tutup buku.
