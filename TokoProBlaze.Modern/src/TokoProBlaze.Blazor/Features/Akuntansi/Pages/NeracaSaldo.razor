@@ -1,0 +1,83 @@
+@page "/akuntansi/neraca-saldo"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Neraca Saldo</PageTitle>
+
+<ReportShell Title="Neraca Saldo" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Bulan
+            <select class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="month">
+                <option value="0">Setahun</option>
+                @for (var m = 1; m <= 12; m++)
+                {
+                    <option value="@m">@Id.DateTimeFormat.GetMonthName(m)</option>
+                }
+            </select>
+        </label>
+        <label>Tahun <input type="number" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" @bind="year" /></label>
+        <label class="pb-1.5"><input type="checkbox" @bind="hideZero" /> Sembunyikan yang nol</label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="border-b border-slate-300 text-left text-slate-500"><th>Kode</th><th>Nama akun</th><th class="text-right">Debet</th><th class="text-right">Kredit</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in report.Rows.Where(r => !hideZero || r.Debet != 0 || r.Kredit != 0))
+                    {
+                        <tr class="border-b border-slate-100 @(row.Induk ? "font-semibold" : "")">
+                            <td class="@(row.Anak ? "pl-6" : "")">@row.Kode</td>
+                            <td class="@(row.Anak ? "pl-6" : "")">@row.Nama</td>
+                            <td class="text-right tabular-nums">@Money(row.Debet)</td>
+                            <td class="text-right tabular-nums">@Money(row.Kredit)</td>
+                        </tr>
+                    }
+                    <tr class="border-t-2 border-slate-400 font-semibold">
+                        <td colspan="2">Total</td>
+                        <td class="text-right tabular-nums">@report.TotalDebet.ToString("N0", Id)</td>
+                        <td class="text-right tabular-nums">@report.TotalKredit.ToString("N0", Id)</td>
+                    </tr>
+                </tbody>
+            </table>
+            @if (Math.Abs(report.TotalDebet - report.TotalKredit) >= 1)
+            {
+                <p class="text-sm text-rose-700">Tidak imbang, selisih @((report.TotalDebet - report.TotalKredit).ToString("N0", Id)).</p>
+            }
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private int month = DateTime.Today.Month;
+    private int year = DateTime.Today.Year;
+    private bool hideZero = true;
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private TrialBalance? report;
+
+    private static string Money(decimal value) => value == 0 ? "" : value.ToString("N0", Id);
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.TrialBalanceAsync(year, month);
+            period = month == 0 ? $"Tahun {year}" : $"{Id.DateTimeFormat.GetMonthName(month)} {year}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
