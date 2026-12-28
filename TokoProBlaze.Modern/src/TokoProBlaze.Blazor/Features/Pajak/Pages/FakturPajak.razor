@@ -1,0 +1,250 @@
+@page "/pajak/faktur-pajak"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject TaxInvoiceApiClient Tax
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Faktur Pajak</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Faktur Pajak Keluaran</h1>
+            <p class="text-sm text-slate-600">Centang faktur lalu Simpan. Hanya faktur yang sudah disimpan yang ikut diekspor ke Coretax.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label>Periode
+                <select class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="month">
+                    @for (var i = 1; i <= 12; i++)
+                    {
+                        <option value="@i">@Indonesia.DateTimeFormat.GetMonthName(i)</option>
+                    }
+                </select>
+            </label>
+            <input type="number" aria-label="Tahun" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" @bind="year" />
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+    @if (message is not null)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@message</div>
+    }
+
+    <MudDataGrid @ref="grid" T="TaxInvoiceRow" Items="rows" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="true"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 FixedHeader="true" Height="min(480px, max(240px, calc(100dvh - 30rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@rows.Count baris, @selected.Count dicentang. DPP @rows.Sum(r => r.Dpp).ToString("N0", Indonesia), PPN @rows.Sum(r => r.Ppn).ToString("N0", Indonesia)</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <TemplateColumn Title="Pilih" Sortable="false" Filterable="false">
+                <CellTemplate><input type="checkbox" aria-label="Pilih @context.Item.NoForm" checked="@selected.Contains(Key(context.Item))" @onchange="e => Select(context.Item, e.Value is true)" /></CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.NoForm" Title="No. Form" Hidden='layout.IsHidden("NoForm")' HiddenChanged='v => layout.SetHidden("NoForm", v)'
+                            Grouping='layout.IsGrouped("NoForm")' GroupingChanged='v => layout.SetGrouped("NoForm", v)' />
+            <PropertyColumn Property="x => x.TglForm" Title="Tanggal" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglForm")' HiddenChanged='v => layout.SetHidden("TglForm", v)'
+                            Grouping='layout.IsGrouped("TglForm")' GroupingChanged='v => layout.SetGrouped("TglForm", v)' />
+            <PropertyColumn Property="x => x.Pelanggan" Title="Pelanggan" Hidden='layout.IsHidden("Pelanggan")' HiddenChanged='v => layout.SetHidden("Pelanggan", v)'
+                            Grouping='layout.IsGrouped("Pelanggan")' GroupingChanged='v => layout.SetGrouped("Pelanggan", v)' />
+            <PropertyColumn Property="x => x.NamaPajak" Title="Nama PKP" Hidden='layout.IsHidden("NamaPajak")' HiddenChanged='v => layout.SetHidden("NamaPajak", v)'
+                            Grouping='layout.IsGrouped("NamaPajak")' GroupingChanged='v => layout.SetGrouped("NamaPajak", v)' >
+                <CellTemplate>@(context.Item.NamaPajak == "" ? "-- digunggung --" : context.Item.NamaPajak)</CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Npwp" Title="NPWP" Hidden='layout.IsHidden("Npwp")' HiddenChanged='v => layout.SetHidden("Npwp", v)'
+                            Grouping='layout.IsGrouped("Npwp")' GroupingChanged='v => layout.SetGrouped("Npwp", v)' />
+            <PropertyColumn Property="x => x.Nik" Title="NIK" Hidden='layout.IsHidden("Nik")' HiddenChanged='v => layout.SetHidden("Nik", v)'
+                            Grouping='layout.IsGrouped("Nik")' GroupingChanged='v => layout.SetGrouped("Nik", v)' />
+            <PropertyColumn Property="x => x.NoFakturPajak" Title="No. Faktur Pajak" Hidden='layout.IsHidden("NoFakturPajak")' HiddenChanged='v => layout.SetHidden("NoFakturPajak", v)'
+                            Grouping='layout.IsGrouped("NoFakturPajak")' GroupingChanged='v => layout.SetGrouped("NoFakturPajak", v)' >
+                <CellTemplate><input class="w-48 rounded border border-slate-300 px-1.5 py-0.5" aria-label="Nomor faktur pajak @context.Item.NoForm" value="@Number(context.Item)" @onchange="e => SetNumber(context.Item, e.Value?.ToString())" /></CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Dpp" Title="DPP" Format="N0" Hidden='layout.IsHidden("Dpp")' HiddenChanged='v => layout.SetHidden("Dpp", v)'
+                            Grouping='layout.IsGrouped("Dpp")' GroupingChanged='v => layout.SetGrouped("Dpp", v)' />
+            <PropertyColumn Property="x => x.Ppn" Title="PPN" Format="N0" Hidden='layout.IsHidden("Ppn")' HiddenChanged='v => layout.SetHidden("Ppn", v)'
+                            Grouping='layout.IsGrouped("Ppn")' GroupingChanged='v => layout.SetGrouped("Ppn", v)' />
+            <PropertyColumn Property="x => x.Tersimpan" Title="Tersimpan" Hidden='layout.IsHidden("Tersimpan")' HiddenChanged='v => layout.SetHidden("Tersimpan", v)'
+                            Grouping='layout.IsGrouped("Tersimpan")' GroupingChanged='v => layout.SetGrouped("Tersimpan", v)' >
+                <CellTemplate>@(context.Item.Selisih ? "Selisih" : context.Item.Tersimpan ? "Ya" : "Belum")</CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Ekspor" Title="Export" Hidden='layout.IsHidden("Ekspor")' HiddenChanged='v => layout.SetHidden("Ekspor", v)'
+                            Grouping='layout.IsGrouped("Ekspor")' GroupingChanged='v => layout.SetGrouped("Ekspor", v)' />
+        </Columns>
+    </MudDataGrid>
+
+    <div class="flex flex-wrap items-center gap-3 text-sm">
+        <button class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="SelectAll">@(selected.Count == rows.Count && rows.Count > 0 ? "Hapus centang" : "Centang semua")</button>
+        <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@(busy || selected.Count == 0)" @onclick="Save">Simpan</button>
+        <label><input type="checkbox" @bind="recalculate" /> Hitung ulang DPP/PPN dari faktur</label>
+    </div>
+
+    <div class="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+        <h2 class="font-semibold text-slate-800">Export Coretax (XML faktur keluaran)</h2>
+        <div class="flex flex-wrap items-center gap-3">
+            <label>Tanggal <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+            <label>s/d <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            <label><input type="checkbox" @bind="onlySelected" /> Hanya yang dicentang</label>
+            <label><input type="checkbox" @bind="skipNumbered" /> Tidak termasuk yang sudah bernomor</label>
+            <label><input type="checkbox" @bind="reference" /> No Form sebagai Referensi</label>
+            <label><input type="checkbox" @bind="longName" /> Deskripsi panjang</label>
+            <label><input type="checkbox" @bind="uppercase" /> Huruf kapital semua</label>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <button class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700 disabled:opacity-50" disabled="@busy" @onclick="Export">Buat XML</button>
+            @if (file is not null)
+            {
+                <a class="font-medium text-sky-700 underline" download="@file.FileName" href="data:application/xml;base64,@Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(file.Xml))">Unduh @file.FileName (@file.Count faktur)</a>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private const string GridName = "faktur-pajak";
+    private static readonly System.Globalization.CultureInfo Indonesia = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private MudDataGrid<TaxInvoiceRow>? grid;
+    private List<TaxInvoiceRow> rows = [];
+    private readonly HashSet<string> selected = [];
+    private readonly Dictionary<string, string> numbers = [];
+    private int month = DateTime.Today.Month, year = DateTime.Today.Year;
+    private int shownMonth, shownYear;
+    private DateTime? from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? to = DateTime.Today;
+    private bool loading, busy, recalculate, onlySelected, skipNumbered, longName, uppercase;
+    private bool reference = true;
+    private string? error, message, notice;
+    private TaxExportFile? file;
+    private GridLayoutState layout = new();
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private static string Key(TaxInvoiceRow row) => row.TipeForm + " " + row.NoForm;
+
+    private string Number(TaxInvoiceRow row) => numbers.GetValueOrDefault(Key(row), row.NoFakturPajak);
+
+    // Mengetik nomor sekaligus mencentang barisnya, supaya tidak hilang saat Simpan.
+    private void SetNumber(TaxInvoiceRow row, string? value)
+    {
+        numbers[Key(row)] = value ?? "";
+        selected.Add(Key(row));
+    }
+
+    private void Select(TaxInvoiceRow row, bool on)
+    {
+        if (on) selected.Add(Key(row));
+        else selected.Remove(Key(row));
+    }
+
+    private void SelectAll()
+    {
+        var all = selected.Count == rows.Count;
+        selected.Clear();
+        if (!all) selected.UnionWith(rows.Select(Key));
+    }
+
+    private async Task Load()
+    {
+        message = null;
+        from = new DateTime(Math.Clamp(year, 2000, 2099), month, 1);
+        to = from.Value.AddMonths(1).AddDays(-1);
+        await Fetch();
+    }
+
+    private async Task Fetch()
+    {
+        loading = true;
+        error = null;
+        file = null;
+        selected.Clear();
+        numbers.Clear();
+        try
+        {
+            var result = await Tax.ListAsync(year, month);
+            rows = result.Rows ?? [];
+            error = result.Error;
+            (shownYear, shownMonth) = (year, month);
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        message = null;
+        var items = rows.Where(r => selected.Contains(Key(r))).Select(r => new TaxInvoiceItem(r.TipeForm, r.NoForm, Number(r))).ToList();
+        error = await Tax.SaveAsync(new TaxInvoiceSave(shownYear, shownMonth, recalculate, items));
+        if (error is null)
+        {
+            (year, month) = (shownYear, shownMonth);
+            await Fetch();
+            message = $"{items.Count} baris disimpan.";
+        }
+        busy = false;
+    }
+
+    private async Task Export()
+    {
+        busy = true;
+        error = message = null;
+        file = null;
+        var noForms = onlySelected ? rows.Where(r => r.TipeForm == "FJ" && selected.Contains(Key(r))).Select(r => r.NoForm).ToList() : null;
+        var result = await Tax.ExportAsync(new TaxExportRequest(from ?? DateTime.Today, to ?? DateTime.Today, noForms, reference, longName, uppercase, skipNumbered));
+        (file, error) = (result.File, result.Error);
+        busy = false;
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
