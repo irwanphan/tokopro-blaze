@@ -120,6 +120,9 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTaxInvoiceWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlSalesReports(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
@@ -138,6 +141,7 @@ var api = app.MapGroup("/api").RequireToken();
 api.MapDocument();
 api.MapPurchase();
 api.MapSales();
+api.MapSalesReports();
 api.MapSalesInput();
 api.MapReceipts();
 api.MapPayments();
