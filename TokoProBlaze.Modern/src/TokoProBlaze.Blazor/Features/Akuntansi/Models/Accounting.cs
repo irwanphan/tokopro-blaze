@@ -15,3 +15,6 @@ public sealed record ProfitLoss(List<ProfitRow> Rows);
 public sealed record LedgerLine(DateTime? Tanggal, string Ref, string Keterangan, decimal Debet, decimal Kredit, decimal Saldo);
 public sealed record LedgerAccount(string Kode, string Nama, decimal SaldoAwal, decimal Debet, decimal Kredit, decimal SaldoAkhir, List<LedgerLine> Lines);
 public sealed record Ledger(List<LedgerAccount> Accounts, bool Dipotong);
+
+public sealed record ClosingMonth(int Bulan, bool SebelumAwal, bool Tutup, int Jurnal, int Penerimaan);
+public sealed record ClosingStatus(int Tahun, int TahunAwal, string BelumTutup, List<ClosingMonth> Bulan);
