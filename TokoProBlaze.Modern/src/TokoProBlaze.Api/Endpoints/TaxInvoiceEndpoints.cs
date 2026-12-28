@@ -20,11 +20,11 @@ public static class TaxInvoiceEndpoints
     public static void MapTaxInvoices(this RouteGroupBuilder api)
     {
         var tax = api.MapGroup("/tax-invoices");
-        tax.MapGet("", (int year, int month, LegacyMySqlTaxInvoiceWriter writer, CancellationToken cancellationToken) =>
-            Guarded(async () => await writer.ListAsync(year, month, cancellationToken)));
+        tax.MapGet("", (int year, int month, bool? input, LegacyMySqlTaxInvoiceWriter writer, CancellationToken cancellationToken) =>
+            Guarded(async () => await writer.ListAsync(year, month, input ?? false, cancellationToken)));
         tax.MapPost("/save", (TaxInvoiceSave save, HttpContext http, LegacyMySqlTaxInvoiceWriter writer, CancellationToken cancellationToken) =>
             Guarded(async () => new { Count = await writer.SaveAsync(save with { Items = save.Items ?? [] }, http.UserId(), "BLAZE-WEB", cancellationToken) }));
-        tax.MapPost("/export", (TaxExportRequest request, LegacyMySqlTaxInvoiceWriter writer, CancellationToken cancellationToken) =>
-            Guarded(async () => await writer.ExportAsync(request, cancellationToken)));
+        tax.MapPost("/export", (TaxExportRequest request, HttpContext http, LegacyMySqlTaxInvoiceWriter writer, CancellationToken cancellationToken) =>
+            Guarded(async () => await writer.ExportAsync(request, http.UserId(), "BLAZE-WEB", cancellationToken)));
     }
 }
