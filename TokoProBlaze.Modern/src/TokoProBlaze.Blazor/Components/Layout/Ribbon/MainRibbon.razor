@@ -10,7 +10,7 @@
             <div class="hidden items-center gap-0.5 border-l border-white/15 pl-2 md:flex">
                 <RibbonToolbarIcon Label="Keamanan" Icon="@RibbonIcons.Shield" />
                 <RibbonToolbarIcon Label="Paket" Icon="@RibbonIcons.Package" />
-                <RibbonToolbarIcon Label="Grafik" Icon="@RibbonIcons.Chart" />
+                <ReportMenu />
                 <RibbonToolbarIcon Label="Pengaturan" Icon="@RibbonIcons.Gear" />
                 <RibbonToolbarIcon Label="Tema" Icon="@RibbonIcons.Theme" />
             </div>
@@ -106,6 +106,8 @@
             _activeTab = "penjualan";
         else if (path.Contains("/keuangan/", StringComparison.Ordinal))
             _activeTab = "keuangan";
+        else if (path.Contains("/akuntansi/", StringComparison.Ordinal))
+            _activeTab = "akuntansi";
         else if (path.Length == 0 || path == "/" || path.EndsWith("/not-found", StringComparison.Ordinal))
             _activeTab = "inventori";
     }
