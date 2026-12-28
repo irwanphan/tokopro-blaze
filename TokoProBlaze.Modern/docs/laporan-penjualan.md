@@ -31,6 +31,28 @@ Pengujian: Daftar dan Aging sama dengan query asli per 31 Agustus 2025, 30 Juni 
 Piutang tujuh pelanggan untuk dua periode sama barisnya dan saldo akhirnya. Data uji hampir tidak punya giro ditolak,
 servis, aset, maupun pelanggan pemungut PPN, jadi bagian itu belum teruji.
 
+## Laba Rugi Penjualan
+Menu **Laporan → Lap Penjualan**.
+
+| Halaman | Asal di TokoPro | Isi |
+|---|---|---|
+| `/penjualan/laba-rugi` | `Lap_LRPerFaktur` | Per faktur dan retur |
+| `/penjualan/laba-rugi?per=pelanggan` (`area`, `salesman`) | `Lap_LRPerPelanggan`, `Lap_LRPerArea`, `Lap_LRPerSalesman` | Rekap dari baris per faktur |
+| `/penjualan/laba-rugi-item` | `Lap_LRPerItem2` | Satu baris per barang per dokumen |
+
+Harga pokok = qty satuan kecil × (harga beli rata-rata + biaya kirim) dari sumber terakhir pada atau sebelum tanggal
+jual: faktur beli, terima barang, repacking, konsinyasi, debit note, lalu nilai di kartu stok. Retur mengurangi angka;
+retur atas pengiriman tidak ikut; piutang awal tidak ikut; biaya kirim ke pelanggan tidak dihitung sebagai nilai.
+
+Dihitung di server, bukan dengan query desktop yang menggabungkan semua sumber harga pokok, sehingga sebulan penuh
+selesai sekitar 1 detik (query asli sekitar 1 menit). Total per item bisa berbeda beberapa rupiah dari per faktur
+karena pembulatan per baris, seperti di desktop.
+
+Pengujian: Desember 2026, Maret 2026, dan beberapa hari di Maret 2026 serta Agustus 2025 sama dengan query asli untuk
+per faktur, per item, per pelanggan, per area, dan per salesman. Paket, jasa, konsinyasi, debit note, dan mata uang
+asing hampir tidak ada di data uji, jadi belum teruji.
+
 ## Belum ada
 Detail Pesanan, Pengiriman, Retur, dan Penagihan; Daftar Piutang Master-Detail dan per Periode, Saldo Piutang,
-kuantitas dan nilai, perbandingan, omzet, komisi, laba rugi penjualan.
+Laba Rugi per Item Master-Detail dan per Serial Number, Laba Rugi Servis, kuantitas dan nilai, perbandingan, omzet,
+komisi.
