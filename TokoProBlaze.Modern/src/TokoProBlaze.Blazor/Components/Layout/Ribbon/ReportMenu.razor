@@ -1,0 +1,61 @@
+@* Menu laporan di ikon grafik bar atas, susunannya mengikuti TokoPro lama. Yang belum dibuat tampil pudar. *@
+@implements IDisposable
+@inject NavigationManager Nav
+
+<div class="relative">
+    <button type="button" aria-label="Laporan" title="Laporan" aria-haspopup="true" aria-expanded="@(open ? "true" : "false")"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-white/10 [&>svg]:h-4 [&>svg]:w-4 @(open ? "bg-white/15 text-white" : "text-slate-100")"
+            @onclick="() => open = !open">
+        @RibbonIcons.Chart
+    </button>
+
+    @if (open)
+    {
+        <div class="fixed inset-0 z-40" @onclick="() => open = false"></div>
+        <nav class="absolute left-0 top-8 z-50 w-60 rounded-lg border border-slate-200 bg-white py-1 text-sm text-slate-800 shadow-lg">
+            @foreach (var name in new[] { "Lap Inventori", "Lap Penjualan", "Lap Pembelian", "Lap Aset Tetap" })
+            {
+                <span class="block px-3 py-1.5 text-slate-400" title="Belum tersedia di versi web">@name</span>
+            }
+            <span class="block border-t border-slate-100 px-3 py-1.5 font-semibold">Lap Akuntansi</span>
+            @foreach (var (text, href) in Accounting)
+            {
+                if (href is null)
+                {
+                    <span class="block py-1.5 pl-6 pr-3 text-slate-400" title="Belum tersedia di versi web">@text</span>
+                }
+                else
+                {
+                    <a href="@href" class="block py-1.5 pl-6 pr-3 hover:bg-sky-50 hover:text-sky-800">@text</a>
+                }
+            }
+            <span class="block border-t border-slate-100 px-3 py-1.5 text-slate-400" title="Belum tersedia di versi web">Rekapan</span>
+        </nav>
+    }
+</div>
+
+@code {
+    private static readonly (string Text, string? Href)[] Accounting =
+    [
+        ("Arus Kas", null),
+        ("Buku Besar", "akuntansi/buku-besar"),
+        ("Neraca Saldo", "akuntansi/neraca-saldo"),
+        ("Laba Rugi", "akuntansi/laba-rugi"),
+        ("Laba Rugi (Periodik)", null),
+        ("Perubahan Modal", null),
+        ("Neraca", "akuntansi/neraca"),
+        ("Neraca Lajur", null),
+    ];
+
+    private bool open;
+
+    protected override void OnInitialized() => Nav.LocationChanged += Close;
+
+    private void Close(object? sender, LocationChangedEventArgs e)
+    {
+        open = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= Close;
+}

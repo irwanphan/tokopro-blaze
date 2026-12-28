@@ -1,6 +1,7 @@
 # Laporan akuntansi
 
-Menu **Akuntansi**: Buku Besar, Neraca Saldo, Laba Rugi, Neraca (`/akuntansi/...`). Hanya membaca jurnal
+Ikon **Laporan** di bar atas (susunan seperti TokoPro lama) atau tab **Akuntansi**: Buku Besar, Neraca Saldo, Laba Rugi,
+Neraca (`/akuntansi/...`). Hanya membaca jurnal
 (`tbju`, `tbju_item`); tidak menghitung ulang dan tidak mengubah data. Kodenya di
 `LegacyMySqlAccountingReports.cs`.
 
@@ -19,9 +20,11 @@ Mengikuti query laporan TokoPro lama (`Lap_NeracaSaldo`, `Lap_Neraca`, `Lap_Laba
 ## Verifikasi
 Dibandingkan dengan query TokoPro lama pada salinan: Neraca Saldo (10/2026, tahun 2026, 06/2022), Neraca (31/10 dan
 28/12/2026, 30/06/2022), Laba Rugi (10/2026, tahun 2022), dan Buku Besar 10/2026 akun 1000, 2000, 4000, 6006 (nilai,
-urutan, keterangan) sama. Belum dicocokkan dengan hasil cetak dari layar TokoPro lama.
+urutan, keterangan) sama. Laba Rugi 01/10–31/12/2026 juga sama dengan layar TokoPro lama.
 
 ## Belum ada
+- Arus Kas, Perubahan Modal, pilihan Master / Master Detail, serta laporan inventori, penjualan, pembelian, aset,
+  dan Rekapan.
 - Baris rincian `-- ...` di bawah jurnal pelunasan dan kas pada Buku Besar.
 - Keterangan khusus jurnal giro (`BG/`).
 - Cabang, Neraca Lajur, laba rugi per periode, dan tampilan per akun induk (`_Master`).
