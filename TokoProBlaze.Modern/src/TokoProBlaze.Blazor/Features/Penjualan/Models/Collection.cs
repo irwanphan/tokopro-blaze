@@ -8,7 +8,11 @@ public sealed record CollectionDraft(
 public sealed record CollectionInvoice(
     string Tipe, string NoForm, DateTime TglForm, DateTime? JatuhTempo, string KodePelanggan, string NamaPelanggan,
     string Alamat, string KodeSalesman, string KodeTipePelanggan, string KodeAreaPelanggan, string KodeRutePelanggan,
-    decimal TotalNet, decimal DiskonSB, decimal Piutang);
+    decimal TotalNet, decimal DiskonSB, decimal Piutang, int Titip = 0)
+{
+    /// <summary>Baris rekap menyimpan "nomor daftar asal#kode pelanggan"; yang ditampilkan hanya nomornya.</summary>
+    public string Nomor => Tipe == "TG" ? $"{NoForm.Split('#')[0]} (rekap titip)" : NoForm;
+}
 public sealed record StoredCollection(CollectionDraft Draft, string Status, string Versi, List<CollectionInvoice> Invoices);
 public sealed record CollectionRow(string NoForm, DateTime TglForm, string Kolektor, int JumlahNota, decimal Total, string Status, string Catatan)
 {
