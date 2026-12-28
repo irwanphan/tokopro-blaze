@@ -10,7 +10,22 @@ namespace TokoProBlaze.Infrastructure;
 /// </summary>
 public sealed class LegacyMySqlClosingWriter(string connectionString)
 {
+    private static readonly SemaphoreSlim Running = new(1, 1);
+
     public async Task CloseAsync(int year, int month, string userId, string workstation, CancellationToken cancellationToken = default)
+    {
+        Require(await Running.WaitAsync(0, cancellationToken), "Tutup buku lain sedang berjalan.");
+        try
+        {
+            await RunAsync(year, month, userId, workstation, cancellationToken);
+        }
+        finally
+        {
+            Running.Release();
+        }
+    }
+
+    private async Task RunAsync(int year, int month, string userId, string workstation, CancellationToken cancellationToken)
     {
         var first = new DateOnly(year, month, 1);
         var period = first.ToString("yyyyMM", CultureInfo.InvariantCulture);
@@ -46,9 +61,17 @@ public sealed class LegacyMySqlClosingWriter(string connectionString)
             await work.CommitAsync();
         }
 
-        await Task.Run(() => new PeriodPoster().Repost(connectionString, year, month), cancellationToken);
+        // Sesudah posting mulai, tidak dibatalkan walau browser ditutup.
+        try
+        {
+            await Task.Run(() => new PeriodPoster().Repost(connectionString, year, month), CancellationToken.None);
+        }
+        catch (PostingException ex)
+        {
+            throw new PurchaseRejectedException(ex.Message);
+        }
 
-        await using (var work = await Work.OpenAsync(connectionString, "", cancellationToken))
+        await using (var work = await Work.OpenAsync(connectionString, "", CancellationToken.None))
         {
             await work.Run("INSERT INTO tbtutupbuku (ThnBln, TingkatTutup) VALUES (@periode,'1') ON DUPLICATE KEY UPDATE TingkatTutup='1'", args);
             foreach (var text in new[] { $"Posting Bulanan per {name}", name })
@@ -69,6 +92,6 @@ public sealed class LegacyMySqlClosingWriter(string connectionString)
 
     private static void Require(bool ok, string message)
     {
-        if (!ok) throw new InvalidOperationException(message);
+        if (!ok) throw new PurchaseRejectedException(message);
     }
 }
