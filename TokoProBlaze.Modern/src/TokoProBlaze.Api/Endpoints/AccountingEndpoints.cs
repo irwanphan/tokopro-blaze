@@ -72,6 +72,12 @@ public static class AccountingEndpoints
             Results.Ok(await reports.BalanceSheetAsync(date, cancellationToken)));
         accounting.MapGet("/profit-loss", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.ProfitLossAsync(from, to, cancellationToken)));
+        accounting.MapGet("/cash-flow", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
+            Results.Ok(await reports.CashFlowAsync(from, to, cancellationToken)));
+        accounting.MapGet("/equity", async (int year, int month, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
+            year is >= 1900 and <= 9998 && month is >= 0 and <= 12
+                ? Results.Ok(await reports.EquityChangesAsync(year, month, cancellationToken))
+                : Results.BadRequest(new { message = "Periode tidak valid." }));
         accounting.MapGet("/ledger", async (DateTime from, DateTime to, string first, string last, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.LedgerAsync(from, to, first, last, cancellationToken)));
     }
