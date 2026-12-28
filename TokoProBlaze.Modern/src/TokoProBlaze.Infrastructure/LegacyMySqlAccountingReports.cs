@@ -7,7 +7,7 @@ public sealed record AccountOption(string Kode, string Nama);
 /// <param name="Penerimaan">Penerimaan Barang yang masih Menunggu pada bulan itu.</param>
 public sealed record ClosingMonth(int Bulan, bool SebelumAwal, bool Tutup, int Jurnal, int Penerimaan);
 /// <param name="BelumTutup">Bulan paling awal yang belum tutup buku (yyyyMM), kosong kalau tidak ada.</param>
-public sealed record ClosingStatus(int Tahun, int TahunAwal, string BelumTutup, List<ClosingMonth> Bulan);
+public sealed record ClosingStatus(int Tahun, int TahunAwal, string BelumTutup, string TerakhirTutup, List<ClosingMonth> Bulan);
 
 public sealed record TrialRow(string Kode, string Nama, bool Anak, bool Induk, decimal Debet, decimal Kredit);
 public sealed record TrialBalance(List<TrialRow> Rows, decimal TotalDebet, decimal TotalKredit);
@@ -215,6 +215,8 @@ public sealed class LegacyMySqlAccountingReports(string connectionString)
         var start = Convert.ToDateTime(company!["dtStartingPeriod"], CultureInfo.InvariantCulture);
         var open = await work.Row("SELECT MIN(ThnBln) Bulan FROM tbtutupbuku WHERE TingkatTutup='0' AND ThnBln>=@awal",
             new() { ["awal"] = start.ToString("yyyyMM", CultureInfo.InvariantCulture) });
+        var last = await work.Row("SELECT MAX(ThnBln) Bulan FROM tbtutupbuku WHERE TingkatTutup<>'0' AND ThnBln>=@awal",
+            new() { ["awal"] = start.ToString("yyyyMM", CultureInfo.InvariantCulture) });
         var values = new Dictionary<string, object?> { ["tahun"] = year, ["dari"] = new DateTime(year, 1, 1), ["sampai"] = new DateTime(year + 1, 1, 1) };
         var closed = (await work.Rows("SELECT ThnBln FROM tbtutupbuku WHERE TingkatTutup<>'0' AND ThnBln LIKE CONCAT(@tahun,'%')", values))
             .Select(r => Text(r["ThnBln"])).ToHashSet();
@@ -226,7 +228,7 @@ public sealed class LegacyMySqlAccountingReports(string connectionString)
         var months = Enumerable.Range(1, 12).Select(m => new ClosingMonth(m,
             new DateTime(year, m, 1) < new DateTime(start.Year, start.Month, 1),
             closed.Contains($"{year}{m:00}"), journals.GetValueOrDefault(m), waiting.GetValueOrDefault(m))).ToList();
-        return new ClosingStatus(year, start.Year, open is null ? "" : Text(open["Bulan"]), months);
+        return new ClosingStatus(year, start.Year, open is null ? "" : Text(open["Bulan"]), last is null ? "" : Text(last["Bulan"]), months);
     }
 
     private async Task<Books> ReadAsync(DateTime from, DateTime to, CancellationToken cancellationToken)
