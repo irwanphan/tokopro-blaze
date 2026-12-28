@@ -52,3 +52,14 @@ Mengikuti `frmStockOpname` desktop. Menu: ikon **Stock Opname** di ribbon Invent
 
 Diuji di `dbnjalocal_baru`: simpan, ubah, buat koreksi (stok ready menjadi sama dengan hasil hitung), hapus koreksi (stok kembali), hapus opname. Data ujinya sudah dihapus. Dibandingkan dengan desktop (`O/26/12/000001` dan koreksinya `K/26/12/000002`, 3 barang satu satuan): isi tabel opname, koreksi, dan stok sama; yang beda hanya nomor versi (sisa uji sebelumnya), jam, dan nama komputer di log. Barang bersatuan bertingkat belum dibandingkan dengan desktop.
 
+## Item Used
+
+Mengikuti `frmItemUsed` desktop. Menu: ikon **Item Used** di ribbon Inventori, serta **Daftar Item Used** dan **Detail Item Used** di menu atas.
+
+- Nomor `U/yy/MM/000001`. Qty positif mengurangi stok.
+- Biaya = HPP pada tanggal formulir (dihitung ulang setiap simpan). Jurnalnya dibuat TokoPro saat reposting.
+- Akun wajib dipilih (akun tipe 07 ke atas), atau Harga Pokok Penjualan. Aset tetap per baris opsional.
+- Belum didukung: barang paket, nomor seri, batch number, gudang per baris, item dari servis, dan cetak.
+
+Diuji di `dbnjalocal_baru`: simpan, ubah, hapus (stok berkurang lalu kembali). Data ujinya sudah dihapus. Belum dibandingkan dengan TokoPro desktop, termasuk nilai HPP-nya.
+
