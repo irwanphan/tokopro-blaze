@@ -1,3 +1,4 @@
+using TokoProBlaze.Api.Auth;
 using TokoProBlaze.Infrastructure;
 
 namespace TokoProBlaze.Api.Endpoints;
@@ -13,6 +14,19 @@ public static class AccountingEndpoints
             Valid(year, 0)
                 ? Results.Ok(await reports.ClosingStatusAsync(year, cancellationToken))
                 : Results.BadRequest(new { message = "Tahun tidak sah." }));
+        accounting.MapPost("/closing", async (int year, int month, HttpContext http, LegacyMySqlClosingWriter writer, CancellationToken cancellationToken) =>
+        {
+            if (!Valid(year, month) || month == 0) return Results.BadRequest(new { message = "Periode tidak sah." });
+            try
+            {
+                await writer.CloseAsync(year, month, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return Results.Ok(new { year, month });
+            }
+            catch (PurchaseRejectedException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        });
         accounting.MapGet("/accounts", async (LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.AccountsAsync(cancellationToken)));
         accounting.MapGet("/trial-balance", async (int year, int month, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
