@@ -11,6 +11,7 @@ public static class AdjustmentEndpoints
         KodeGudang = draft.KodeGudang ?? "",
         KodeAkun = draft.KodeAkun?.Trim(),
         Catatan = draft.Catatan?.Trim() ?? "",
+        NoOpname = draft.NoOpname?.Trim() ?? "",
         Items = (draft.Items ?? []).Select(i => i with { KodeBarang = i.KodeBarang ?? "", Satuan = i.Satuan ?? "", Catatan = i.Catatan?.Trim() ?? "" }).ToList(),
     };
 
