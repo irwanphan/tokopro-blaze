@@ -1,0 +1,38 @@
+# Laporan inventori
+
+## Laporan → Lap Inventori
+| Halaman | Asal di TokoPro | Isi |
+|---|---|---|
+| Kartu Stok (`/inventori/kartu-stok`) | `Lap_KartuStok` | Keluar masuk satu barang (tipe BRG) dengan sisa berjalan, semua atau satu gudang |
+| Pergerakan Barang (`/inventori/pergerakan-barang`) | `Lap_PergerakanBarang` | Awal, masuk, keluar, koreksi, mutasi, akhir per barang |
+| Barang Paling Laku (`/inventori/barang-laku`) | `Lap_PalingLaku*` | Per barang, atau 10 teratas per pelanggan, tipe pelanggan, area, grup |
+| Barang Tidak Terjual (`/inventori/tidak-terjual`) | `Lap_TidakTerjual` | Barang berstok yang tidak terjual dalam rentang tanggal |
+| Harga Pokok Penjualan (`/inventori/hpp`) | `Lap_HPP` | HPP terakhir per barang aktif, dibandingkan dengan harga beli |
+| Tabel Perhitungan HPP (`/inventori/tabel-hpp`) | `Lap_HitungHPP` | Riwayat HPP satu barang per transaksi |
+| Nilai Persediaan (`/inventori/nilai-persediaan`) | `Lap_NilaiPersediaan` | Stok dikali HPP, dengan opsi Sesuai Akun Persediaan |
+| Nilai Persediaan #2 (`/inventori/nilai-persediaan-2`) | `frmNilaiPersediaan` | Semua barang beriwayat stok, dinilai HPP rata-rata |
+
+## Daftar → Inventori
+Detail Mutasi Gudang (`/inventori/detail-mutasi`) dan Detail Koreksi Stok (`/inventori/detail-koreksi`).
+
+## Perbedaan dan batasan
+- Barang Paling Laku mengikuti desktop: Kirim Barang yang belum difakturkan tidak ikut dihitung (di query desktop bagian itu
+  selalu kosong).
+- Barang Tidak Terjual: bila pembelian terakhir punya beberapa baris atau beberapa faktur di tanggal yang sama, desktop
+  memilih secara acak. Web memilih nomor faktur dan baris terbesar, jadi Faktur Beli dan Qty Beli bisa berbeda.
+- Pergerakan Barang: bila periode mencakup awal periode pembukuan, desktop hanya mengambil stok awal satu gudang di kolom
+  Masuk. Web menjumlahkan semua gudang.
+- Nilai Persediaan #2 mengikuti desktop: form lama lupa mengisi tanggal awal pembukuan, jadi pencarian HPP tidak
+  dibatasi tanggal awal. Stok bernilai nol juga tetap ditampilkan.
+- Nilai Persediaan: gudang dipilih satu atau semua gudang aktif (desktop bisa mencentang beberapa).
+- Sesuai Akun Persediaan butuh Posting Tutup Buku bulan itu. Data uji belum ditutup, jadi baru pesan penolakannya yang
+  dicoba; hasil penyesuaiannya belum dibandingkan dengan desktop.
+- Tabel Perhitungan HPP: tombol Rekalkulasi HPP belum ada (tombol itu mengubah data).
+- Filter Batch Number di Kartu Stok belum ada (data uji tidak memakai batch).
+
+## Belum ada
+Daftar/Detail Stock Opname, Daftar/Detail Item Used (modul Stock Opname dan Item Used belum dibuat).
+
+## Total di bawah tabel
+Total bawah tabel dihitung dari semua baris yang lolos filter, bukan hanya halaman yang tampil
+(`Features/Umum/Services/GridTotals.cs`). Berlaku untuk semua laporan dan daftar yang punya total.
