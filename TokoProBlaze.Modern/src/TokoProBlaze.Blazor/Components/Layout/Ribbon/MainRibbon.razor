@@ -133,6 +133,8 @@
             _activeTab = "penjualan";
         else if (path.Contains("/keuangan/", StringComparison.Ordinal))
             _activeTab = "keuangan";
+        else if (path.Contains("/pajak/", StringComparison.Ordinal))
+            _activeTab = "pajak";
         else if (path.Contains("/akuntansi/", StringComparison.Ordinal))
             _activeTab = "akuntansi";
         else if (path.Length == 0 || path == "/" || path.EndsWith("/not-found", StringComparison.Ordinal))
