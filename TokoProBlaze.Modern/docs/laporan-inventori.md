@@ -68,7 +68,7 @@ Diuji di `dbnjalocal_baru`: simpan, ubah, hapus (stok berkurang lalu kembali). D
 Halaman `/inventori/barang-per-gudang`: satu baris per barang (BRG dan PKT), satu kolom stok per gudang aktif, ditambah **Total Gudang**, **Qty Pesanan** (pesanan jual yang masih terbuka), dan **NET**. **Aktif** (bawaan: menyala) menyembunyikan barang non-aktif. Kolom rak, harga beli, HPP, harga jual, dan lainnya ada di pilihan **Kolom** (tersembunyi secara bawaan). Klik baris untuk mengubah rak, membuka Kartu Stok, atau Tabel HPP.
 
 - Dibandingkan dengan query desktop di `dbnjalocal_lama` (3.476 barang, 6 gudang, Qty Ready): kode, nama, stok dan rak per gudang, Qty Ready, Qty minimal, pemasok, catatan, keterangan pajak, harga jual #1, dan harga beli #2/#K sama.
-- Total Gudang, Qty Pesanan, NET, dan Aktif meniru tampilan build desktop 2026.12.06; source yang tersedia (7 Maret) belum memilikinya. Tombol **Ringkas** dan **Nama** belum ditiru.
+- Total Gudang, Qty Pesanan, NET, dan Aktif meniru tampilan build desktop 2026.12.06; source yang tersedia (7 Maret) belum memilikinya. Tombol **Ringkas** dan **Nama** belum ditiru. Ringkas menyala atau mati tidak mengubah tampilan yang terlihat di `_lama` (dicek 28/12/2026); tunggu source terbaru dari engineer untuk mengetahui fungsinya.
 - Kolom Hrg Jual hanya terisi bila ada kode harga jual dengan urutan 0 (perilaku desktop). Di data `_lama` tidak ada, jadi kosong.
 - Belum ada: Cetak, baru/ubah/hapus barang dari layar ini (lewat Master Barang), Detail PPN, filter divisi/cabang per user, gudang lebih dari 20, dan menu klik kanan lain (Histori Item, Harga Jual, Batch Number, Foto).
 
