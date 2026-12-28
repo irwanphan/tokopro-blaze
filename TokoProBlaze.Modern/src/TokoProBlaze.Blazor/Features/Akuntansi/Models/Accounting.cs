@@ -17,4 +17,4 @@ public sealed record LedgerAccount(string Kode, string Nama, decimal SaldoAwal, 
 public sealed record Ledger(List<LedgerAccount> Accounts, bool Dipotong);
 
 public sealed record ClosingMonth(int Bulan, bool SebelumAwal, bool Tutup, int Jurnal, int Penerimaan);
-public sealed record ClosingStatus(int Tahun, int TahunAwal, string BelumTutup, List<ClosingMonth> Bulan);
+public sealed record ClosingStatus(int Tahun, int TahunAwal, string BelumTutup, string TerakhirTutup, List<ClosingMonth> Bulan);
