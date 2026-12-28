@@ -56,6 +56,13 @@ public static class CollectionEndpoints
                 await writer.MarkReturnedAsync(no, versi, http.UserId(), "BLAZE-WEB", cancellationToken);
                 return new { NoForm = no };
             }));
+        tg.MapPost("/deposit", (List<string> customers, string no, string versi, bool mark, HttpContext http, LegacyMySqlCollectionWriter writer, CancellationToken cancellationToken) =>
+            Guarded(async () =>
+            {
+                if (mark) await writer.MarkDepositedAsync(no, versi, customers, http.UserId(), "BLAZE-WEB", cancellationToken);
+                else await writer.CancelDepositAsync(no, versi, customers, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return new { NoForm = no };
+            }));
         tg.MapPost("/delete", (string no, string versi, HttpContext http, LegacyMySqlCollectionWriter writer, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
