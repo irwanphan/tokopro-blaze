@@ -10,7 +10,7 @@ public static class OpnameEndpoints
         NoForm = draft.NoForm?.Trim() ?? "",
         KodeGudang = draft.KodeGudang ?? "",
         Catatan = draft.Catatan?.Trim() ?? "",
-        Items = (draft.Items ?? []).Select(i => i with { KodeBarang = i.KodeBarang ?? "", Catatan = i.Catatan?.Trim() ?? "" }).ToList(),
+        Items = (draft.Items ?? []).Select(i => i with { KodeBarang = i.KodeBarang ?? "", Catatan = i.Catatan?.Trim() ?? "", Catatan2 = i.Catatan2?.Trim() ?? "" }).ToList(),
     };
 
     private static async Task<IResult> Guarded(Func<Task<object>> action)
