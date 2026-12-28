@@ -43,7 +43,12 @@ rupiah (pembulatan desimal terakhir). Jurnal identik. Tombol layar diuji dengan 
 Pembatalan Desember 2022 dijalankan lewat layar di `_baru` dan lewat TokoPro di `_lama`: identik, kecuali waktu dan
 workstation di `tblog`.
 
-Belum diuji: bulan yang memuat retur, konsinyasi, repacking, koreksi stok, mutasi, servis, atau memakai cabang.
+Maret 2023, Oktober 2026, dan Desember 2026 (bulan di antaranya ditandai tutup sementara di kedua salinan): jurnal dan
+semua tabel lain identik. Bedanya hanya `HPPK`/`AvgHargaBeliK` di faktur beli dan penerimaan barang (paling besar
+0,00000000005 rupiah) dan waktu di `tblog`. Cakupan: faktur jual/beli, pelunasan, retur jual/beli, kas masuk/keluar,
+koreksi stok, mutasi gudang, kirim dan terima barang.
+
+Belum diuji (tidak ada datanya): repacking, konsinyasi, servis, pemakaian barang, tukar barang/poin, DP, cabang.
 
 ## Pembatalan
 **Batalkan Tutup Buku <bulan>** (`POST /api/accounting/closing/cancel`) hanya untuk bulan tutup yang terakhir, sama
