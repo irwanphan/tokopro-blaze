@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\TokoProBlaze.Application\TokoProBlaze.Application.csproj" />
     <ProjectReference Include="..\TokoProBlaze.Domain\TokoProBlaze.Domain.csproj" />
+    <ProjectReference Include="..\TokoProBlaze.Posting\TokoProBlaze.Posting.vbproj" />
   </ItemGroup>
 
   <ItemGroup>
