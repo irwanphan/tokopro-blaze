@@ -86,15 +86,46 @@ public sealed class LegacyMySqlDocumentRepository(string connectionString)
             WHERE t.NoForm = @noForm AND t.TipeForm = 'FB'
             ORDER BY i.NoItem
             """),
+        ["daftar-tagihan"] = new(
+            """
+            SELECT IF(@q LIKE '%|%', @q, t.NoForm) AS NoForm, t.TglForm, k.Nama AS NamaMitra,
+                   (SELECT IFNULL(SUM(x.JumlahPiutang),0) FROM tbtagihjual_item x WHERE x.NoForm = t.NoForm) AS TotalNET
+            FROM tbtagihjual t LEFT JOIN tbkolektor k ON t.KodeKolektor = k.Kode
+            WHERE (@q = '' OR t.NoForm LIKE CONCAT('%', SUBSTRING_INDEX(@q, '|', 1), '%') OR k.Nama LIKE CONCAT('%', @q, '%'))
+            ORDER BY t.TglForm DESC, t.NoForm DESC
+            LIMIT 30
+            """,
+            """
+            SELECT t.*, i.NoItem, i.TipeForm, COALESCE(i.NoFaktur, i.NoRetur, i.NoTagih) AS NoDokumen,
+                   COALESCE(f.TglForm, r.TglForm, a.TglForm) AS TglDokumen, IF(i.TipeForm = 'FJ', f.JatuhTempo, NULL) AS JatuhTempo,
+                   p.Kode AS KodePelanggan, p.Nama AS NamaPelanggan,
+                   CONCAT_WS(', ', NULLIF(TRIM(REPLACE(REPLACE(p.Alamat,'\r',''),'\n',' ')),''), NULLIF(p.Kota,'')) AS AlamatPelanggan,
+                   i.JumlahPiutang, '' AS JumlahBayar, k.Nama AS NamaKolektor, s.Nama AS NamaSalesman,
+                   (SELECT IFNULL(SUM(x.JumlahPiutang),0) FROM tbtagihjual_item x WHERE x.NoForm = t.NoForm) AS TotalNET
+            FROM tbtagihjual t
+            JOIN tbtagihjual_item i ON t.NoForm = i.NoForm
+            LEFT JOIN tbfakturjual f ON f.NoForm = i.NoFaktur
+            LEFT JOIN tbreturjual r ON r.NoForm = i.NoRetur
+            LEFT JOIN tbtagihjual a ON a.NoForm = i.NoTagih
+            LEFT JOIN tbpelanggan p ON p.Kode = COALESCE(f.KodePelanggan, r.KodePelanggan, i.TGRekap_KodePelanggan)
+            LEFT JOIN tbkolektor k ON k.Kode = t.KodeKolektor
+            LEFT JOIN tbsalesman s ON s.Kode = t.KodeSalesman
+            -- "nomor|kode,kode" membatasi ke pelanggan terpilih (bukti penitipan).
+            WHERE t.NoForm = SUBSTRING_INDEX(@noForm, '|', 1)
+              AND (@noForm NOT LIKE '%|%' OR FIND_IN_SET(p.Kode, SUBSTRING_INDEX(@noForm, '|', -1)))
+            ORDER BY i.NoItem
+            """),
     };
 
-    public static bool Supports(string type) => Sources.ContainsKey(type);
+    private static string SourceOf(string type) => type == "bukti-titip" ? "daftar-tagihan" : type;
+
+    public static bool Supports(string type) => Sources.ContainsKey(SourceOf(type));
 
     private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
 
     public async Task<List<DocumentSummary>> SearchAsync(string type, string? keyword, bool canSeePrices, CancellationToken cancellationToken)
     {
-        var sql = Sources[type].Search;
+        var sql = Sources[SourceOf(type)].Search;
         var rows = await QueryAsync(sql, ("@q", keyword?.Trim() ?? ""), cancellationToken);
         return rows.Select(r => new DocumentSummary(
             r.GetValueOrDefault("NoForm", ""), r.GetValueOrDefault("TglForm", ""),
@@ -104,7 +135,7 @@ public sealed class LegacyMySqlDocumentRepository(string connectionString)
 
     public async Task<LegacyDocument?> GetAsync(string type, string noForm, bool canSeePrices, CancellationToken cancellationToken)
     {
-        var sql = Sources[type].Detail;
+        var sql = Sources[SourceOf(type)].Detail;
         var items = await QueryAsync(sql, ("@noForm", noForm), cancellationToken);
         if (items.Count == 0) return null;
         foreach (var item in items) HidePrices(type, item, canSeePrices);
