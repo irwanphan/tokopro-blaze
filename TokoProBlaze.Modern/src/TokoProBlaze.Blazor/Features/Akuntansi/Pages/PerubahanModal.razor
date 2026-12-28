@@ -1,0 +1,66 @@
+@page "/akuntansi/perubahan-modal"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Perubahan Modal</PageTitle>
+
+<ReportShell Title="Perubahan Modal" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Bulan
+            <select class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="month">
+                <option value="0">Setahun</option>
+                @for (var m = 1; m <= 12; m++)
+                {
+                    <option value="@m">@Id.DateTimeFormat.GetMonthName(m)</option>
+                }
+            </select>
+        </label>
+        <label>Tahun <input type="number" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" @bind="year" /></label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <table class="w-full max-w-2xl text-sm">
+                <tbody>
+                    @foreach (var row in report.Rows)
+                    {
+                        <tr class="@(row.Jenis is 1 or 3 ? "font-bold" : row.Jenis == 2 ? "font-semibold" : "")">
+                            <td class="w-24 @(row.Jenis == 0 ? "pl-8" : "")">@row.Kode</td>
+                            <td class="@(row.Jenis == 3 ? "pt-4" : "")">@row.Nama</td>
+                            <td class="w-40 text-right tabular-nums @(row.Jenis >= 2 ? "border-t border-slate-500" : "")">@row.Jumlah.ToString("N0", Id)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private int month = DateTime.Today.Month;
+    private int year = DateTime.Today.Year;
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private EquityChanges? report;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.EquityChangesAsync(year, month);
+            period = month == 0 ? $"Tahun {year}" : $"{Id.DateTimeFormat.GetMonthName(month)} {year}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
