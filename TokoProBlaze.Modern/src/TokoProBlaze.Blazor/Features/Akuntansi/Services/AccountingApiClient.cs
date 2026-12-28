@@ -45,6 +45,12 @@ public sealed class AccountingApiClient(HttpClient httpClient)
     public async Task<ProfitLoss> ProfitLossAsync(DateTime from, DateTime to) =>
         (await httpClient.GetFromJsonAsync<ProfitLoss>($"{Api}/profit-loss?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}"))!;
 
+    public async Task<CashFlow> CashFlowAsync(DateTime from, DateTime to) =>
+        (await httpClient.GetFromJsonAsync<CashFlow>($"{Api}/cash-flow?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}"))!;
+
+    public async Task<EquityChanges> EquityChangesAsync(int year, int month) =>
+        (await httpClient.GetFromJsonAsync<EquityChanges>($"{Api}/equity?year={year}&month={month}"))!;
+
     public async Task<Ledger> LedgerAsync(DateTime from, DateTime to, string first, string last) =>
         (await httpClient.GetFromJsonAsync<Ledger>(
             $"{Api}/ledger?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&first={Uri.EscapeDataString(first)}&last={Uri.EscapeDataString(last)}"))!;
