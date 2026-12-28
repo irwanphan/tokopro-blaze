@@ -1,0 +1,299 @@
+@page "/penjualan/tagihan/baru"
+@page "/penjualan/tagihan/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject CollectionApiClient Collections
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-baseline gap-3">
+        <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+        @if (Editing && versi is not null)
+        {
+            <span class="rounded-full border border-slate-300 px-3 py-0.5 text-sm">@(status == "T" ? "Kembali" : "Menunggu")</span>
+        }
+    </div>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-4">
+            <label class="flex flex-col gap-1">No. Form
+                <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" />
+            </label>
+            <label class="flex flex-col gap-1">Tanggal
+                <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+            </label>
+            <label class="flex flex-col gap-1">Kolektor
+                <select class="@Field" @bind="collector">
+                    <option value="">Pilih kolektor</option>
+                    @foreach (var item in options.Kolektor)
+                    {
+                        <option value="@item.Kode">@item.Nama</option>
+                    }
+                    @if (collector != "" && options.Kolektor.All(k => k.Kode != collector))
+                    {
+                        <option value="@collector">@collector (nonaktif)</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Catatan
+                <input class="@Field" @bind="remark" />
+            </label>
+        </div>
+
+        <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <div class="mb-2 font-semibold">Belum ditagih (@Filtered.Count)</div>
+            <div class="mb-2 grid gap-2 md:grid-cols-5">
+                <input class="@Field" placeholder="Cari pelanggan / nomor" aria-label="Cari" @bind="search" @bind:event="oninput" />
+                <select class="@Field" aria-label="Salesman" @bind="salesman">
+                    <option value="">Semua salesman</option>
+                    @foreach (var item in options.Salesman) { <option value="@item.Kode">@item.Nama</option> }
+                </select>
+                <select class="@Field" aria-label="Tipe pelanggan" @bind="customerType">
+                    <option value="">Semua tipe</option>
+                    @foreach (var item in options.TipePelanggan) { <option value="@item.Kode">@item.Nama</option> }
+                </select>
+                <select class="@Field" aria-label="Area" @bind="area">
+                    <option value="">Semua area</option>
+                    @foreach (var item in options.AreaPelanggan) { <option value="@item.Kode">@item.Nama</option> }
+                </select>
+                <select class="@Field" aria-label="Rute" @bind="route">
+                    <option value="">Semua rute</option>
+                    @foreach (var item in options.RutePelanggan) { <option value="@item.Kode">@item.Nama</option> }
+                </select>
+            </div>
+            <div class="mb-2 flex flex-wrap items-center gap-3">
+                <label class="flex items-center gap-1"><input type="checkbox" @bind="dueOnly" /> Hanya yang jatuh tempo</label>
+                <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700 disabled:opacity-50"
+                        disabled="@(Filtered.Count == 0)" @onclick="AddAll">Tambah semua yang tampil</button>
+            </div>
+            <div class="max-h-72 overflow-auto">
+                <table class="w-full">
+                    <thead class="sticky top-0 bg-white">
+                        <tr class="text-left text-slate-500">
+                            <th></th><th>Pelanggan</th><th>No. Form</th><th>Tanggal</th><th>Jatuh tempo</th><th class="text-right">Piutang</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Filtered.Take(Shown))
+                        {
+                            <tr @key="item" class="border-t border-slate-100">
+                                <td><button type="button" class="px-2 text-sky-700" aria-label="@($"Tambah {item.NoForm}")" @onclick="() => Add(item)">＋</button></td>
+                                <td>@item.NamaPelanggan</td>
+                                <td>@item.NoForm</td>
+                                <td>@item.TglForm.ToString("dd/MM/yyyy")</td>
+                                <td>@item.JatuhTempo?.ToString("dd/MM/yyyy")</td>
+                                <td class="text-right">@item.Piutang.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (Filtered.Count > Shown)
+            {
+                <div class="mt-1 text-slate-500">Menampilkan @Shown dari @Filtered.Count; persempit dengan filter.</div>
+            }
+        </div>
+
+        <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <div class="mb-2 flex justify-between font-semibold">
+                <span>Ditagih (@selected.Count nota)</span>
+                <span>Total: @selected.Sum(i => i.Piutang).ToString("N0")</span>
+            </div>
+            <div class="max-h-96 overflow-auto">
+                <table class="w-full">
+                    <thead class="sticky top-0 bg-white">
+                        <tr class="text-left text-slate-500">
+                            <th>#</th><th>Pelanggan</th><th>No. Form</th><th>Tanggal</th><th>Jatuh tempo</th><th class="text-right">Piutang</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < selected.Count; i++)
+                        {
+                            var item = selected[i];
+                            <tr @key="item" class="border-t border-slate-100">
+                                <td>@(i + 1)</td>
+                                <td>@item.NamaPelanggan</td>
+                                <td>@item.NoForm</td>
+                                <td>@item.TglForm.ToString("dd/MM/yyyy")</td>
+                                <td>@item.JatuhTempo?.ToString("dd/MM/yyyy")</td>
+                                <td class="text-right">@item.Piutang.ToString("N0")</td>
+                                <td class="text-right"><button type="button" class="px-2 text-rose-600" aria-label="@($"Keluarkan {item.NoForm}")" @onclick="() => Remove(item)">×</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            <a href="penjualan/tagihan" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing)
+            {
+                @if (status != "T")
+                {
+                    <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Returned">Tandai sudah kembali</button>
+                }
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus @noForm? Fakturnya tidak ikut terhapus.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private const int Shown = 300;
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Daftar Penagihan {No}" : "Daftar Penagihan Baru";
+
+    private CollectionOptions? options;
+    private List<CollectionInvoice> candidates = [], selected = [];
+    // Baris yang sudah tersimpan mempertahankan nilai piutangnya, juga kalau dikeluarkan lalu dimasukkan lagi.
+    private List<CollectionInvoice> stored = [];
+    private DateTime date = DateTime.Today;
+    private string noForm = "", suggested = "", collector = "", remark = "", status = "U";
+    private string search = "", salesman = "", customerType = "", area = "", route = "";
+    private bool dueOnly, saving, confirmDelete;
+    private string? versi, problem, loadError;
+
+    private List<CollectionInvoice> Filtered => candidates
+        .Where(c => !selected.Any(s => Same(s, c))
+            && (salesman == "" || c.KodeSalesman == salesman)
+            && (customerType == "" || c.KodeTipePelanggan == customerType)
+            && (area == "" || c.KodeAreaPelanggan == area)
+            && (route == "" || c.KodeRutePelanggan == route)
+            && (!dueOnly || (c.JatuhTempo ?? c.TglForm) <= date)
+            && (search == "" || c.NamaPelanggan.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || c.NoForm.Contains(search, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    private static bool Same(CollectionInvoice a, CollectionInvoice b) => a.Tipe == b.Tipe && a.NoForm == b.NoForm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Collections.OptionsAsync();
+            if (Editing)
+            {
+                var (saved, error) = await Collections.LoadAsync(No ?? "");
+                if (saved is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var draft = saved.Draft;
+                (noForm, date, collector, remark) = (draft.NoForm, draft.TglForm, draft.KodeKolektor, draft.Catatan);
+                (salesman, customerType, area, route, dueOnly) = (draft.KodeSalesman ?? "", draft.KodeTipePelanggan ?? "",
+                    draft.KodeAreaPelanggan ?? "", draft.KodeRutePelanggan ?? "", draft.HanyaJatuhTempo);
+                (status, versi) = (saved.Status, saved.Versi);
+                stored = saved.Invoices;
+                selected = [.. stored];
+            }
+            else
+            {
+                noForm = suggested = await Collections.NextNumberAsync(date);
+            }
+
+            await LoadCandidates();
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task LoadCandidates()
+    {
+        var fresh = await Collections.CandidatesAsync(date, Editing ? noForm : "");
+        candidates = [.. stored, .. fresh.Where(f => !stored.Any(s => Same(s, f)))];
+        // Diskon tunai bergantung tanggal, jadi baris yang belum tersimpan ikut diperbarui.
+        selected = selected.Select(s => candidates.FirstOrDefault(c => Same(c, s)) ?? s).ToList();
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, out var value)) return;
+        date = value;
+        await LoadCandidates();
+        if (Editing) return;
+        var next = await Collections.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    private void Add(CollectionInvoice item)
+    {
+        problem = null;
+        selected.Add(item);
+    }
+
+    private void AddAll() => selected.AddRange(Filtered);
+
+    private void Remove(CollectionInvoice item) => selected.Remove(item);
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        var draft = new CollectionDraft(noForm, date, collector, remark,
+            Empty(salesman), Empty(customerType), Empty(area), Empty(route), dueOnly,
+            selected.Select(s => new CollectionRef(s.Tipe, s.NoForm)).ToList());
+        try
+        {
+            problem = await Collections.SaveAsync(draft, versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo("penjualan/tagihan");
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftarnya sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private static string? Empty(string value) => value == "" ? null : value;
+
+    private async Task Returned()
+    {
+        problem = await Collections.ReturnedAsync(noForm, versi!);
+        if (problem is null) Nav.NavigateTo("penjualan/tagihan");
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Collections.DeleteAsync(noForm, versi!);
+        if (problem is null) Nav.NavigateTo("penjualan/tagihan");
+    }
+}
