@@ -24,22 +24,46 @@ const DOCUMENTS = {
     title: 'Faktur Pembelian', partner: 'Pemasok : {NamaPemasok}', address: '{KotaPemasok}',
     extra: null, signatures: ['Dibuat oleh,', 'Diterima oleh,'],
   },
+  'daftar-tagihan': {
+    title: 'Daftar Penagihan', signatures: ['Tanda terima,', 'Hormat kami,'],
+  },
+  'bukti-titip': {
+    title: 'Bukti Penitipan Faktur', signatures: ['Tanda terima,', 'Hormat kami,'],
+  },
 };
 
 // Kop dan kaki: tampil di setiap halaman.
-const header = (doc) => [
+const letterhead = (doc) => [
   text('txtPerusahaan', 9, 5.5, 120, '{NamaPerusahaan}', { fontSize: 12 }),
   text('txtAlamatPerusahaan', 9, 11, 120, '{AlamatPerusahaan}'),
   text('txtJudul', 146, 5.5, 60.9, doc.title, { fontSize: 15, alignment: 'right' }),
   line('garisAtas', 17),
+];
+
+const footer = () => [
+  text('txtInfoCetak', 9, 131, 135, 'Dicetak oleh {DicetakOleh}, {HariCetak} {WaktuCetak}', { fontSize: 8 }),
+  text('txtHalaman', 146, 131, 60.9, 'Hal. {currentPage} / {totalPages}', { alignment: 'right' }),
+];
+
+const header = (doc) => [
+  ...letterhead(doc),
   text('txtNoForm', 9, 19, 80, 'No Form    : {NoForm}'),
   text('txtTanggal', 9, 24, 80, 'Tanggal     : {TglForm}'),
   text('txtJatuhTempo', 9, 29, 80, 'Jatuh Tempo : {JatuhTempo}'),
   text('txtPelanggan', 100, 19, 106.9, doc.partner),
   text('txtAlamatPelanggan', 100, 24, 106.9, doc.address, { height: 12 }),
   ...(doc.extra ? [text('txtTambahan', 9, 33.5, 89, doc.extra)] : []),
-  text('txtInfoCetak', 9, 131, 135, 'Dicetak oleh {DicetakOleh}, {HariCetak} {WaktuCetak}', { fontSize: 8 }),
-  text('txtHalaman', 146, 131, 60.9, 'Hal. {currentPage} / {totalPages}', { alignment: 'right' }),
+  ...footer(),
+];
+
+const collectionHeader = (doc) => [
+  ...letterhead(doc),
+  text('txtNoForm', 9, 19, 80, 'No Form    : {NoForm}'),
+  text('txtTanggal', 9, 24, 80, 'Tanggal     : {TglForm}'),
+  text('txtKolektor', 100, 19, 106.9, 'Kolektor        : {NamaKolektor}'),
+  text('txtSalesman', 100, 24, 106.9, 'Salesman      : {NamaSalesman}'),
+  text('txtJumlahNota', 100, 29, 106.9, 'Jumlah nota : {JumlahNota}'),
+  ...footer(),
 ];
 
 const cell = {
@@ -75,6 +99,23 @@ const body = (doc) => [
   text('valTotal', 162, 62, 44.9, '{SubTotal}\n{TotalDiskon2}\n{DPP}\n{TotalPajak}\n{BiayaKirim}\n{TotalNET}', { height: 24, lineHeight: 1.2, alignment: 'right' }),
 ];
 
+// Total dan tanda tangan daftar penagihan ikut terdorong ke bawah tabel.
+const collectionBody = (doc) => [
+  structuredClone(table),
+  text('txtCatatan', 9, 62, 110, 'Catatan : {Catatan}', { height: 9, lineHeight: 1.2 }),
+  text('lblTotal', 130, 62, 30, 'Total', { fontSize: 11 }),
+  text('valTotal', 162, 62, 44.9, '{TotalNET}', { fontSize: 11, alignment: 'right' }),
+  text('txtTtdPenerima', 9, 73, 45, doc.signatures[0], { height: 13 }),
+  text('txtTtdHormat', 65, 73, 45, doc.signatures[1], { height: 13 }),
+];
+
+// Jumlah Bayar sengaja kosong, diisi tangan oleh kolektor.
+const collectionColumns = [
+  ['NoItem', 'No.', 5, 'left'], ['NoDokumen', 'No Faktur', 17, 'left'], ['TglDokumen', 'Tanggal', 11, 'left'],
+  ['JatuhTempo', 'Jatuh Tempo', 11, 'left'], ['NamaPelanggan', 'Pelanggan', 28, 'left'],
+  ['JumlahPiutang', 'Piutang', 13, 'right'], ['JumlahBayar', 'Jumlah Bayar', 15, 'right'],
+].map(([tag, title, width, align]) => ({ tag, title, width, align }));
+
 // Kolom tabel item. tag = nama kolom pada query, sama seperti Property Tag di laporan lama.
 const columns = [
   ['NoItem', 'No.', 5, 'left'], ['KodeBarang', 'Kode', 13, 'left'], ['NamaBarang', 'Nama', 33, 'left'],
@@ -82,10 +123,35 @@ const columns = [
   ['Diskon', 'Disc%', 7, 'right'], ['JumlahHarga', 'Jumlah Hrg', 14, 'right'],
 ].map(([tag, title, width, align]) => ({ tag, title, width, align }));
 
-export const defaultLayout = (id) => structuredClone({
-  columns,
-  template: {
-    basePdf: { ...PAGE, padding: PADDING, staticSchema: header(DOCUMENTS[id]) },
-    schemas: [body(DOCUMENTS[id])],
-  },
-});
+const depositHeader = (doc) => [
+  ...letterhead(doc),
+  text('txtNoForm', 9, 19, 80, 'No Form    : {NoForm}'),
+  text('txtTanggal', 9, 24, 80, 'Tanggal     : {TglForm}'),
+  text('txtKolektor', 9, 29, 80, 'Kolektor    : {NamaKolektor}'),
+  text('txtPelanggan', 100, 19, 106.9, 'Kepada Yth. : {NamaPelanggan}'),
+  text('txtAlamatPelanggan', 100, 24, 106.9, '{AlamatPelanggan}', { height: 9 }),
+  text('txtJumlahNota', 100, 33.5, 106.9, 'Jumlah nota : {JumlahNota}'),
+  ...footer(),
+];
+
+const depositColumns = [
+  ['NoItem', 'No.', 6, 'left'], ['NoDokumen', 'No Faktur', 30, 'left'], ['TglDokumen', 'Tanggal', 18, 'left'],
+  ['JatuhTempo', 'Jatuh Tempo', 18, 'left'], ['JumlahPiutang', 'Jumlah Piutang', 28, 'right'],
+].map(([tag, title, width, align]) => ({ tag, title, width, align }));
+
+const LAYOUTS = {
+  'daftar-tagihan': [collectionColumns, collectionHeader, collectionBody],
+  'bukti-titip': [depositColumns, depositHeader, collectionBody],
+};
+
+export const defaultLayout = (id) => {
+  const [cols, head, content] = LAYOUTS[id] ?? [columns, header, body];
+  const doc = DOCUMENTS[id];
+  return structuredClone({
+    columns: cols,
+    template: {
+      basePdf: { ...PAGE, padding: PADDING, staticSchema: head(doc) },
+      schemas: [content(doc)],
+    },
+  });
+};
