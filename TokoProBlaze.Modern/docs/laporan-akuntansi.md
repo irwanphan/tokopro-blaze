@@ -30,3 +30,12 @@ urutan, keterangan) sama. Laba Rugi 01/10–31/12/2026 juga sama dengan layar To
 - Cabang, Neraca Lajur, laba rugi per periode, dan tampilan per akun induk (`_Master`).
 - Ekspor Excel dan layout laporan yang bisa diubah. **Cetak** memakai cetak browser dan belum diuji ke PDF.
 - Buku Besar dibatasi 5.000 baris per tampilan.
+
+## Arus Kas dan Perubahan Modal (2026-12-28)
+`/akuntansi/arus-kas` dan `/akuntansi/perubahan-modal`, rumus dari `Lap_ArusKas` dan `Lap_PerubahanModal` tanpa
+pemisahan cabang. Arus kas hanya akun 1000 dan 1001. Seperti TokoPro lama, baris transfer rekening tercetak di bawah
+baris jumlah walau ikut terjumlah.
+
+Dicocokkan dengan query lama di `_baru`: arus kas 5 rentang (sampai 2019–2026) dan perubahan modal 6 periode, angka
+dan urutan sama. Data uji hanya punya satu akun modal tanpa mutasi bulanan, jadi baris mutasi dan subtotalnya belum
+teruji. Tata letak cetaknya belum disamakan dengan desain `.repx`.
