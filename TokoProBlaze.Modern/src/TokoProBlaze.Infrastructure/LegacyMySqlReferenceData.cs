@@ -44,7 +44,7 @@ public sealed class LegacyMySqlReferenceData(string connectionString)
         ["gudang"] = new("tbgudang", "Gudang", "Gudang",
         [
             Code(), new("Alamat", "Alamat"), new("Kepala", "Kepala Gudang"), new("Telp", "Telp"), new("Catatan", "Catatan"),
-            Active, new("bTidakReady", "Tidak Ready", "bool"),
+            Active, new("bTidakReady", "Gudang Bad Stock", "bool", Hint: "Gudang penyimpanan barang rusak."),
         ], ["Kode", "Alamat", "Kepala", "Telp"]),
         ["kode-harga"] = new("tbkodehargajual", "Kode Harga", "Kode Harga",
         [
@@ -66,11 +66,11 @@ public sealed class LegacyMySqlReferenceData(string connectionString)
         ["pajak"] = new("tbpajak", "Pajak", "Pajak",
         [
             Code(), Name(), new("PersenPajak", "% Pajak"),
-            new("FaktorNilaiLain", "Faktor DPP Nilai Lain", "number", Default: "1"),
-            new("KodeAkunPajakMasukan", "Akun Pajak Masukan", "choice", true, Account),
-            new("KodeAkunPajakKeluaran", "Akun Pajak Keluaran", "choice", true, Account),
-            new("KodeAkunKredit", "Akun Kredit", "choice", Source: Account, Hint: "Hanya bila akun keluaran berupa akun biaya."),
-            new("KodeTipePajakKeluaran", "Tipe Pajak Keluaran", "choice", Source: "SELECT Kode, CONCAT(Kode,' - ',Nama) FROM tbtipepajakkeluaran ORDER BY Kode", Default: "01"),
+            new("FaktorNilaiLain", "Faktor Nilai Lain", "number", Default: "1"),
+            new("KodeAkunPajakKeluaran", "Akun Pajak Penjualan", "choice", true, Account),
+            new("KodeAkunKredit", "Akun Kredit", "choice", Source: Account, Hint: "Hanya bila akun pajak penjualan berupa akun biaya."),
+            new("KodeAkunPajakMasukan", "Akun Pajak Pembelian", "choice", true, Account),
+            new("KodeTipePajakKeluaran", "Tipe Pajak", "choice", Source: "SELECT Kode, Nama FROM tbtipepajakkeluaran ORDER BY Kode", Default: "01"),
         ], ["Kode", "Nama"]),
         ["syarat-bayar"] = new("tbsyaratbayar", "Syarat Bayar", "Syarat Bayar",
         [
@@ -161,7 +161,8 @@ public sealed class LegacyMySqlReferenceData(string connectionString)
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
         var parameters = new Dictionary<string, object?> { ["kode"] = code };
         var old = await work.Row($"SELECT * FROM {table.Name} WHERE Kode=@kode FOR UPDATE", parameters) ?? throw Fail($"{code} sudah tidak ada.");
-        var before = string.Join("|", table.LogColumns.Select(n => Show(table.Columns.First(c => c.Name == n), old[n])));
+        // Log hapus desktop selalu "Kode|Nama", kosong bila tabelnya tidak punya Nama.
+        var before = $"{code}|{(old.TryGetValue("Nama", out var name) ? Text(name) : "")}";
 
         try
         {

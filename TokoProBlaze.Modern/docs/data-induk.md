@@ -10,6 +10,8 @@ Aturan simpan dan hapus mengikuti form desktop (source 7 Maret), antara lain:
 - Kode Syarat Bayar dibentuk dari isinya (`C.O.D`, `JT 30`, `2/7 n/30`).
 - Tiap simpan dan hapus dicatat di `tblog`.
 
-Status uji (28/12/2026, `dbnjalocal_baru`): tambah, kode kembar ditolak, ubah (termasuk ganti kode), hapus, dan hapus data terpakai ditolak, lolos untuk ke-14 halaman. **Belum dibandingkan dengan hasil simpan desktop.**
+Status uji (28/12/2026, `dbnjalocal_baru`): tambah, kode kembar ditolak, ubah (termasuk ganti kode), hapus, dan hapus data terpakai ditolak, lolos untuk ke-14 halaman. Dibandingkan dengan desktop: tambah gudang `UJI` menghasilkan `tbgudang`, 3.476 baris `tbqty`, seluruh `tbbarang`, dan log yang sama (beda hanya jam dan nama komputer). Hapus `UJI` juga sama (gudang, stok, log `UJI|`). Di `_baru`, gudang 2–6 yang sudah punya transaksi ditolak dan baris stoknya tetap utuh. Data induk lain belum dibandingkan.
 
-Belum ada / perlu dicek dengan source baru: Cabang, cetak daftar, dan form Pajak (kolom Tipe Pajak Keluaran ada di database tetapi tidak ada di source lama).
+Label dan urutan form Pajak (termasuk Tipe Pajak) mengikuti screenshot desktop build 2026.12.06; Akun Kredit hanya dipakai bila akun pajak penjualan berupa akun biaya.
+
+Belum ada: Cabang dan cetak daftar.
