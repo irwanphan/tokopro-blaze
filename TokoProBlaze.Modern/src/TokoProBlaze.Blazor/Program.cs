@@ -41,6 +41,7 @@ AddApiClient(builder.Services, http => new GoodsReceiptApiClient(http));
 AddApiClient(builder.Services, http => new DeliveryApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.TransferApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AdjustmentApiClient(http));
+AddApiClient(builder.Services, http => new CashApiClient(http));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
