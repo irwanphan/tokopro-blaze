@@ -114,6 +114,9 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlClosingWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlJournalWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
@@ -146,6 +149,7 @@ api.MapAdjustments();
 api.MapCash();
 api.MapCollections();
 api.MapAccounting();
+api.MapJournal();
 api.MapMaster();
 
 app.Run();
