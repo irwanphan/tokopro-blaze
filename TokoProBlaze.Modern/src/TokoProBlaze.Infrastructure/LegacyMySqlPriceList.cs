@@ -104,6 +104,11 @@ public sealed partial class LegacyMySqlPriceList(string connectionString)
     private static async Task RequireEditAsync(Work work, string rights)
     {
         Require(rights.Contains("|LL_SETHARGAJUAL|"), "User ini tidak berhak mengubah harga jual.");
+        await RequireSupportedAsync(work);
+    }
+
+    private static async Task RequireSupportedAsync(Work work)
+    {
         var settings = Text((await LegacyMySqlSalesWriter.ReadCompanyAsync(work))["SettingLain"]);
         var duplicates = settings.Split('|').Any(x => x.StartsWith("DatabaseTargetDuplikasi=", StringComparison.Ordinal) && x.Split('=', 2)[1].Trim() != "");
         Require(!settings.Contains("|bPakaiCabang|") && !duplicates,
