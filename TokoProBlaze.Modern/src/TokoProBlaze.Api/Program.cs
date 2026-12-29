@@ -52,6 +52,9 @@ builder.Services.AddScoped<LegacyMySqlDocumentRepository>(serviceProvider =>
     new LegacyMySqlDocumentRepository(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlAccountTransferWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlUserRepository(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -182,6 +185,7 @@ api.MapItemUses();
 api.MapWarehouseStock();
 api.MapReferenceData();
 api.MapCash();
+api.MapAccountTransfers();
 api.MapCollections();
 api.MapAccounting();
 api.MapJournal();
