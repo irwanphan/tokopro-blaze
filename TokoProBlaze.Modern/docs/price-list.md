@@ -48,7 +48,7 @@ Meniru `fSetHargaJual`. Berlaku untuk barang yang sedang tampil di tabel (pencar
 - Menulis harga baru dan `HargaLama`, `SetHarga_*`, `DiskonNET` (fungsi `fDiskon` database), `tbbarang.TglHarga`, dan `tblog`.
 - Beda dari desktop: barang yang tidak punya satuan atau kode harga itu dilewati utuh (desktop masih mengubah `TglHarga`); diskon hanya persen.
 
-Diuji di `_baru` (hitungan, pembulatan, barang dua satuan, diskon). **Belum dibandingkan dengan desktop.**
+Diuji di `_baru` (hitungan, pembulatan, barang dua satuan, diskon). Dibandingkan dengan desktop: GENERAL TRADE satuan 1 = harga beli + 30%, bulat ke atas 100, BB001 dan BB003 → 55.900 dan 61.800; seluruh isi `tbhargajual` dan `tbbarang` sama, log sama (`UBAH` per barang). Dasar lain, diskon, dan barang dua satuan belum dibandingkan dengan desktop.
 
 ## Belum ada
 
