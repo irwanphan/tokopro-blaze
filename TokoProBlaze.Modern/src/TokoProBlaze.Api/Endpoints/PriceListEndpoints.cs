@@ -3,6 +3,8 @@ using TokoProBlaze.Infrastructure;
 
 namespace TokoProBlaze.Api.Endpoints;
 
+public sealed record PriceExportRequest(bool Aktif, List<string> TanpaKodeHarga, string Cari);
+
 public static class PriceListEndpoints
 {
     public static void MapPriceList(this RouteGroupBuilder api)
@@ -16,6 +18,10 @@ public static class PriceListEndpoints
                 await prices.SaveAsync(changes, http.UserId(), "BLAZE-WEB", cancellationToken);
                 return new { Jumlah = changes.Count };
             }));
+        group.MapPost("/export", (PriceExportRequest request, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
+            Guarded(async () => await prices.ExportAsync(request.Aktif, request.TanpaKodeHarga, request.Cari, http.UserId(), cancellationToken)));
+        group.MapPost("/import", (PriceImportRequest request, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
+            Guarded(async () => await prices.ImportAsync(request, http.UserId(), cancellationToken)));
     }
 
     private static async Task<IResult> Guarded(Func<Task<object>> action)
