@@ -35,8 +35,16 @@
         </label>
         <label class="flex items-center gap-1"><input type="checkbox" checked="@activeOnly" disabled="@editing" @onchange="e => ChangeFilter(warehouse, e.Value is true)" /> Aktif saja</label>
         <input class="@Field min-w-56 flex-1" placeholder="Cari kode atau nama" aria-label="Cari" @bind="search" @bind:event="oninput" />
+        @if (!editing)
+        {
+            <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50" disabled="@saving" @onclick="Export">Export Excel</button>
+        }
         @if (data?.BolehUbah == true)
         {
+            @if (!editing)
+            {
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => ToggleImport(!importing)">Import Excel</button>
+            }
             @if (editing)
             {
                 <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan Harga</button>
@@ -44,7 +52,7 @@
             }
             else
             {
-                <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" @onclick="() => (editing, message) = (true, null)">Edit Harga</button>
+                <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" @onclick="() => (editing, importing, message, download) = (true, false, null, null)">Edit Harga</button>
             }
         }
     </div>
@@ -56,6 +64,80 @@
     @if (message is not null)
     {
         <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@message</div>
+    }
+
+    @if (download is not null)
+    {
+        <div class="text-sm">
+            <a class="font-medium text-sky-700 underline" download="@download.Nama" href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,@Convert.ToBase64String(download.Isi)">Unduh @download.Nama</a>
+        </div>
+    }
+
+    @if (importing)
+    {
+        <div class="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            <p>Pilih file .xlsx. Kolom dikenali dari judul di baris pertama, seperti hasil Export Excel. Sel kosong tidak diubah.</p>
+            <div class="flex flex-wrap items-center gap-3">
+                <InputFile OnChange="ChooseFile" accept=".xlsx" />
+                @if (preview is { Sheets.Count: > 1 })
+                {
+                    <label>Sheet
+                        <select class="@Field" value="@preview.Sheet" @onchange='e => Preview(e.Value?.ToString())'>
+                            @foreach (var name in preview.Sheets)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </div>
+            @if (importError is not null)
+            {
+                <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@importError</div>
+            }
+            @if (preview is not null)
+            {
+                var changed = preview.Baris.Where(r => r.Masalah is not null || r.Perubahan.Count > 0).ToList();
+                var problems = preview.Baris.Count(r => r.Masalah is not null);
+                <p>
+                    Kolom dikenali: @string.Join(", ", preview.Kolom).<br />
+                    <strong>@preview.Baris.Count baris</strong> dibaca: @(changed.Count - problems) berubah,
+                    @(preview.Baris.Count - changed.Count) sama, @problems bermasalah (dilewati).
+                </p>
+                @if (changed.Count > 0)
+                {
+                    <div class="max-h-72 overflow-auto rounded-lg border border-slate-200">
+                        <table class="w-full text-left">
+                            <thead class="sticky top-0 bg-slate-50">
+                                <tr><th class="px-3 py-1">Baris</th><th class="px-3 py-1">Barang</th><th class="px-3 py-1">Kode Harga</th><th class="px-3 py-1">Perubahan</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in changed.OrderBy(r => r.Masalah is null).ThenBy(r => r.Baris).Take(300))
+                                {
+                                    <tr class="border-t border-slate-100 align-top">
+                                        <td class="px-3 py-1">@row.Baris</td>
+                                        <td class="px-3 py-1">@row.Kode @row.Nama</td>
+                                        <td class="px-3 py-1">@row.KodeHarga</td>
+                                        <td class="px-3 py-1 @(row.Masalah is null ? "" : "text-rose-700")">@(row.Masalah ?? string.Join("; ", row.Perubahan))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (changed.Count > 300)
+                    {
+                        <p class="text-slate-500">Ditampilkan 300 dari @changed.Count baris.</p>
+                    }
+                }
+            }
+            <div class="flex gap-2">
+                @if (preview?.Baris.Any(r => r.Masalah is null) == true)
+                {
+                    <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="ApplyImport">Simpan @preview.Baris.Count(r => r.Masalah is null) baris</button>
+                }
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => ToggleImport(false)">Batal</button>
+            </div>
+        </div>
     }
 
     <MudDataGrid @ref="grid" T="PriceRow" Items="rows" Loading="loading" QuickFilter="Matches"
@@ -228,6 +310,11 @@
     private bool seeCost => data?.BolehLihatBeli == true;
     private string? error, notice, message;
     private GridLayoutState layout = new();
+    private ExcelFile? download;
+    private PriceImportResult? preview;
+    private byte[]? file;
+    private string? importError;
+    private bool importing;
 
     private static string Plain(decimal value) => value.ToString("0.########", Invariant);
     private static decimal Amount(ChangeEventArgs e) =>
@@ -324,6 +411,71 @@
         catch (HttpRequestException ex)
         {
             error = $"Tidak tersimpan: {ex.Message}";
+        }
+        saving = false;
+    }
+
+    private async Task Export()
+    {
+        (saving, error, download) = (true, null, null);
+        try
+        {
+            (download, error) = await Prices.ExportAsync(new PriceExportRequest(activeOnly, excluded.ToList(), search));
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak bisa membuat file: {ex.Message}";
+        }
+        saving = false;
+    }
+
+    private void ToggleImport(bool open) => (importing, preview, importError, file, message) = (open, null, null, null, null);
+
+    private async Task ChooseFile(InputFileChangeEventArgs e)
+    {
+        (file, preview, importError) = (null, null, null);
+        try
+        {
+            using var buffer = new MemoryStream();
+            await e.File.OpenReadStream(5 * 1024 * 1024).CopyToAsync(buffer);
+            file = buffer.ToArray();
+        }
+        catch (IOException)
+        {
+            importError = "File tidak bisa dibaca atau lebih dari 5 MB.";
+            return;
+        }
+        await Preview(null);
+    }
+
+    private Task Preview(string? sheet) => Import(sheet, apply: false);
+    private Task ApplyImport() => Import(preview?.Sheet, apply: true);
+
+    private async Task Import(string? sheet, bool apply)
+    {
+        if (saving || file is null) return;
+        (saving, importError) = (true, null);
+        try
+        {
+            var (result, problem) = await Prices.ImportAsync(new PriceImportRequest(file, sheet, apply));
+            if (result is null)
+            {
+                importError = problem;
+            }
+            else if (result.Tersimpan)
+            {
+                ToggleImport(false);
+                await Load();
+                message = $"Import selesai: {result.Baris.Count(r => r.Masalah is null)} baris disimpan.";
+            }
+            else
+            {
+                preview = result;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            importError = $"Tidak berhasil: {ex.Message}";
         }
         saving = false;
     }
