@@ -9,6 +9,7 @@ public sealed record AccountDraft(string Kode, string Nama, string Kelompok, str
 public sealed record AccountBalance(decimal SaldoAwal, decimal Debet, decimal Kredit, decimal SaldoAkhir);
 public sealed record StoredAccount(AccountDraft Draft, AccountBalance Saldo, int Versi);
 public sealed record AccountRow(string Kode, string Nama, int Tingkat, string Kelompok, string SubKelompok, string Normal, string RekeningKas, string MesinEdc, string Induk);
+public sealed record SubGroup(string Kode, string Nama, string Label, int Versi);
 public sealed record AccountOptions(List<CashAccount> Kelompok, List<CashAccount> SubKelompok, List<CashAccount> MataUang, string MataUangUtama, bool PakaiMataUang);
 
 /// <summary>Kode Akun, meniru fInput_Akun.vb dan frmDaftarAkun.vb, lihat docs/kode-akun.md.</summary>
@@ -201,6 +202,68 @@ public sealed class LegacyMySqlAccountWriter(string connectionString)
         await work.CommitAsync();
     }
 
+    // Sub Kelompok Pendapatan & Biaya (frmTipeLR / fInput_TipeLR).
+    private const string SubGroupLog = "Sub Kelompok Pendapatan & Biaya";
+
+    public async Task<List<SubGroup>> SubGroupsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        var rows = await work.Rows("SELECT Kode, Nama, Label FROM tbtipelr ORDER BY Kode");
+        return rows.Select(r => new SubGroup(Text(r["Kode"]), Text(r["Nama"]), Text(r["Label"]), Stamp(r))).ToList();
+    }
+
+    /// <param name="kodeLama">Kosong untuk sub kelompok baru.</param>
+    public async Task SaveSubGroupAsync(SubGroup draft, string? kodeLama, string userId, string workstation, CancellationToken cancellationToken = default)
+    {
+        var isNew = string.IsNullOrEmpty(kodeLama);
+        Require(draft.Kode.Length > 0, "Kode belum diisi.");
+        Require(draft.Nama.Length > 0, "Nama belum diisi.");
+        Require(draft.Label.Length > 0, "Label Jumlah belum diisi.");
+        Require(draft.Kode.Length <= 100 && draft.Nama.Length <= 255 && draft.Label.Length <= 255, "Isian terlalu panjang.");
+
+        await using var work = await Work.OpenAsync(connectionString, draft.Kode, cancellationToken);
+        var before = isNew ? "" : await ReadSubGroupAsync(work, kodeLama!, draft.Versi);
+        if (isNew || !string.Equals(draft.Kode, kodeLama, StringComparison.OrdinalIgnoreCase))
+        {
+            Require(await work.Row("SELECT Kode FROM tbtipelr WHERE Kode=@k", new() { ["k"] = draft.Kode }) is null, "Kode ini sudah digunakan.");
+        }
+
+        // Akun yang memakai kode ini ikut berganti lewat foreign key.
+        await work.Run(isNew
+                ? "INSERT INTO tbtipelr (Kode, Nama, Label) VALUES (@kode, @nama, @label)"
+                : "UPDATE tbtipelr SET Kode=@kode, Nama=@nama, Label=@label WHERE Kode=@lama",
+            new() { ["kode"] = draft.Kode, ["nama"] = draft.Nama, ["label"] = draft.Label, ["lama"] = kodeLama });
+        var summary = $"{draft.Nama}|{draft.Label}";
+        await LogAsync(work, userId, workstation, isNew ? "BARU" : "UBAH", isNew ? summary : before, isNew ? "" : summary, SubGroupLog);
+        await work.CommitAsync();
+    }
+
+    public async Task DeleteSubGroupAsync(string kode, int versi, string userId, string workstation, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, kode, cancellationToken);
+        var before = await ReadSubGroupAsync(work, kode, versi);
+        try
+        {
+            await work.Run("DELETE FROM tbtipelr WHERE Kode=@noForm");
+        }
+        catch (MySqlException ex) when (ex.ErrorCode is MySqlErrorCode.RowIsReferenced or MySqlErrorCode.RowIsReferenced2)
+        {
+            throw new PurchaseRejectedException($"Tidak dapat menghapus {kode}: sudah dipakai Kode Akun.");
+        }
+
+        await LogAsync(work, userId, workstation, "HAPUS", before[..Math.Min(before.Length, 255)], "", SubGroupLog);
+        await work.CommitAsync();
+    }
+
+    /// <summary>"Nama|Label" yang tersimpan; ditolak kalau sudah diubah user lain.</summary>
+    private static async Task<string> ReadSubGroupAsync(Work work, string kode, int versi)
+    {
+        var row = await work.Row("SELECT Kode, Nama, Label FROM tbtipelr WHERE Kode=@k FOR UPDATE", new() { ["k"] = kode })
+            ?? throw new PurchaseRejectedException("Sub kelompok tidak ditemukan.");
+        Require(Stamp(row) == versi, "Sub kelompok sudah diubah user lain. Muat ulang.");
+        return $"{Text(row["Nama"])}|{Text(row["Label"])}";
+    }
+
     private static void RequireSupported(Dictionary<string, object> company)
     {
         var settings = Text(company["SettingLain"]);
@@ -230,16 +293,21 @@ public sealed class LegacyMySqlAccountWriter(string connectionString)
     {
         var row = await work.Row("SELECT * FROM tbakun WHERE Kode=@k FOR UPDATE", new() { ["k"] = kode })
             ?? throw new PurchaseRejectedException("Akun tidak ditemukan.");
-        var content = string.Join('\u001f', row.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => Convert.ToString(p.Value, CultureInfo.InvariantCulture)));
-        return (row, BitConverter.ToInt32(SHA256.HashData(Encoding.UTF8.GetBytes(content))) & int.MaxValue);
+        return (row, Stamp(row));
     }
 
-    private static Task LogAsync(Work work, string userId, string workstation, string type, string before, string after) =>
+    private static int Stamp(Dictionary<string, object> row)
+    {
+        var content = string.Join('\u001f', row.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => Convert.ToString(p.Value, CultureInfo.InvariantCulture)));
+        return BitConverter.ToInt32(SHA256.HashData(Encoding.UTF8.GetBytes(content))) & int.MaxValue;
+    }
+
+    private static Task LogAsync(Work work, string userId, string workstation, string type, string before, string after, string form = "Kode Akun") =>
         work.Run("""
             INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
-            VALUES (@user, @komputer, 'Kode Akun', @noForm, @tipe, CURDATE(), CURTIME(), @awal, @akhir)
+            VALUES (@user, @komputer, @form, @noForm, @tipe, CURDATE(), CURTIME(), @awal, @akhir)
             """,
-            new() { ["user"] = userId, ["komputer"] = workstation, ["noForm"] = work.Parameters["noForm"], ["tipe"] = type, ["awal"] = before, ["akhir"] = after });
+            new() { ["user"] = userId, ["form"] = form, ["komputer"] = workstation, ["noForm"] = work.Parameters["noForm"], ["tipe"] = type, ["awal"] = before, ["akhir"] = after });
 
     private static string Parent(string code) => code.LastIndexOf('.') is var dot && dot > 0 ? code[..dot] : "";
     private static string Children(string code) => code.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + ".%";
