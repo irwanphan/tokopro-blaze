@@ -10,7 +10,7 @@
     <div>
         <a href="keuangan/pelunasan-piutang" class="text-sm text-sky-700">← Daftar pelunasan</a>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur satu pelanggan, dibayar lewat satu akun kas atau bank. Diskon diisi nominalnya. Diskon persen, giro, uang muka dan lebih bayar masih lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur satu pelanggan, dibayar lewat satu akun kas atau bank. Diskon diisi nominalnya. Uang yang diterima lebih dari tagihan dicatat sebagai lebih bayar pelanggan dan bisa dikembalikan lewat Refund. Diskon persen, giro dan uang muka masih lewat TokoPro lama.</p>
     </div>
 
     @if (saved is not null)
@@ -143,6 +143,24 @@
             }
         </div>
 
+        @if (rows is { Count: > 0 })
+        {
+            <div class="ml-auto grid w-full max-w-sm gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                <label class="flex items-center justify-between gap-3">Total bayar
+                    <input type="number" min="0" step="any" class="@Field w-40 text-right"
+                           value="@((received ?? Total) == 0 ? "" : (received ?? Total).ToString("0.########", Invariant))"
+                           @onchange="ChangeReceived" />
+                </label>
+                <label class="flex items-center justify-between gap-3">Kembali (lebih bayar)
+                    <input class="@Field w-40 bg-slate-100 text-right" readonly value="@Money(Math.Max(Excess, 0))" />
+                </label>
+                @if (Excess < 0)
+                {
+                    <p class="text-rose-700">Total bayar kurang @Money(-Excess) dari jumlah yang dilunasi.</p>
+                }
+            </div>
+        }
+
         @if (problem is not null)
         {
             <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
@@ -170,8 +188,8 @@
         {
             <div class="flex flex-wrap gap-2">
                 <button type="button" class="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-                        disabled="@(saving || Total <= 0 || account == "")" @onclick="Save">
-                    @(saving ? "Menyimpan…" : $"Simpan {(Editing ? "perubahan" : "pelunasan")} {Money(Total)}")
+                        disabled="@(saving || Total <= 0 || Excess < 0 || account == "")" @onclick="Save">
+                    @(saving ? "Menyimpan…" : $"Simpan {(Editing ? "perubahan" : "pelunasan")} {Money(Total + Math.Max(Excess, 0))}")
                 </button>
                 @if (Editing)
                 {
@@ -211,6 +229,16 @@
     private int version;
 
     private decimal Total => rows?.Sum(r => r.Bayar) ?? 0;
+    // Kosong berarti uang yang diterima sama dengan jumlah yang dilunasi.
+    private decimal? received;
+    private decimal Excess => received is { } value ? value - Total : 0;
+
+    private void ChangeReceived(ChangeEventArgs e)
+    {
+        var value = Amount(e);
+        received = value == 0 ? null : value;
+    }
+
     private bool NeedsPassword => rows?.Any(r => r.Diskon > r.Bayar) == true;
     private string password = "";
 
@@ -269,6 +297,7 @@
         var paid = draft.Items.ToDictionary(i => i.NoFaktur);
         rows = stored.Invoices.Select(i => new Row(i) { Bayar = paid.GetValueOrDefault(i.NoFaktur)?.Bayar ?? 0, Diskon = paid.GetValueOrDefault(i.NoFaktur)?.Diskon ?? 0 }).ToList();
         versi = stored.Versi;
+        received = draft.LebihBayar > 0 ? draft.Items.Sum(i => i.Bayar) + draft.LebihBayar : null;
         options = loaded;
     }
 
@@ -277,6 +306,7 @@
         customer = Text(e);
         saved = problem = null;
         rows = null;
+        received = null;
         await LoadInvoices();
     }
 
@@ -322,8 +352,8 @@
         saving = true;
         saved = problem = null;
         var draft = new ReceiptDraft(noForm, date, depositDate, customer, collector == "" ? null : collector, account, remark,
-            rows.Where(r => r.Bayar != 0 || r.Diskon != 0).Select(r => new ReceiptItem(r.Invoice.NoFaktur, r.Bayar, r.Diskon)).ToList());
-        var total = Total;
+            rows.Where(r => r.Bayar != 0 || r.Diskon != 0).Select(r => new ReceiptItem(r.Invoice.NoFaktur, r.Bayar, r.Diskon)).ToList(), Excess);
+        var total = Total + Excess;
         try
         {
             problem = await Receipts.SaveAsync(draft, versi, NeedsPassword && password != "" ? password : null);
@@ -338,6 +368,7 @@
             {
                 saved = $"Pelunasan {draft.NoForm} sebesar {Money(total)} tersimpan.";
                 rows = null;
+                received = null;
                 remark = "";
                 noForm = suggested = await Receipts.NextNumberAsync(date);
                 await LoadInvoices();
