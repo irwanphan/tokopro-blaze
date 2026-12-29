@@ -10,7 +10,7 @@ public sealed record PriceListData(List<CashAccount> KodeHarga, List<CashAccount
 public sealed record PriceChange(string Kode, string KodeHarga, List<decimal> Harga, List<string> Diskon, List<decimal> HargaLama, List<string> DiskonLama);
 
 /// <summary>Price List dan [Edit Harga], meniru frmDaftarHarga.vb, lihat docs/price-list.md.</summary>
-public sealed class LegacyMySqlPriceList(string connectionString)
+public sealed partial class LegacyMySqlPriceList(string connectionString)
 {
     private static readonly int[] Units = [1, 2, 3, 4];
 
@@ -57,11 +57,7 @@ public sealed class LegacyMySqlPriceList(string connectionString)
 
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
         var rights = await RightsAsync(work, userId);
-        Require(rights.Contains("|LL_SETHARGAJUAL|"), "User ini tidak berhak mengubah harga jual.");
-        var settings = Text((await LegacyMySqlSalesWriter.ReadCompanyAsync(work))["SettingLain"]);
-        var duplicates = settings.Split('|').Any(x => x.StartsWith("DatabaseTargetDuplikasi=", StringComparison.Ordinal) && x.Split('=', 2)[1].Trim() != "");
-        Require(!settings.Contains("|bPakaiCabang|") && !duplicates,
-            "Pemisahan cabang / duplikasi data ke database lain belum didukung; ubah harga lewat TokoPro lama.");
+        await RequireEditAsync(work, rights);
 
         foreach (var change in changes.OrderBy(c => c.Kode, StringComparer.Ordinal).ThenBy(c => c.KodeHarga, StringComparer.Ordinal))
         {
@@ -103,6 +99,15 @@ public sealed class LegacyMySqlPriceList(string connectionString)
         }
 
         await work.CommitAsync();
+    }
+
+    private static async Task RequireEditAsync(Work work, string rights)
+    {
+        Require(rights.Contains("|LL_SETHARGAJUAL|"), "User ini tidak berhak mengubah harga jual.");
+        var settings = Text((await LegacyMySqlSalesWriter.ReadCompanyAsync(work))["SettingLain"]);
+        var duplicates = settings.Split('|').Any(x => x.StartsWith("DatabaseTargetDuplikasi=", StringComparison.Ordinal) && x.Split('=', 2)[1].Trim() != "");
+        Require(!settings.Contains("|bPakaiCabang|") && !duplicates,
+            "Pemisahan cabang / duplikasi data ke database lain belum didukung; ubah harga lewat TokoPro lama.");
     }
 
     private static PriceLine ToLine(Dictionary<string, object> r, decimal factor, bool seeCost)
