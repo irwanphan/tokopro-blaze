@@ -11,10 +11,27 @@ Menu Inventori → Price List. Meniru `frmDaftarHarga` (#1) dan [Edit Harga].
 - Edit Harga menulis `tbhargajual` (harga, diskon, `DiskonNET`), `tbbarang.TglHarga`, dan `tblog`. Barang dengan kalkulasi otomatis menyesuaikan satuan lainnya.
 - Hak: `LL_SETHARGAJUAL` untuk mengubah, `LL_HARGABELI` untuk harga beli dan margin, `KDHRG_x` membatasi kode harga.
 
+## Export dan Import Excel
+
+Meniru `ImportHargaDariExcel` (modMain.vb). Hanya `.xlsx` (ClosedXML).
+
+- Export: satu baris per barang per kode harga sesuai pencarian, "Aktif saja", dan kode harga yang dicentang; judul kolom sama dengan export desktop.
+- Kolom dikenali dari judul di baris 1 (kode/nama barang, kode harga, harga dan diskon satuan 1–4, margin/markup tetap, harga beli, diskon beli). Dibaca sampai kolom A kosong.
+- Selalu ada pratinjau dulu. Baris bermasalah dilewati; sisanya disimpan dalam satu transaksi.
+- Menulis `tbhargajual` dan `tbbarang` (`TglHarga`, harga beli). Seperti desktop, tidak menulis `tblog`, tidak menghitung satuan lain otomatis.
+
+Sengaja beda dari desktop:
+
+- Sel harga kosong tidak diubah (desktop menulis 0).
+- `DiskonNET` dihitung ulang juga kalau hanya harganya yang berubah (desktop membiarkan nilai lama).
+- Teks angka yang meragukan seperti `55.5` ditolak.
+
 ## Belum ada
 
-Set Harga Jual dan rekalkulasi (rumusan, margin, markup), Import dari Excel, Update Harga Terjadwal, Export Excel, Cetak, foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
+Set Harga Jual dan rekalkulasi (rumusan, margin, markup), Update Harga Terjadwal, Cetak, foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
 
 ## Diuji
 
 BB001 GENERAL TRADE 54.865 → 55.000 di desktop (`_lama`) lalu lewat web (`_baru`): `tbhargajual`, `tbbarang`, dan `tblog` sama. 998 barang, margin, dan qty contoh cocok dengan screenshot desktop build 2026.12.06r06.
+
+Export lalu impor ulang: 1996 baris, 0 berubah. Import di `_baru` diuji untuk harga, diskon, dan baris bermasalah. File tiga baris (harga, diskon `15+5`, satu baris tanpa perubahan) diimpor di desktop (`_lama`) dan lewat web (`_baru`): seluruh isi `tbhargajual` dan `tbbarang` sama, dan keduanya tidak menulis `tblog`. Kejadian yang sengaja dibedakan di atas tidak ada di file itu. Desktop build 2026.12.06r06 menampilkan import 3 langkah yang tidak ada di source lama; isi langkah 1–2 belum diketahui.
