@@ -19,6 +19,7 @@ public sealed class PriceListApiClient(HttpClient httpClient)
         return (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Message ?? "Permintaan ditolak.";
     }
 
+    public Task<(PrintHeader? Data, string? Error)> PrintAsync() => PostAsync<PrintHeader>($"{Api}/print", new { });
     public Task<(ExcelFile? Data, string? Error)> ExportAsync(PriceExportRequest request) => PostAsync<ExcelFile>($"{Api}/export", request);
     public Task<(PriceImportResult? Data, string? Error)> ImportAsync(PriceImportRequest request) => PostAsync<PriceImportResult>($"{Api}/import", request);
 
