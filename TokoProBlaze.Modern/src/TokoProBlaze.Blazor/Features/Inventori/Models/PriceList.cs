@@ -13,6 +13,10 @@ public sealed record PriceImportRequest(byte[] Isi, string? Sheet, bool Simpan);
 public sealed record PriceImportRow(int Baris, string Kode, string Nama, string KodeHarga, List<string> Perubahan, string? Masalah);
 public sealed record PriceImportResult(List<string> Sheets, string Sheet, List<string> Kolom, List<PriceImportRow> Baris, bool Tersimpan);
 
+public sealed record PriceScheduleEntry(DateOnly Tanggal, string Oleh, DateTime Diunggah, DateTime? Diterapkan, string Hasil);
+public sealed record PriceScheduleList(DateOnly HariIni, bool BolehUbah, List<PriceScheduleEntry> Jadwal);
+public sealed record PriceScheduleRequest(DateOnly Tanggal, byte[] Isi, bool Simpan);
+
 /// <summary>Baris grid yang bisa diedit; nilai aslinya tetap ada di <see cref="Line"/>.</summary>
 public sealed class PriceRow(PriceLine line)
 {
