@@ -1,0 +1,269 @@
+@page "/keuangan/transfer-rekening/baru"
+@page "/keuangan/transfer-rekening/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountTransferApiClient Transfers
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (accounts is not null)
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-2">
+            <label class="flex flex-col gap-1">No. Form
+                <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" />
+            </label>
+            <label class="flex flex-col gap-1">Tanggal
+                <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+            </label>
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-2">
+            <fieldset class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                <legend class="px-1 font-semibold">Dari</legend>
+                <label class="flex flex-col gap-1">Rekening asal
+                    <select class="@Field" @bind="from">
+                        <option value="">Pilih rekening</option>
+                        @foreach (var item in accounts.Kas)
+                        {
+                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                        }
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1">Jumlah transfer
+                    <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(sent)" @onchange="ChangeSent" />
+                </label>
+                <label class="flex flex-col gap-1">Biaya transfer
+                    <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(sendFee)" @onchange="e => sendFee = Parse(e)" />
+                </label>
+                @if (sendFee != 0)
+                {
+                    <label class="flex flex-col gap-1">Akun biaya
+                        <select class="@Field" @bind="sendFeeAccount">
+                            <option value="">Pilih akun</option>
+                            @foreach (var item in accounts.Biaya)
+                            {
+                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="flex flex-col gap-1">Bayar via
+                        <select class="@Field" @bind="sendFeeVia">
+                            <option value="">Pilih rekening</option>
+                            @foreach (var item in accounts.Kas)
+                            {
+                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </fieldset>
+
+            <fieldset class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                <legend class="px-1 font-semibold">Tujuan</legend>
+                <label class="flex flex-col gap-1">Rekening tujuan
+                    <select class="@Field" @bind="to">
+                        <option value="">Pilih rekening</option>
+                        @foreach (var item in accounts.Kas)
+                        {
+                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                        }
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1">Jumlah diterima
+                    <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(received)" @onchange="e => received = Parse(e)" />
+                </label>
+                @if (Difference != 0)
+                {
+                    <div class="rounded-lg bg-amber-50 p-2 text-amber-800">
+                        @(Difference > 0 ? "Terkena pemotongan sebesar" : "Diterima lebih sebesar") <b>@Math.Abs(Difference).ToString("N0")</b>
+                    </div>
+                    <label class="flex flex-col gap-1">Akun selisih
+                        <select class="@Field" @bind="differenceAccount">
+                            <option value="">Pilih akun</option>
+                            @foreach (var item in accounts.Biaya)
+                            {
+                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <label class="flex flex-col gap-1">Biaya di penerima
+                    <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(receiveFee)" @onchange="e => receiveFee = Parse(e)" />
+                </label>
+                @if (receiveFee != 0)
+                {
+                    <label class="flex flex-col gap-1">Akun biaya
+                        <select class="@Field" @bind="receiveFeeAccount">
+                            <option value="">Pilih akun</option>
+                            @foreach (var item in accounts.Biaya)
+                            {
+                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="flex flex-col gap-1">Bayar via
+                        <select class="@Field" @bind="receiveFeeVia">
+                            <option value="">Pilih rekening</option>
+                            @foreach (var item in accounts.Kas)
+                            {
+                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </fieldset>
+        </div>
+
+        <label class="flex flex-col gap-1 rounded-lg border border-slate-200 bg-white p-3 text-sm">Catatan
+            <input class="@Field" @bind="remark" />
+        </label>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            <a href="@Route" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus @noForm beserta jurnalnya? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Route = "keuangan/transfer-rekening";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Transfer Rekening {No}" : "Transfer Rekening Baru";
+    private decimal Difference => sent == 0 || received == 0 ? 0 : sent - received;
+
+    private string loadedUri = "";
+    private AccountTransferAccounts? accounts;
+    private DateTime date = DateTime.Today;
+    private string noForm = "", suggested = "", from = "", to = "", remark = "",
+        sendFeeAccount = "", sendFeeVia = "", differenceAccount = "", receiveFeeAccount = "", receiveFeeVia = "";
+    private decimal sent, received, sendFee, receiveFee;
+    private int? versi;
+    private bool saving, confirmDelete;
+    private string? problem, loadError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedUri == Nav.Uri) return;
+        loadedUri = Nav.Uri;
+        accounts = null;
+        (date, noForm, suggested, from, to, remark) = (DateTime.Today, "", "", "", "", "");
+        (sendFeeAccount, sendFeeVia, differenceAccount, receiveFeeAccount, receiveFeeVia) = ("", "", "", "", "");
+        (sent, received, sendFee, receiveFee) = (0, 0, 0, 0);
+        (versi, saving, confirmDelete, problem, loadError) = (null, false, false, null, null);
+        try
+        {
+            var loaded = await Transfers.AccountsAsync();
+            if (Editing)
+            {
+                var (stored, error) = await Transfers.LoadAsync(No ?? "");
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var d = stored.Draft;
+                versi = stored.Versi;
+                (noForm, date, from, to, remark) = (d.NoForm, d.TglForm, d.Dari, d.Tuju, d.Catatan);
+                (sent, received, sendFee, receiveFee) = (d.JumlahTransfer, d.JumlahDiterima, d.BiayaKirim, d.BiayaTerima);
+                (sendFeeAccount, sendFeeVia, differenceAccount) = (d.AkunBiayaKirim ?? "", d.ViaBiayaKirim ?? "", d.AkunSelisih ?? "");
+                (receiveFeeAccount, receiveFeeVia) = (d.AkunBiayaTerima ?? "", d.ViaBiayaTerima ?? "");
+            }
+            else
+            {
+                noForm = suggested = await Transfers.NextNumberAsync(date);
+            }
+
+            accounts = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Plain(decimal value) => value == 0 ? "" : value.ToString("0.##", Invariant);
+    private static decimal Parse(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    // Jumlah diterima mengikuti jumlah transfer selama belum dibedakan sendiri.
+    private void ChangeSent(ChangeEventArgs e)
+    {
+        var value = Parse(e);
+        if (received == sent) received = value;
+        sent = value;
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, out var value)) return;
+        date = value;
+        if (Editing) return;
+        var next = await Transfers.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        try
+        {
+            // Akun dari isian yang tidak tampil tidak ikut disimpan.
+            problem = await Transfers.SaveAsync(new AccountTransferDraft(
+                noForm, date, from, to, sent, received, remark,
+                sendFee, sendFee == 0 ? null : sendFeeAccount, sendFee == 0 ? null : sendFeeVia,
+                Difference == 0 ? null : differenceAccount,
+                receiveFee, receiveFee == 0 ? null : receiveFeeAccount, receiveFee == 0 ? null : receiveFeeVia), versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo(Route);
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftarnya sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Transfers.DeleteAsync(noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo(Route);
+    }
+}
