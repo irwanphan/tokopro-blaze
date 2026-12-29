@@ -55,3 +55,6 @@ TokoProBlaze.Modern/src/TokoProBlaze.Blazor/App_Data/
 # Cache NuGet lokal
 .nuget-packages/
 .nuget-http-cache/
+
+# File harga terjadwal yang diunggah lewat web
+TokoProBlaze.Modern/src/TokoProBlaze.Api/App_Data/
