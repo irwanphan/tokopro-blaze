@@ -50,9 +50,17 @@ Meniru `fSetHargaJual`. Berlaku untuk barang yang sedang tampil di tabel (pencar
 
 Diuji di `_baru` (hitungan, pembulatan, barang dua satuan, diskon). Dibandingkan dengan desktop: GENERAL TRADE satuan 1 = harga beli + 30%, bulat ke atas 100, BB001 dan BB003 → 55.900 dan 61.800; seluruh isi `tbhargajual` dan `tbbarang` sama, log sama (`UBAH` per barang). Dasar lain, diskon, dan barang dua satuan belum dibandingkan dengan desktop.
 
+## Cetak
+
+Meniru cetak grid desktop: nama perusahaan, judul "Price List", jumlah barang, lalu tabel dengan kolom, urutan, pencarian, dan filter seperti di layar; bawahnya "Printed by" dan waktu. A4 lanskap lewat dialog cetak browser (bisa disimpan sebagai PDF). Perlu hak cetak Barang (`|BRG|` di `HakCetak`) dan menulis `tblog` `CETAK`.
+
+Beda dari desktop: pengelompokan grid tidak ikut tercetak, tidak ada ukuran kertas dari pengaturan, dan nomor halaman mengikuti browser. Desktop menawarkan izin supervisor kalau tidak punya hak; web menolak.
+
+Diuji di browser (1996 baris, pencarian dan urutan ikut). Belum dibandingkan dengan hasil cetak desktop.
+
 ## Belum ada
 
-Rekalkulasi rumusan, margin tetap, dan markup tetap; Cetak, foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
+Rekalkulasi rumusan, margin tetap, dan markup tetap; foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
 
 ## Diuji
 
