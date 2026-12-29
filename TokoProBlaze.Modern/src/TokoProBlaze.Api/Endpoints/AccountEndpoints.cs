@@ -10,6 +10,7 @@ public static class AccountEndpoints
         var group = api.MapGroup("/chart-of-accounts");
         group.MapGet("", async (LegacyMySqlAccountWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(await writer.ListAsync(cancellationToken)));
+        MapSubGroups(group);
         group.MapGet("/options", async (LegacyMySqlAccountWriter writer, CancellationToken cancellationToken) =>
             Results.Ok(await writer.OptionsAsync(cancellationToken)));
         group.MapGet("/item", (string kode, LegacyMySqlAccountWriter writer, CancellationToken cancellationToken) =>
@@ -24,6 +25,25 @@ public static class AccountEndpoints
             Guarded(async () =>
             {
                 await writer.DeleteAsync(kode, versi, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return new { Kode = kode };
+            }));
+    }
+
+    private static void MapSubGroups(RouteGroupBuilder group)
+    {
+        group.MapGet("/sub-groups", async (LegacyMySqlAccountWriter writer, CancellationToken cancellationToken) =>
+            Results.Ok(await writer.SubGroupsAsync(cancellationToken)));
+        group.MapPost("/sub-groups/save", (SubGroup draft, string? lama, HttpContext http, LegacyMySqlAccountWriter writer, CancellationToken cancellationToken) =>
+            Guarded(async () =>
+            {
+                var clean = draft with { Kode = draft.Kode?.Trim() ?? "", Nama = draft.Nama?.Trim() ?? "", Label = draft.Label?.Trim() ?? "" };
+                await writer.SaveSubGroupAsync(clean, lama, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return new { clean.Kode };
+            }));
+        group.MapPost("/sub-groups/delete", (string kode, int versi, HttpContext http, LegacyMySqlAccountWriter writer, CancellationToken cancellationToken) =>
+            Guarded(async () =>
+            {
+                await writer.DeleteSubGroupAsync(kode, versi, http.UserId(), "BLAZE-WEB", cancellationToken);
                 return new { Kode = kode };
             }));
     }
