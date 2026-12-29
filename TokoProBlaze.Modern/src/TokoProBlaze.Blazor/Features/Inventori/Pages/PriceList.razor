@@ -45,6 +45,7 @@
             @if (!editing)
             {
                 <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => ToggleImport(!importing)">Import Excel</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => (setting, importing, message) = (!setting, false, null)">Set Harga Jual</button>
             }
             @if (editing)
             {
@@ -53,7 +54,7 @@
             }
             else
             {
-                <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" @onclick="() => (editing, importing, message, download) = (true, false, null, null)">Edit Harga</button>
+                <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" @onclick="() => (editing, importing, setting, message, download) = (true, false, false, null, null)">Edit Harga</button>
             }
         }
     </div>
@@ -139,6 +140,11 @@
                 <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => ToggleImport(false)">Batal</button>
             </div>
         </div>
+    }
+
+    @if (setting && data is not null)
+    {
+        <SetHargaPanel KodeHarga="data.KodeHarga" Barang="Shown" OnSaved="AfterSetPrice" OnClose="() => setting = false" />
     }
 
     <MudDataGrid @ref="grid" T="PriceRow" Items="rows" Loading="loading" QuickFilter="Matches"
@@ -315,7 +321,7 @@
     private PriceImportResult? preview;
     private byte[]? file;
     private string? importError;
-    private bool importing;
+    private bool importing, setting;
 
     private static string Plain(decimal value) => value.ToString("0.########", Invariant);
     private static decimal Amount(ChangeEventArgs e) =>
@@ -416,6 +422,15 @@
         saving = false;
     }
 
+    private List<string> Shown() => grid?.FilteredItems.Select(r => r.Kode).Distinct().ToList() ?? [];
+
+    private async Task AfterSetPrice(int count)
+    {
+        setting = false;
+        await Load();
+        message = $"Set Harga selesai: {count} harga disimpan.";
+    }
+
     private async Task Export()
     {
         (saving, error, download) = (true, null, null);
@@ -430,7 +445,7 @@
         saving = false;
     }
 
-    private void ToggleImport(bool open) => (importing, preview, importError, file, message) = (open, null, null, null, null);
+    private void ToggleImport(bool open) => (importing, setting, preview, importError, file, message) = (open, false, null, null, null, null);
 
     private async Task ChooseFile(InputFileChangeEventArgs e)
     {
