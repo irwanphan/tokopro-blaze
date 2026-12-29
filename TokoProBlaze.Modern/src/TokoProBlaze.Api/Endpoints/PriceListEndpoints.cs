@@ -12,6 +12,8 @@ public static class PriceListEndpoints
         var group = api.MapGroup("/price-list");
         group.MapGet("", (bool aktif, string? gudang, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
             Guarded(async () => await prices.ListAsync(aktif, gudang ?? "", http.UserId(), cancellationToken)));
+        group.MapPost("/print", (HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
+            Guarded(async () => await prices.PrintAsync(http.UserId(), "BLAZE-WEB", cancellationToken)));
         group.MapPost("/save", (List<PriceChange> changes, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
