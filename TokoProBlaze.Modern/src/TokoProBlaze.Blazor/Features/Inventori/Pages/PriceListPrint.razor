@@ -1,0 +1,72 @@
+@* Cetakan Price List: isi tabel seperti terlihat (kolom, urutan, filter), meniru cetak grid desktop. Hanya tampil di kertas. *@
+<style>
+    @@media print { @@page { size: A4 landscape; margin: 12mm; } }
+</style>
+
+<div class="hidden print:block text-[9pt] text-black">
+    <p>@Header.Perusahaan</p>
+    <h1 class="text-center text-[14pt] font-bold">Price List</h1>
+    <p>Menampilkan @Rows.Select(r => r.Kode).Distinct().Count() kode barang dan jasa.</p>
+    <table class="w-full border-collapse">
+        <thead>
+            <tr>
+                @foreach (var column in Columns)
+                {
+                    <th class="border border-slate-500 px-1 text-left">@column.Title</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @for (var i = 0; i < Rows.Count; i++)
+            {
+                var row = Rows[i];
+                var same = i > 0 && Rows[i - 1].Kode == row.Kode;
+                <tr class="break-inside-avoid">
+                    @foreach (var column in Columns)
+                    {
+                        <td class="border border-slate-400 px-1 align-top @(column.Right ? "text-right" : "")">@(same && column.PerItem ? "" : column.Text(row))</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="mt-1">TokoPro Blaze | Printed by: @Header.User (@Header.Waktu)</p>
+</div>
+
+@code {
+    /// <param name="PerItem">Kolom milik barang: tidak diulang untuk kode harga berikutnya, seperti sel gabungan di desktop.</param>
+    public sealed record Column(string Title, Func<PriceRow, string> Text, bool Right = false, bool PerItem = false);
+
+    [Parameter, EditorRequired] public PrintHeader Header { get; set; } = default!;
+    [Parameter, EditorRequired] public List<Column> Columns { get; set; } = [];
+    [Parameter, EditorRequired] public List<PriceRow> Rows { get; set; } = [];
+
+    private static readonly System.Globalization.CultureInfo Indonesian = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private static string Number(decimal? value, string format = "#,##0.##") => value?.ToString(format, Indonesian) ?? "";
+
+    /// <summary>Pasangan nama kolom grid dengan cara mencetaknya.</summary>
+    public static Column? For(string property) => property switch
+    {
+        "Kode" => new("Kode", r => r.Kode, PerItem: true),
+        "Nama" => new("Nama", r => r.Nama, PerItem: true),
+        "IsiSatuan" => new("Isi Satuan", r => r.IsiSatuan, PerItem: true),
+        "QtyTotal" => new("Qty Total", r => r.QtyTotal, PerItem: true),
+        "QtyReady" => new("Qty Ready", r => r.QtyReady, PerItem: true),
+        "KodeHarga" => new("Kode Harga", r => r.KodeHarga),
+        "Harga1" => new("Hrg Jual #1", r => Number(r.Harga1), true),
+        "Harga2" => new("Hrg Jual #2", r => Number(r.Harga2), true),
+        "Harga3" => new("Hrg Jual #3", r => Number(r.Harga3), true),
+        "Harga4" => new("Hrg Jual #4", r => Number(r.Harga4), true),
+        "Diskon1" => new("Disc #1", r => r.Diskon1, true),
+        "Diskon2" => new("Disc #2", r => r.Diskon2, true),
+        "Diskon3" => new("Disc #3", r => r.Diskon3, true),
+        "Diskon4" => new("Disc #4", r => r.Diskon4, true),
+        "Margin1" => new("%Margin #1", r => Number(r.Margin1, "N2"), true),
+        "Margin2" => new("%Margin #2", r => Number(r.Margin2, "N2"), true),
+        "Margin3" => new("%Margin #3", r => Number(r.Margin3, "N2"), true),
+        "Margin4" => new("%Margin #4", r => Number(r.Margin4, "N2"), true),
+        "HargaBeli" => new("Hrg Beli", r => Number(r.HargaBeli), true, true),
+        "TglHarga" => new("Tgl Harga", r => r.TglHarga?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "", PerItem: true),
+        _ => null
+    };
+}

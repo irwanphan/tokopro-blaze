@@ -7,6 +7,7 @@ public sealed record PriceLine(string Kode, string Nama, string IsiSatuan, strin
     bool SatuanOtomatis, decimal? HargaBeli, DateTime? TglHarga, string KodeHarga, List<decimal> Harga, List<string> Diskon, List<decimal?> Margin);
 public sealed record PriceListData(List<CashAccount> KodeHarga, List<CashAccount> Gudang, bool BolehUbah, bool BolehLihatBeli, List<PriceLine> Baris);
 /// <param name="HargaLama">Nilai saat dibuka, untuk menolak perubahan yang menimpa user lain.</param>
+public sealed record PrintHeader(string Perusahaan, string User, string Waktu);
 public sealed record PriceChange(string Kode, string KodeHarga, List<decimal> Harga, List<string> Diskon, List<decimal> HargaLama, List<string> DiskonLama);
 
 /// <summary>Price List dan [Edit Harga], meniru frmDaftarHarga.vb, lihat docs/price-list.md.</summary>
@@ -48,6 +49,23 @@ public sealed partial class LegacyMySqlPriceList(string connectionString)
         var lines = rows.Where(r => factors.ContainsKey(Text(r["KodeHargaJual"]))).Select(r => ToLine(r, factors[Text(r["KodeHargaJual"])], seeCost)).ToList();
         static List<CashAccount> Pairs(IEnumerable<Dictionary<string, object>> list) => list.Select(r => new CashAccount(Text(r["Kode"]), Text(r["Nama"]))).ToList();
         return new PriceListData(Pairs(codes), Pairs(warehouses), rights.Contains("|LL_SETHARGAJUAL|"), seeCost, lines);
+    }
+
+    /// <summary>Cek hak cetak, catat di log seperti desktop, lalu kembalikan isi kepala cetakan.</summary>
+    public async Task<PrintHeader> PrintAsync(string userId, string workstation, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        var user = new Dictionary<string, object?> { ["user"] = userId, ["komputer"] = workstation };
+        var rights = await work.Row("SELECT IFNULL(HakCetak,'') Hak FROM tbuser WHERE IDUser=@user", user);
+        Require(rights is not null && Text(rights["Hak"]).Contains("|BRG|"), "User ini tidak berhak mencetak Barang dan Jasa.");
+        await work.Run("""
+            INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
+            VALUES (@user, @komputer, 'Price List', '', 'CETAK', CURDATE(), CURTIME(), '', '')
+            """, user);
+        var header = await work.Row("SELECT IFNULL(NamaPerusahaan,'') Nama, DATE_FORMAT(NOW(), '%d/%m/%Y %H:%i:%s') Waktu FROM tbumum LIMIT 1", new())
+            ?? throw new PurchaseRejectedException("Data perusahaan tidak ditemukan.");
+        await work.CommitAsync();
+        return new PrintHeader(Text(header["Nama"]), userId, Text(header["Waktu"]));
     }
 
     public async Task SaveAsync(List<PriceChange> changes, string userId, string workstation, CancellationToken cancellationToken = default)
