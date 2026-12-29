@@ -59,7 +59,14 @@ public sealed partial class LegacyMySqlPriceList
         static decimal Quantity(PriceLine line, int unit) => unit == 2 ? line.Qty2 : unit == 3 ? line.Qty3 : line.Qty4;
     }
 
-    public async Task<PriceImportResult> ImportAsync(PriceImportRequest request, string userId, CancellationToken cancellationToken = default)
+    public Task<PriceImportResult> ImportAsync(PriceImportRequest request, string userId, CancellationToken cancellationToken = default) =>
+        ImportCoreAsync(request, userId, cancellationToken);
+
+    /// <summary>Untuk jadwal: hak sudah diperiksa waktu file diunggah.</summary>
+    internal Task<PriceImportResult> ImportScheduledAsync(byte[] file, CancellationToken cancellationToken) =>
+        ImportCoreAsync(new PriceImportRequest(file, "Sheet1", true), null, cancellationToken);
+
+    private async Task<PriceImportResult> ImportCoreAsync(PriceImportRequest request, string? userId, CancellationToken cancellationToken)
     {
         Require(request.Isi is { Length: > 0 }, "File kosong.");
         XLWorkbook book;
@@ -91,8 +98,9 @@ public sealed partial class LegacyMySqlPriceList
         Require(columns.ContainsKey("Kode") || columns.ContainsKey("Nama"), "Kolom 'Kode Barang' atau 'Nama Barang' tidak ada.");
 
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
-        var rights = await RightsAsync(work, userId);
-        await RequireEditAsync(work, rights);
+        var rights = userId is null ? "" : await RightsAsync(work, userId);
+        if (userId is null) await RequireSupportedAsync(work);
+        else await RequireEditAsync(work, rights);
 
         var result = new List<PriceImportRow>();
         // Sama dengan desktop: berhenti di baris pertama yang kolom A-nya kosong.
