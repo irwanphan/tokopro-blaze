@@ -52,6 +52,9 @@ builder.Services.AddScoped<LegacyMySqlDocumentRepository>(serviceProvider =>
     new LegacyMySqlDocumentRepository(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlRefundWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlDownPaymentWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -196,6 +199,7 @@ api.MapReferenceData();
 api.MapCash();
 api.MapGiro();
 api.MapDownPayments();
+api.MapRefunds();
 api.MapCashBalance();
 api.MapAccountTransfers();
 api.MapCollections();
