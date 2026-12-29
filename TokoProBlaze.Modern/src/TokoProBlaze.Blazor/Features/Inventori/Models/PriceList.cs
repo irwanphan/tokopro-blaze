@@ -7,6 +7,12 @@ public sealed record PriceLine(string Kode, string Nama, string IsiSatuan, strin
 public sealed record PriceListData(List<CashAccount> KodeHarga, List<CashAccount> Gudang, bool BolehUbah, bool BolehLihatBeli, List<PriceLine> Baris);
 public sealed record PriceChange(string Kode, string KodeHarga, List<decimal> Harga, List<string> Diskon, List<decimal> HargaLama, List<string> DiskonLama);
 
+public sealed record ExcelFile(string Nama, byte[] Isi);
+public sealed record PriceExportRequest(bool Aktif, List<string> TanpaKodeHarga, string Cari);
+public sealed record PriceImportRequest(byte[] Isi, string? Sheet, bool Simpan);
+public sealed record PriceImportRow(int Baris, string Kode, string Nama, string KodeHarga, List<string> Perubahan, string? Masalah);
+public sealed record PriceImportResult(List<string> Sheets, string Sheet, List<string> Kolom, List<PriceImportRow> Baris, bool Tersimpan);
+
 /// <summary>Baris grid yang bisa diedit; nilai aslinya tetap ada di <see cref="Line"/>.</summary>
 public sealed class PriceRow(PriceLine line)
 {
