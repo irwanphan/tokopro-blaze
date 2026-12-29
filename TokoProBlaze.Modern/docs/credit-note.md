@@ -13,7 +13,7 @@ Menu **Keuangan → Credit Note** (`/keuangan/credit-note`), mengikuti `frmCredi
 - Hanya barang non-stok atau jasa, dan semua baris harus satu akun posting. Akun posting mengikuti data barang, tidak bisa diganti di layar.
 - Belum didukung: barang stok, pajak, No Faktur, pembayaran langsung, mata uang asing, cabang, proyek, cetak.
 - Tidak bisa diubah atau dihapus kalau sudah dipotong di pelunasan, masuk daftar penagihan, atau dipakai faktur.
-- **Pelunasan Piutang di web belum bisa memotong Credit Note**; potong lewat TokoPro desktop.
+- Dipotong lewat Pelunasan Piutang (web atau desktop), lihat input-pelunasan-piutang.md.
 - Debit Note belum dibuat (data toko tidak memakainya).
 
 ## Uji
