@@ -12,10 +12,14 @@ Menu Akuntansi → Kode Akun. Meniru `frmDaftarAkun` dan `fInput_Akun` TokoPro (
 - Hak `KODEAKUN` di Hak Baru, Ubah, dan Hapus. Dicatat di `tblog` dengan tipe `Kode Akun`.
 - Saldo Awal, Total Debet, Total Kredit dihitung hanya dari jurnal saldo awal (`--HISTBALANCE--`, `--DBLAMA--`), sesuai source. Cocok dengan build 2026.12.06r06 untuk BCA (semua 0).
 
+## Sub Kelompok Pendapatan & Biaya
+
+Tombol di Daftar Akun (`frmTipeLR`, `fInput_TipeLR`). Kode, Nama, dan Label Jumlah wajib. Ganti kode ikut ke akunnya, yang sudah dipakai tidak bisa dihapus, dan seperti desktop tidak ada pemeriksaan hak khusus.
+
 ## Belum didukung
 
 - Pemisahan cabang dan duplikasi data master ke database lain: simpan dan hapus ditolak.
-- Cetak daftar akun, dan menu Sub Kelompok Pendapatan & Biaya.
+- Cetak daftar akun dan daftar sub kelompok.
 
 ## Diuji
 
