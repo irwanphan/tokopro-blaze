@@ -22,6 +22,9 @@ public sealed class PriceListApiClient(HttpClient httpClient)
     public Task<(ExcelFile? Data, string? Error)> ExportAsync(PriceExportRequest request) => PostAsync<ExcelFile>($"{Api}/export", request);
     public Task<(PriceImportResult? Data, string? Error)> ImportAsync(PriceImportRequest request) => PostAsync<PriceImportResult>($"{Api}/import", request);
 
+    public async Task<SetPriceOptions?> SetPriceOptionsAsync() => await httpClient.GetFromJsonAsync<SetPriceOptions>($"{Api}/set-price");
+    public Task<(SetPriceResult? Data, string? Error)> SetPriceAsync(SetPriceRequest request) => PostAsync<SetPriceResult>($"{Api}/set-price", request);
+
     public async Task<PriceScheduleList> SchedulesAsync() => (await httpClient.GetFromJsonAsync<PriceScheduleList>($"{Api}/schedule"))!;
     public Task<(PriceImportResult? Data, string? Error)> ScheduleAsync(PriceScheduleRequest request) => PostAsync<PriceImportResult>($"{Api}/schedule", request);
 
