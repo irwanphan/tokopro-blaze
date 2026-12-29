@@ -15,7 +15,7 @@ dan jurnal `LJ` di `clsKSP.PostingGL`.
 ## Belum didukung (pakai TokoPro lama)
 
 - Diskon persen (dialog diskon dengan dasar TotalNET/DPP) dan diskon pelunasan cepat (faktur yang masih berhak ditandai dan tidak bisa diisi).
-- Giro/cek, uang muka, lebih bayar, mesin EDC, dua akun sekaligus, kembalian.
+- Giro/cek, uang muka, membayar dengan lebih bayar, mesin EDC, dua akun sekaligus, uang kembali dari kas.
 - Retur, credit note, servis, aset, dan giro ditolak di dalam pelunasan.
 - Pelanggan dengan pajak dipungut (tipe pajak 02/03).
 - Pilih Daftar Tagihan (banyak pelanggan dalam satu pelunasan), termasuk mengubah atau menghapusnya.
@@ -70,3 +70,13 @@ Lewat layar: bayar sebagian dan pelunasan sisa faktur yang sudah pernah dicicil,
 Ubah dan hapus dibandingkan dengan TokoPro lama: ubah `LJ/26/12/000001` (bayar satu faktur diturunkan), lalu simpan dan
 hapus `LJ/26/12/000002`. Semua tabel sama, termasuk `tbversiform`; hanya jam dan nama komputer di `tblog` yang beda.
 Menambah faktur saat ubah dan menolak pelunasan berfitur lain hanya diuji di salinan.
+
+## Lebih bayar
+
+**Total bayar** di atas jumlah yang dilunasi menjadi **lebih bayar** pelanggan (`Kembali: Overpay Penjualan` di TokoPro):
+
+- `tblunasjual`: `JumlahVia1` = total diterima, `KodeAkunSaldo` = `tbumum.KodeAkunOverpayPelanggan`, `JumlahSaldo` = `JumlahOverpay` = selisihnya, `TotalNET` tetap jumlah yang dilunasi.
+- Jurnal: baris `Saldo Bayar` (kredit akun lebih bayar) sesudah baris piutang.
+- Pelunasan yang lebih bayarnya sudah direfund tidak bisa diubah atau dihapus.
+
+Dibandingkan dengan desktop (29/12/2026, LJ/26/12/000003, lebih 50.000, baru): `tblunasjual`, item, `tbju`, `tbju_item`, `tblog`, `tbversiform`, status lunas faktur sama. Ubah dan hapus belum dibandingkan.
