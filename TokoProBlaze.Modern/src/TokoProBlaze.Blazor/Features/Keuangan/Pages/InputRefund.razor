@@ -1,0 +1,210 @@
+@page "/keuangan/refund/baru"
+@page "/keuangan/refund/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject RefundApiClient Refunds
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        @if (locked is not null)
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">@locked</div>
+        }
+
+        <div class="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <label class="@Row">No Form <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" /></label>
+            <label class="@Row">Tgl Form <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" /></label>
+            <div class="@Row">
+                <span></span>
+                <div class="flex gap-4">
+                    <label class="flex items-center gap-2"><input type="radio" name="tipe" checked="@(type == "C")" @onchange='() => ChangeType("C")' /> Ke Pelanggan</label>
+                    <label class="flex items-center gap-2"><input type="radio" name="tipe" checked="@(type == "S")" @onchange='() => ChangeType("S")' /> Dari Pemasok</label>
+                </div>
+            </div>
+            <label class="@Row">@PartyLabel
+                <input class="@Field" list="pihak" placeholder="Ketik kode atau nama" value="@party" @onchange="ChangeParty" />
+            </label>
+            <datalist id="pihak">
+                @foreach (var item in Parties)
+                {
+                    <option value="@item.Kode">@item.Nama</option>
+                }
+            </datalist>
+            <div class="@Row"><span></span><span class="text-slate-600">@(Parties.FirstOrDefault(p => p.Kode == party)?.Nama ?? "-")</span></div>
+            <label class="@Row">Transaksi Overpay
+                <select class="@Field" value="@source" @onchange="ChangeSource">
+                    <option value="">@(sources.Count == 0 ? "Tidak ada lebih bayar" : "Pilih transaksi")</option>
+                    @foreach (var item in sources)
+                    {
+                        <option value="@item.Sumber">@item.NoForm - @item.TglForm.ToString("dd/MM/yyyy") - @item.Jumlah.ToString("N0", Id)</option>
+                    }
+                </select>
+            </label>
+            <label class="@Row">Via Rek
+                <select class="@Field" @bind="via">
+                    <option value="">Pilih rekening</option>
+                    @foreach (var item in options.Kas)
+                    {
+                        <option value="@item.Kode">@item.Nama</option>
+                    }
+                </select>
+            </label>
+            <label class="@Row">Jumlah
+                <input class="@Field bg-slate-100 text-right" readonly value="@(amount == 0 ? "" : amount.ToString("N0", Id))" />
+            </label>
+            <label class="@Row">Catatan <input class="@Field" maxlength="255" @bind="remark" /></label>
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex max-w-2xl flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@(saving || locked is not null)" @onclick="Save">Simpan</button>
+            <a href="@Route" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing && locked is null)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus @noForm beserta jurnalnya? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Route = "keuangan/refund";
+    private const string Row = "grid items-center gap-1 sm:grid-cols-[10rem_1fr]";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private RefundSource? selected => sources.FirstOrDefault(s => s.Sumber == source);
+    private string Heading => Editing ? $"Ubah Refund Overpay {noForm}" : "Refund Overpay Baru";
+    private string PartyLabel => type == "C" ? "Pelanggan" : "Pemasok";
+    private List<CashAccount> Parties => options is null ? [] : type == "C" ? options.Pelanggan : options.Pemasok;
+
+    private string loadedUri = "";
+    private RefundOptions? options;
+    private string noForm = "", type = "C", party = "", source = "", via = "", remark = "";
+    private List<RefundSource> sources = [];
+    private decimal amount;
+    private DateTime date = DateTime.Today;
+    private bool saving, confirmDelete;
+    private int? versi;
+    private string? problem, loadError, locked;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedUri == Nav.Uri) return;
+        loadedUri = Nav.Uri;
+        options = null;
+        (noForm, type, party, source, via, remark) = ("", "C", "", "", "", "");
+        sources = [];
+        (amount, date, saving, confirmDelete) = (0, DateTime.Today, false, false);
+        (versi, problem, loadError, locked) = (null, null, null, null);
+        try
+        {
+            var loaded = await Refunds.OptionsAsync();
+            if (Editing)
+            {
+                var (stored, error) = await Refunds.LoadAsync(No ?? "");
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var d = stored.Draft;
+                sources = await Refunds.SourcesAsync(d.TipeRefund, d.KodePihak, d.NoForm);
+                source = d.Sumber;
+                versi = stored.Versi;
+                (noForm, date, type, party, via, amount, remark) = (d.NoForm, d.TglForm, d.TipeRefund, d.KodePihak, d.KodeAkunVia, d.Jumlah, d.Catatan);
+                locked = stored.Terbatas ? "Refund dari servis / aset atau mata uang asing; ubah lewat TokoPro lama." : null;
+            }
+            else
+            {
+                noForm = await Refunds.NextNumberAsync(date);
+            }
+
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, System.Globalization.DateTimeStyles.None, out var value)) return;
+        var newMonth = value.Year != date.Year || value.Month != date.Month;
+        date = value;
+        if (!Editing && newMonth) noForm = await Refunds.NextNumberAsync(date);
+    }
+
+    private void ChangeType(string value)
+    {
+        (type, party, source, amount) = (value, "", "", 0);
+        sources = [];
+    }
+
+    private async Task ChangeParty(ChangeEventArgs e)
+    {
+        (party, source, amount) = (e.Value?.ToString()?.Trim() ?? "", "", 0);
+        sources = Parties.Any(x => x.Kode == party) ? await Refunds.SourcesAsync(type, party, Editing ? noForm : "") : [];
+    }
+
+    private void ChangeSource(ChangeEventArgs e)
+    {
+        source = e.Value?.ToString() ?? "";
+        amount = selected?.Jumlah ?? 0;
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        try
+        {
+            problem = await Refunds.SaveAsync(new RefundDraft(noForm, date, type, party, source, via, amount, remark), versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo(Route);
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftarnya sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Refunds.DeleteAsync(noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo(Route);
+    }
+}
