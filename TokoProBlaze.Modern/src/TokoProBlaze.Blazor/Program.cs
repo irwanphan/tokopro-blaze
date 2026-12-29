@@ -47,6 +47,7 @@ AddApiClient(builder.Services, http => new CashApiClient(http));
 AddApiClient(builder.Services, http => new GiroApiClient(http));
 AddApiClient(builder.Services, http => new DownPaymentApiClient(http));
 AddApiClient(builder.Services, http => new RefundApiClient(http));
+AddApiClient(builder.Services, http => new CreditNoteApiClient(http));
 AddApiClient(builder.Services, http => new CashBalanceApiClient(http));
 AddApiClient(builder.Services, http => new AccountTransferApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Akuntansi.Services.JournalApiClient(http));
