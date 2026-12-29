@@ -24,6 +24,15 @@ public sealed class ChartOfAccountsApiClient(HttpClient httpClient)
     public async Task<string?> DeleteAsync(string kode, int versi) =>
         (await ReadAsync<Saved>(await httpClient.PostAsync($"{Api}/delete?kode={Uri.EscapeDataString(kode)}&versi={versi}", null))).Error;
 
+    public async Task<List<SubGroup>> SubGroupsAsync() => await httpClient.GetFromJsonAsync<List<SubGroup>>($"{Api}/sub-groups") ?? [];
+
+    public async Task<string?> SaveSubGroupAsync(SubGroup draft, string? lama) =>
+        (await ReadAsync<Saved>(await httpClient.PostAsJsonAsync(
+            lama is null ? $"{Api}/sub-groups/save" : $"{Api}/sub-groups/save?lama={Uri.EscapeDataString(lama)}", draft))).Error;
+
+    public async Task<string?> DeleteSubGroupAsync(string kode, int versi) =>
+        (await ReadAsync<Saved>(await httpClient.PostAsync($"{Api}/sub-groups/delete?kode={Uri.EscapeDataString(kode)}&versi={versi}", null))).Error;
+
     private static async Task<(T? Value, string? Error)> ReadAsync<T>(HttpResponseMessage response) where T : class
     {
         using (response)
