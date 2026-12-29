@@ -55,6 +55,9 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlRefundWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlAccountWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCreditNoteWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -204,6 +207,7 @@ api.MapGiro();
 api.MapDownPayments();
 api.MapRefunds();
 api.MapCreditNotes();
+api.MapAccounts();
 api.MapCashBalance();
 api.MapAccountTransfers();
 api.MapCollections();
