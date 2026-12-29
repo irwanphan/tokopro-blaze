@@ -1,0 +1,342 @@
+@page "/inventori/price-list"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject PriceListApiClient Prices
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Price List</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Price List</h1>
+        <p class="text-sm text-slate-600">Hrg Jual #1 adalah harga satuan terbesar. Tekan Edit Harga untuk mengubah langsung di tabel.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <span>Tampil harga:</span>
+        @foreach (var price in data?.KodeHarga ?? [])
+        {
+            <label class="flex items-center gap-1">
+                <input type="checkbox" checked="@(!excluded.Contains(price.Kode))" @onchange="e => Toggle(price.Kode, e.Value is true)" /> @price.Nama
+            </label>
+        }
+        <label>Gudang
+            <select class="@Field" value="@warehouse" disabled="@editing" @onchange='e => ChangeFilter(e.Value?.ToString() ?? "", activeOnly)'>
+                <option value="">&lt;SEMUA&gt;</option>
+                @foreach (var item in data?.Gudang ?? [])
+                {
+                    <option value="@item.Kode">@item.Nama</option>
+                }
+            </select>
+        </label>
+        <label class="flex items-center gap-1"><input type="checkbox" checked="@activeOnly" disabled="@editing" @onchange="e => ChangeFilter(warehouse, e.Value is true)" /> Aktif saja</label>
+        <input class="@Field min-w-56 flex-1" placeholder="Cari kode atau nama" aria-label="Cari" @bind="search" @bind:event="oninput" />
+        @if (data?.BolehUbah == true)
+        {
+            @if (editing)
+            {
+                <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan Harga</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Cancel">Batal</button>
+            }
+            else
+            {
+                <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" @onclick="() => (editing, message) = (true, null)">Edit Harga</button>
+            }
+        }
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+    @if (message is not null)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@message</div>
+    }
+
+    <MudDataGrid @ref="grid" T="PriceRow" Items="rows" Loading="loading" QuickFilter="Matches"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="true"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 24rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@itemCount barang dan jasa</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.Kode" Title="Kode" Hidden='layout.IsHidden("Kode")' HiddenChanged='v => layout.SetHidden("Kode", v)'
+                            Grouping='layout.IsGrouped("Kode")' GroupingChanged='v => layout.SetGrouped("Kode", v)' />
+            <PropertyColumn Property="x => x.Nama" Title="Nama" Hidden='layout.IsHidden("Nama")' HiddenChanged='v => layout.SetHidden("Nama", v)'
+                            Grouping='layout.IsGrouped("Nama")' GroupingChanged='v => layout.SetGrouped("Nama", v)' />
+            <PropertyColumn Property="x => x.IsiSatuan" Title="Isi Satuan" Hidden='layout.IsHidden("IsiSatuan")' HiddenChanged='v => layout.SetHidden("IsiSatuan", v)'
+                            Grouping='layout.IsGrouped("IsiSatuan")' GroupingChanged='v => layout.SetGrouped("IsiSatuan", v)' />
+            <PropertyColumn Property="x => x.QtyTotal" Title="Qty Total" Hidden='layout.IsHidden("QtyTotal")' HiddenChanged='v => layout.SetHidden("QtyTotal", v)'
+                            Grouping='layout.IsGrouped("QtyTotal")' GroupingChanged='v => layout.SetGrouped("QtyTotal", v)' />
+            <PropertyColumn Property="x => x.QtyReady" Title="Qty Ready" Hidden='layout.IsHidden("QtyReady")' HiddenChanged='v => layout.SetHidden("QtyReady", v)'
+                            Grouping='layout.IsGrouped("QtyReady")' GroupingChanged='v => layout.SetGrouped("QtyReady", v)' />
+            <PropertyColumn Property="x => x.KodeHarga" Title="Kode Harga" Hidden='layout.IsHidden("KodeHarga")' HiddenChanged='v => layout.SetHidden("KodeHarga", v)'
+                            Grouping='layout.IsGrouped("KodeHarga")' GroupingChanged='v => layout.SetGrouped("KodeHarga", v)' />
+            <PropertyColumn Property="x => x.Harga1" Title="Hrg Jual #1" Format="#,##0.##" Hidden='layout.IsHidden("Harga1")' HiddenChanged='v => layout.SetHidden("Harga1", v)'
+                            Grouping='layout.IsGrouped("Harga1")' GroupingChanged='v => layout.SetGrouped("Harga1", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(1))
+                    {
+                        <input type="number" min="0" step="any" aria-label="Harga 1 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-28 text-right"
+                               value="@Plain(context.Item.Harga1)" @onchange="e => context.Item.SetHarga(1, Amount(e))" />
+                    }
+                    else
+                    {
+                        @context.Item.Harga1.ToString("#,##0.##", Indonesian)
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Diskon1" Title="Disc #1" Hidden='layout.IsHidden("Diskon1")' HiddenChanged='v => layout.SetHidden("Diskon1", v)'
+                            Grouping='layout.IsGrouped("Diskon1")' GroupingChanged='v => layout.SetGrouped("Diskon1", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(1))
+                    {
+                        <input maxlength="100" aria-label="Diskon 1 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-20" @bind="context.Item.Diskon1" />
+                    }
+                    else
+                    {
+                        @context.Item.Diskon1
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Harga2" Title="Hrg Jual #2" Format="#,##0.##" Hidden='layout.IsHidden("Harga2")' HiddenChanged='v => layout.SetHidden("Harga2", v)'
+                            Grouping='layout.IsGrouped("Harga2")' GroupingChanged='v => layout.SetGrouped("Harga2", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(2))
+                    {
+                        <input type="number" min="0" step="any" aria-label="Harga 2 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-28 text-right"
+                               value="@Plain(context.Item.Harga2)" @onchange="e => context.Item.SetHarga(2, Amount(e))" />
+                    }
+                    else
+                    {
+                        @context.Item.Harga2.ToString("#,##0.##", Indonesian)
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Diskon2" Title="Disc #2" Hidden='layout.IsHidden("Diskon2")' HiddenChanged='v => layout.SetHidden("Diskon2", v)'
+                            Grouping='layout.IsGrouped("Diskon2")' GroupingChanged='v => layout.SetGrouped("Diskon2", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(2))
+                    {
+                        <input maxlength="100" aria-label="Diskon 2 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-20" @bind="context.Item.Diskon2" />
+                    }
+                    else
+                    {
+                        @context.Item.Diskon2
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Harga3" Title="Hrg Jual #3" Format="#,##0.##" Hidden='layout.IsHidden("Harga3", true)' HiddenChanged='v => layout.SetHidden("Harga3", v)'
+                            Grouping='layout.IsGrouped("Harga3")' GroupingChanged='v => layout.SetGrouped("Harga3", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(3))
+                    {
+                        <input type="number" min="0" step="any" aria-label="Harga 3 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-28 text-right"
+                               value="@Plain(context.Item.Harga3)" @onchange="e => context.Item.SetHarga(3, Amount(e))" />
+                    }
+                    else
+                    {
+                        @context.Item.Harga3.ToString("#,##0.##", Indonesian)
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Diskon3" Title="Disc #3" Hidden='layout.IsHidden("Diskon3", true)' HiddenChanged='v => layout.SetHidden("Diskon3", v)'
+                            Grouping='layout.IsGrouped("Diskon3")' GroupingChanged='v => layout.SetGrouped("Diskon3", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(3))
+                    {
+                        <input maxlength="100" aria-label="Diskon 3 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-20" @bind="context.Item.Diskon3" />
+                    }
+                    else
+                    {
+                        @context.Item.Diskon3
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Harga4" Title="Hrg Jual #4" Format="#,##0.##" Hidden='layout.IsHidden("Harga4", true)' HiddenChanged='v => layout.SetHidden("Harga4", v)'
+                            Grouping='layout.IsGrouped("Harga4")' GroupingChanged='v => layout.SetGrouped("Harga4", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(4))
+                    {
+                        <input type="number" min="0" step="any" aria-label="Harga 4 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-28 text-right"
+                               value="@Plain(context.Item.Harga4)" @onchange="e => context.Item.SetHarga(4, Amount(e))" />
+                    }
+                    else
+                    {
+                        @context.Item.Harga4.ToString("#,##0.##", Indonesian)
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Diskon4" Title="Disc #4" Hidden='layout.IsHidden("Diskon4", true)' HiddenChanged='v => layout.SetHidden("Diskon4", v)'
+                            Grouping='layout.IsGrouped("Diskon4")' GroupingChanged='v => layout.SetGrouped("Diskon4", v)'>
+                <CellTemplate>
+                    @if (editing && context.Item.Uses(4))
+                    {
+                        <input maxlength="100" aria-label="Diskon 4 @context.Item.Kode @context.Item.KodeHarga" class="@Field w-20" @bind="context.Item.Diskon4" />
+                    }
+                    else
+                    {
+                        @context.Item.Diskon4
+                    }
+                </CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Margin1" Title="%Margin #1" Format="N2" Hidden='!seeCost || layout.IsHidden("Margin1")' HiddenChanged='v => layout.SetHidden("Margin1", v)' />
+            <PropertyColumn Property="x => x.Margin2" Title="%Margin #2" Format="N2" Hidden='!seeCost || layout.IsHidden("Margin2")' HiddenChanged='v => layout.SetHidden("Margin2", v)' />
+            <PropertyColumn Property="x => x.Margin3" Title="%Margin #3" Format="N2" Hidden='!seeCost || layout.IsHidden("Margin3", true)' HiddenChanged='v => layout.SetHidden("Margin3", v)' />
+            <PropertyColumn Property="x => x.Margin4" Title="%Margin #4" Format="N2" Hidden='!seeCost || layout.IsHidden("Margin4", true)' HiddenChanged='v => layout.SetHidden("Margin4", v)' />
+            <PropertyColumn Property="x => x.HargaBeli" Title="Hrg Beli" Format="#,##0.##" Hidden='!seeCost || layout.IsHidden("HargaBeli", true)' HiddenChanged='v => layout.SetHidden("HargaBeli", v)' />
+            <PropertyColumn Property="x => x.TglHarga" Title="Tgl Harga" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglHarga", true)' HiddenChanged='v => layout.SetHidden("TglHarga", v)'
+                            Grouping='layout.IsGrouped("TglHarga")' GroupingChanged='v => layout.SetGrouped("TglHarga", v)' />
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="PriceRow" PageSizeOptions="new[] { 50, 100, 500 }" />
+        </PagerContent>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string GridName = "price-list";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+    private static readonly System.Globalization.CultureInfo Indonesian = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    private MudDataGrid<PriceRow>? grid;
+    private PriceListData? data;
+    private List<PriceRow> all = [], rows = [];
+    private readonly HashSet<string> excluded = [];
+    private string warehouse = "", search = "", userId = "";
+    private int itemCount;
+    private bool activeOnly = true, loading, editing, saving;
+    private bool seeCost => data?.BolehLihatBeli == true;
+    private string? error, notice, message;
+    private GridLayoutState layout = new();
+
+    private static string Plain(decimal value) => value.ToString("0.########", Invariant);
+    private static decimal Amount(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    private bool Matches(PriceRow row) => search.Length == 0
+        || row.Kode.Contains(search, StringComparison.OrdinalIgnoreCase) || row.Nama.Contains(search, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            data = await Prices.ListAsync(activeOnly, warehouse);
+            all = data.Baris.Select(line => new PriceRow(line)).ToList();
+        }
+        catch (HttpRequestException ex)
+        {
+            all = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        Show();
+        loading = false;
+        layout.Reapply();
+    }
+
+    private void Show()
+    {
+        rows = all.Where(r => !excluded.Contains(r.KodeHarga)).ToList();
+        itemCount = rows.Select(r => r.Kode).Distinct().Count();
+    }
+
+    private void Toggle(string code, bool shown)
+    {
+        if (shown) excluded.Remove(code);
+        else excluded.Add(code);
+        Show();
+    }
+
+    private async Task ChangeFilter(string gudang, bool aktif)
+    {
+        (warehouse, activeOnly, message) = (gudang, aktif, null);
+        await Load();
+    }
+
+    private void Cancel()
+    {
+        (editing, error) = (false, null);
+        all = data?.Baris.Select(line => new PriceRow(line)).ToList() ?? [];
+        Show();
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        var changes = all.Where(r => r.Changed).Select(r => r.Change()).ToList();
+        if (changes.Count == 0)
+        {
+            editing = false;
+            return;
+        }
+
+        (saving, error) = (true, null);
+        try
+        {
+            var problem = await Prices.SaveAsync(changes);
+            if (problem is null)
+            {
+                editing = false;
+                await Load();
+                message = $"{changes.Count} harga disimpan.";
+            }
+            else
+            {
+                error = problem;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak tersimpan: {ex.Message}";
+        }
+        saving = false;
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
