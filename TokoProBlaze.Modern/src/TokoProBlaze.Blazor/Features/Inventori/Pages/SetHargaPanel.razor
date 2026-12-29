@@ -1,0 +1,178 @@
+@using TokoProBlaze.Blazor.Features.Keuangan.Models
+@inject PriceListApiClient Prices
+
+<div class="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <p><strong>Set Harga Jual</strong> untuk barang yang sedang tampil di tabel (ikut pencarian dan filter).</p>
+    @if (options is not null)
+    {
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span>Kode harga:</span>
+            @foreach (var price in KodeHarga)
+            {
+                <label class="flex items-center gap-1"><input type="checkbox" checked="@chosen.Contains(price.Kode)" @onchange="e => Choose(price.Kode, e.Value is true)" /> @price.Nama</label>
+            }
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <label>Set harga untuk
+                <select class="@Field" @bind="target" @bind:after="Reset">
+                    @foreach (var item in options.Untuk)
+                    {
+                        <option value="@item.Kode">@item.Nama</option>
+                    }
+                </select>
+            </label>
+            @if (IsDiscount)
+            {
+                <label>Diskon <input class="@Field w-28" maxlength="100" placeholder="mis. 20+5" @bind="discount" @bind:after="Reset" /></label>
+            }
+            else
+            {
+                <label>berdasarkan
+                    <select class="@Field" @bind="basis" @bind:after="Reset">
+                        <option value="">- pilih -</option>
+                        @foreach (var item in options.Dasar)
+                        {
+                            <option value="@item.Kode">@item.Nama</option>
+                        }
+                    </select>
+                </label>
+                <label>ditambah
+                    <select class="@Field" @bind="kind" @bind:after="Reset">
+                        <option value="P">Persentase</option>
+                        <option value="N">Nilai</option>
+                    </select>
+                </label>
+                <label>sebesar <input type="number" step="any" class="@Field w-28 text-right" value="@Plain(amount)" @onchange="e => { amount = Parse(e); Reset(); }" />@(kind == "P" ? " %" : "")</label>
+            }
+        </div>
+        @if (!IsDiscount)
+        {
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="flex items-center gap-1"><input type="checkbox" @bind="automatic" @bind:after="Reset" /> Otomatis kalkulasi satuan lain</label>
+                <label class="flex items-center gap-1"><input type="checkbox" @bind="rounding" @bind:after="Reset" /> Pembulatan</label>
+                @if (rounding)
+                {
+                    <select class="@Field" aria-label="Arah pembulatan" @bind="direction" @bind:after="Reset">
+                        <option value="UP">ke atas</option>
+                        <option value="DOWN">ke bawah</option>
+                    </select>
+                    <input type="number" step="any" min="0" aria-label="Kelipatan pembulatan" class="@Field w-24 text-right" value="@Plain(step)" @onchange="e => { step = Parse(e); Reset(); }" />
+                }
+            </div>
+        }
+    }
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+    @if (preview is not null)
+    {
+        var changed = preview.Baris.Count(r => r.Perubahan.Count > 0);
+        <p><strong>@preview.Baris.Count harga</strong> diproses, @changed berubah@(preview.Dilewati > 0 ? $", {preview.Dilewati} dilewati karena tidak punya satuan itu" : "").</p>
+        <div class="max-h-72 overflow-auto rounded-lg border border-slate-200">
+            <table class="w-full text-left">
+                <thead class="sticky top-0 bg-slate-50">
+                    <tr><th class="px-3 py-1">Barang</th><th class="px-3 py-1">Kode Harga</th><th class="px-3 py-1">Perubahan</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in preview.Baris.Where(r => r.Perubahan.Count > 0).Take(300))
+                    {
+                        <tr class="border-t border-slate-100 align-top">
+                            <td class="px-3 py-1">@row.Kode @row.Nama</td>
+                            <td class="px-3 py-1">@row.KodeHarga</td>
+                            <td class="px-3 py-1">@string.Join("; ", row.Perubahan)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (changed > 300)
+        {
+            <p class="text-slate-500">Ditampilkan 300 dari @changed baris.</p>
+        }
+    }
+    <div class="flex gap-2">
+        <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700 disabled:opacity-50" disabled="@(busy || options is null)" @onclick="() => Run(false)">Pratinjau</button>
+        @if (preview is not null)
+        {
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="() => Run(true)">Simpan @preview.Baris.Count harga</button>
+        }
+        <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="OnClose">Batal</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<CashAccount> KodeHarga { get; set; } = [];
+    /// <summary>Kode barang yang tampil di tabel saat tombol ditekan.</summary>
+    [Parameter, EditorRequired] public Func<List<string>> Barang { get; set; } = () => [];
+    [Parameter] public EventCallback<int> OnSaved { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+    private SetPriceOptions? options;
+    private SetPriceResult? preview;
+    private SetPriceRequest? previewed;
+    private readonly HashSet<string> chosen = [];
+    private string target = "1", basis = "", kind = "P", direction = "UP", discount = "";
+    private decimal amount, step = 100;
+    private bool automatic = true, rounding, busy;
+    private string? error;
+    private bool IsDiscount => target is "5" or "6" or "7" or "8";
+
+    private static string Plain(decimal value) => value.ToString("0.########", Invariant);
+    private static decimal Parse(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            options = await Prices.SetPriceOptionsAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Pilihan tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void Choose(string code, bool on)
+    {
+        if (on) chosen.Add(code);
+        else chosen.Remove(code);
+        Reset();
+    }
+
+    private void Reset() => (preview, previewed, error) = (null, null, null);
+
+    private async Task Run(bool save)
+    {
+        if (busy) return;
+        (busy, error) = (true, null);
+        // Simpan memakai persis permintaan yang sudah dipratinjau.
+        var request = save && previewed is not null
+            ? previewed with { Simpan = true }
+            : new SetPriceRequest(Barang(), chosen.ToList(), target, basis, kind, amount, automatic, rounding ? direction : "", step, discount, false);
+        try
+        {
+            var (result, problem) = await Prices.SetPriceAsync(request);
+            if (result is null)
+            {
+                error = problem;
+            }
+            else if (result.Tersimpan)
+            {
+                await OnSaved.InvokeAsync(result.Baris.Count);
+            }
+            else
+            {
+                (preview, previewed) = (result, request);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak berhasil: {ex.Message}";
+        }
+        busy = false;
+    }
+}
