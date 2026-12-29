@@ -1,0 +1,133 @@
+@page "/akuntansi/kode-akun"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ChartOfAccountsApiClient Accounts
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Kode Akun</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Kode Akun</h1>
+            <p class="text-sm text-slate-600">Klik baris untuk mengubah atau menghapus. Klik judul kolom untuk sort, ikon corong untuk filter, tombol Kolom untuk grup dan sembunyikan.</p>
+        </div>
+        <a href="akuntansi/kode-akun/baru" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sm text-sky-700">+ Akun baru</a>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    <MudDataGrid @ref="grid" T="AccountRow" Items="rows" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="true"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 RowClick="Open" FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 22rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@rows.Count akun</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.Kode" Title="Kode" Hidden='layout.IsHidden("Kode")' HiddenChanged='v => layout.SetHidden("Kode", v)'
+                            Grouping='layout.IsGrouped("Kode")' GroupingChanged='v => layout.SetGrouped("Kode", v)'>
+                <CellTemplate><span style="padding-left:@(context.Item.Tingkat * 24)px">@context.Item.Kode</span></CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Nama" Title="Nama" Hidden='layout.IsHidden("Nama")' HiddenChanged='v => layout.SetHidden("Nama", v)'
+                            Grouping='layout.IsGrouped("Nama")' GroupingChanged='v => layout.SetGrouped("Nama", v)'>
+                <CellTemplate><span style="padding-left:@(context.Item.Tingkat * 24)px">@context.Item.Nama</span></CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Normal" Title="Kolom Norm" Hidden='layout.IsHidden("Normal")' HiddenChanged='v => layout.SetHidden("Normal", v)'
+                            Grouping='layout.IsGrouped("Normal")' GroupingChanged='v => layout.SetGrouped("Normal", v)' />
+            <PropertyColumn Property="x => x.RekeningKas" Title="Rek Kas" Hidden='layout.IsHidden("RekeningKas")' HiddenChanged='v => layout.SetHidden("RekeningKas", v)'
+                            Grouping='layout.IsGrouped("RekeningKas")' GroupingChanged='v => layout.SetGrouped("RekeningKas", v)' />
+            <PropertyColumn Property="x => x.MesinEdc" Title="Mesin EDC" Hidden='layout.IsHidden("MesinEdc")' HiddenChanged='v => layout.SetHidden("MesinEdc", v)'
+                            Grouping='layout.IsGrouped("MesinEdc")' GroupingChanged='v => layout.SetGrouped("MesinEdc", v)' />
+            <PropertyColumn Property="x => x.SubKelompok" Title="Sub Pendapatan &amp; Biaya" Hidden='layout.IsHidden("SubKelompok")' HiddenChanged='v => layout.SetHidden("SubKelompok", v)'
+                            Grouping='layout.IsGrouped("SubKelompok")' GroupingChanged='v => layout.SetGrouped("SubKelompok", v)' />
+            <PropertyColumn Property="x => x.Kelompok" Title="Kelompok" Hidden='layout.IsHidden("Kelompok", true)' HiddenChanged='v => layout.SetHidden("Kelompok", v)'
+                            Grouping='layout.IsGrouped("Kelompok")' GroupingChanged='v => layout.SetGrouped("Kelompok", v)' />
+            <PropertyColumn Property="x => x.Induk" Title="Akun Induk" Hidden='layout.IsHidden("Induk", true)' HiddenChanged='v => layout.SetHidden("Induk", v)'
+                            Grouping='layout.IsGrouped("Induk")' GroupingChanged='v => layout.SetGrouped("Induk", v)' />
+        </Columns>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string Route = "akuntansi/kode-akun";
+    private const string GridName = "kode-akun";
+
+    private MudDataGrid<AccountRow>? grid;
+    private List<AccountRow> rows = [];
+    private bool loading;
+    private string? error, notice;
+    private GridLayoutState layout = new();
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        var saved = await Layouts.LoadAsync(userId, GridName);
+        layout.Use(saved);
+        // Bawaannya dikelompokkan per Kelompok, seperti di desktop.
+        if (saved is null) layout.SetGrouped("Kelompok", true);
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            rows = await Accounts.ListAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    private void Open(DataGridRowClickEventArgs<AccountRow> args) =>
+        Nav.NavigateTo($"{Route}/ubah?kode={Uri.EscapeDataString(args.Item.Kode)}");
+}
