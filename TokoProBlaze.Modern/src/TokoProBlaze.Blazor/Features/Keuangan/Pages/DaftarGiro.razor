@@ -1,0 +1,172 @@
+@page "/keuangan/giro"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject GiroApiClient Giros
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Giro / Cek</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Giro / Cek</h1>
+            <p class="text-sm text-slate-600">Klik baris untuk mengubah atau menghapus. Klik judul kolom untuk sort, ikon corong untuk filter, tombol Kolom untuk grup dan sembunyikan.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label class="self-center"><input type="checkbox" @bind="showCashed" @bind:after="Show" /> Tampilkan yang sudah cair</label>
+            <label>Menurut <select class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="byIssueDate"><option value="false">Jatuh Tempo</option><option value="true">Tgl Terbit</option></select></label>
+            <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+            <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+            <a href="keuangan/giro/baru" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700">+ Giro baru</a>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    <MudDataGrid @ref="grid" T="GiroRow" Items="shownRows" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="true"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 RowClick="Open" FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 22rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@shownRows.Count giro@(rows.Count >= 5000 ? " (dibatasi, persempit tanggalnya)" : "")</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.BankGiro" Title="No Giro" Hidden='layout.IsHidden("BankGiro")' HiddenChanged='v => layout.SetHidden("BankGiro", v)'
+                            Grouping='layout.IsGrouped("BankGiro")' GroupingChanged='v => layout.SetGrouped("BankGiro", v)' />
+            <PropertyColumn Property="x => x.Jumlah" Title="Jumlah" Format="N0" Culture="Id" AggregateDefinition="Total" Hidden='layout.IsHidden("Jumlah")' HiddenChanged='v => layout.SetHidden("Jumlah", v)'
+                            Grouping='layout.IsGrouped("Jumlah")' GroupingChanged='v => layout.SetGrouped("Jumlah", v)' />
+            <PropertyColumn Property="x => x.TglTerbit" Title="Tgl Terbit" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglTerbit")' HiddenChanged='v => layout.SetHidden("TglTerbit", v)'
+                            Grouping='layout.IsGrouped("TglTerbit")' GroupingChanged='v => layout.SetGrouped("TglTerbit", v)' />
+            <PropertyColumn Property="x => x.JatuhTempo" Title="Jatuh Tempo" Format="dd/MM/yyyy" Hidden='layout.IsHidden("JatuhTempo")' HiddenChanged='v => layout.SetHidden("JatuhTempo", v)'
+                            Grouping='layout.IsGrouped("JatuhTempo")' GroupingChanged='v => layout.SetGrouped("JatuhTempo", v)' />
+            <PropertyColumn Property="x => x.Dari" Title="Dari" Hidden='layout.IsHidden("Dari")' HiddenChanged='v => layout.SetHidden("Dari", v)'
+                            Grouping='layout.IsGrouped("Dari")' GroupingChanged='v => layout.SetGrouped("Dari", v)' />
+            <PropertyColumn Property="x => x.Kepada" Title="Kepada" Hidden='layout.IsHidden("Kepada")' HiddenChanged='v => layout.SetHidden("Kepada", v)'
+                            Grouping='layout.IsGrouped("Kepada")' GroupingChanged='v => layout.SetGrouped("Kepada", v)' />
+            <PropertyColumn Property="x => x.Kliring" Title="Kliring" Hidden='layout.IsHidden("Kliring")' HiddenChanged='v => layout.SetHidden("Kliring", v)'
+                            Grouping='layout.IsGrouped("Kliring")' GroupingChanged='v => layout.SetGrouped("Kliring", v)' />
+            <PropertyColumn Property="x => x.TglKliring" Title="Tgl Kliring" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglKliring")' HiddenChanged='v => layout.SetHidden("TglKliring", v)'
+                            Grouping='layout.IsGrouped("TglKliring")' GroupingChanged='v => layout.SetGrouped("TglKliring", v)' />
+            <PropertyColumn Property="x => x.Cair" Title="Cair" Hidden='layout.IsHidden("Cair")' HiddenChanged='v => layout.SetHidden("Cair", v)'
+                            Grouping='layout.IsGrouped("Cair")' GroupingChanged='v => layout.SetGrouped("Cair", v)' />
+            <PropertyColumn Property="x => x.TglCair" Title="Tgl Cair" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglCair")' HiddenChanged='v => layout.SetHidden("TglCair", v)'
+                            Grouping='layout.IsGrouped("TglCair")' GroupingChanged='v => layout.SetGrouped("TglCair", v)' />
+            <PropertyColumn Property="x => x.Ditolak" Title="Tolak" Hidden='layout.IsHidden("Ditolak")' HiddenChanged='v => layout.SetHidden("Ditolak", v)'
+                            Grouping='layout.IsGrouped("Ditolak")' GroupingChanged='v => layout.SetGrouped("Ditolak", v)' />
+            <PropertyColumn Property="x => x.Catatan" Title="Catatan" Hidden='layout.IsHidden("Catatan")' HiddenChanged='v => layout.SetHidden("Catatan", v)'
+                            Grouping='layout.IsGrouped("Catatan")' GroupingChanged='v => layout.SetGrouped("Catatan", v)' />
+            <PropertyColumn Property="x => x.Status" Title="Status" Hidden='layout.IsHidden("Status")' HiddenChanged='v => layout.SetHidden("Status", v)'
+                            Grouping='layout.IsGrouped("Status")' GroupingChanged='v => layout.SetGrouped("Status", v)' />
+            <PropertyColumn Property="x => x.NamaBank" Title="Bank" Hidden='layout.IsHidden("NamaBank", true)' HiddenChanged='v => layout.SetHidden("NamaBank", v)'
+                            Grouping='layout.IsGrouped("NamaBank")' GroupingChanged='v => layout.SetGrouped("NamaBank", v)' />
+            <PropertyColumn Property="x => x.NoBG" Title="No Giro / Cek" Hidden='layout.IsHidden("NoBG", true)' HiddenChanged='v => layout.SetHidden("NoBG", v)'
+                            Grouping='layout.IsGrouped("NoBG")' GroupingChanged='v => layout.SetGrouped("NoBG", v)' />
+            <PropertyColumn Property="x => x.Pemilik" Title="Giro dari" Hidden='layout.IsHidden("Pemilik", true)' HiddenChanged='v => layout.SetHidden("Pemilik", v)'
+                            Grouping='layout.IsGrouped("Pemilik")' GroupingChanged='v => layout.SetGrouped("Pemilik", v)' />
+            <PropertyColumn Property="x => x.NoForm" Title="No Form" Hidden='layout.IsHidden("NoForm", true)' HiddenChanged='v => layout.SetHidden("NoForm", v)'
+                            Grouping='layout.IsGrouped("NoForm")' GroupingChanged='v => layout.SetGrouped("NoForm", v)' />
+        </Columns>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string Route = "keuangan/giro";
+    private const string GridName = "giro-cek";
+
+    private MudDataGrid<GiroRow>? grid;
+    private List<GiroRow> rows = [], shownRows = [];
+    private bool showCashed;
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private AggregateDefinition<GiroRow> Total => new()
+    {
+        Type = AggregateType.Custom,
+        CustomAggregate = shown => $"Σ {GridTotals.AllRows(grid, shown).Sum(r => r.Jumlah).ToString("N0", Id)}",
+    };
+    private DateTime? from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private bool byIssueDate;
+    private DateTime? to = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
+    private bool loading;
+    private string? error, notice;
+    private GridLayoutState layout = new();
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        var saved = await Layouts.LoadAsync(userId, GridName);
+        layout.Use(saved);
+        // Seperti TokoPro: dikelompokkan menurut Status.
+        if (saved is null) layout.SetGrouped("Status", true);
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            rows = await Giros.ListAsync(byIssueDate, from ?? DateTime.Today, to ?? DateTime.Today);
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        Show();
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    // TokoPro membuka daftar ini dengan filter [Cair] = 'Tidak'.
+    private void Show()
+    {
+        shownRows = rows.Where(r => showCashed || r.Cair == "Tidak").ToList();
+        layout.Reapply();
+    }
+
+    private void Open(DataGridRowClickEventArgs<GiroRow> args) =>
+        Nav.NavigateTo($"{Route}/ubah?no={Uri.EscapeDataString(args.Item.NoForm)}");
+}
