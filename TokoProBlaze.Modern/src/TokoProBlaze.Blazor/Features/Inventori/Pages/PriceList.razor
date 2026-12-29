@@ -37,6 +37,7 @@
         <input class="@Field min-w-56 flex-1" placeholder="Cari kode atau nama" aria-label="Cari" @bind="search" @bind:event="oninput" />
         @if (!editing)
         {
+            <a class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" href="inventori/price-list/terjadwal">Harga Terjadwal</a>
             <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50" disabled="@saving" @onclick="Export">Export Excel</button>
         }
         @if (data?.BolehUbah == true)
