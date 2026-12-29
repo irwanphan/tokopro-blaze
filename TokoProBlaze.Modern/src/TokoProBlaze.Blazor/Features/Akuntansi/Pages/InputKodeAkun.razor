@@ -1,0 +1,196 @@
+@page "/akuntansi/kode-akun/baru"
+@page "/akuntansi/kode-akun/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ChartOfAccountsApiClient Accounts
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        <div class="max-w-xl space-y-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <label class="@Row">Kode <input class="@Field" maxlength="100" placeholder="Anak akun memakai titik, mis. 1001.4" @bind="kode" /></label>
+            <label class="@Row">Nama <input class="@Field" maxlength="255" @bind="nama" /></label>
+            <label class="@Row">Kelompok
+                <select class="@Field" value="@kelompok" @onchange="ChangeGroup">
+                    <option value="">Pilih</option>
+                    @foreach (var item in options.Kelompok)
+                    {
+                        <option value="@item.Kode">@item.Nama</option>
+                    }
+                </select>
+            </label>
+            <label class="@Row">Kolom Normal
+                <select class="@Field" @bind="normal">
+                    <option value="D">Debet</option>
+                    <option value="K">Kredit</option>
+                </select>
+            </label>
+            @if (HasSubGroup)
+            {
+                <label class="@Row">Sub Kelompok
+                    <select class="@Field" @bind="subKelompok">
+                        <option value="">-</option>
+                        @foreach (var item in options.SubKelompok)
+                        {
+                            <option value="@item.Kode">@item.Nama</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="@Row"><span>Rekening Kas</span><input type="checkbox" class="justify-self-start" checked="@(rekeningKas || mesinEdc)" disabled="@mesinEdc" @onchange="e => rekeningKas = e.Value is true" /></label>
+            <label class="@Row"><span>Mesin EDC</span><input type="checkbox" class="justify-self-start" @bind="mesinEdc" /></label>
+            @if (options.PakaiMataUang)
+            {
+            <label class="@Row">Mata Uang
+                <select class="@Field disabled:bg-slate-100" @bind="mataUang" disabled="@(!(rekeningKas || mesinEdc))">
+                    @foreach (var item in options.MataUang)
+                    {
+                        <option value="@item.Kode">@item.Kode</option>
+                    }
+                </select>
+            </label>
+            }
+
+            @if (balance is not null)
+            {
+                <div class="grid gap-1 border-t border-slate-100 pt-3">
+                    <div class="@Row"><span>Saldo Awal</span><span class="text-right tabular-nums">@Money(balance.SaldoAwal)</span></div>
+                    <div class="@Row"><span>Total Debet</span><span class="text-right tabular-nums">@Money(balance.Debet)</span></div>
+                    <div class="@Row"><span>Total Kredit</span><span class="text-right tabular-nums">@Money(balance.Kredit)</span></div>
+                    <div class="@Row"><span>Saldo Akhir</span><span class="text-right tabular-nums">@Money(balance.SaldoAkhir)</span></div>
+                </div>
+            }
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="max-w-xl rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex max-w-xl flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            <a href="@Route" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex max-w-xl flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Anda ingin menghapus @lama?
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Route = "akuntansi/kode-akun";
+    private const string Row = "grid items-center gap-1 sm:grid-cols-[10rem_1fr]";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+
+    [SupplyParameterFromQuery] private string? Kode { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Kode Akun {lama}" : "Kode Akun Baru";
+    private bool HasSubGroup => string.CompareOrdinal(kelompok, "06") >= 0;
+
+    private string loadedUri = "";
+    private AccountOptions? options;
+    private AccountBalance? balance;
+    private string kode = "", nama = "", kelompok = "", subKelompok = "", normal = "D", mataUang = "";
+    private string? lama;
+    private bool rekeningKas, mesinEdc, saving, confirmDelete;
+    private int? versi;
+    private string? problem, loadError;
+
+    private static string Money(decimal value) => value.ToString("#,##0.##", System.Globalization.CultureInfo.GetCultureInfo("id-ID"));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedUri == Nav.Uri) return;
+        loadedUri = Nav.Uri;
+        (options, balance, lama, versi, problem, loadError) = (null, null, null, null, null, null);
+        (kode, nama, kelompok, subKelompok, normal) = ("", "", "", "", "D");
+        (rekeningKas, mesinEdc, saving, confirmDelete) = (false, false, false, false);
+        try
+        {
+            var loaded = await Accounts.OptionsAsync();
+            mataUang = loaded.MataUangUtama;
+            if (Editing)
+            {
+                var (stored, error) = await Accounts.LoadAsync(Kode ?? "");
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var d = stored.Draft;
+                (lama, versi, balance) = (d.Kode, stored.Versi, stored.Saldo);
+                (kode, nama, kelompok, subKelompok, normal) = (d.Kode, d.Nama, d.Kelompok, d.SubKelompok, d.Normal);
+                (rekeningKas, mesinEdc) = (d.RekeningKas, d.MesinEdc);
+                if (d.MataUang != "") mataUang = d.MataUang;
+            }
+
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    // Seperti desktop: kelompok menentukan kolom normal bawaannya.
+    private void ChangeGroup(ChangeEventArgs e)
+    {
+        kelompok = e.Value?.ToString() ?? "";
+        if (kelompok is "01" or "02" or "07") normal = "D";
+        else if (kelompok is "03" or "04" or "05" or "06") normal = "K";
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        problem = null;
+        try
+        {
+            var cash = rekeningKas || mesinEdc;
+            problem = await Accounts.SaveAsync(new AccountDraft(kode, nama, kelompok, HasSubGroup ? subKelompok : "", normal, cash, mesinEdc,
+                cash ? mataUang : options!.MataUangUtama), lama, versi);
+            if (problem is null) Nav.NavigateTo(Route);
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Tidak tersimpan: {ex.Message}";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = null;
+        try
+        {
+            problem = await Accounts.DeleteAsync(lama!, versi!.Value);
+            if (problem is null) Nav.NavigateTo(Route);
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Tidak terhapus: {ex.Message}";
+        }
+    }
+}
