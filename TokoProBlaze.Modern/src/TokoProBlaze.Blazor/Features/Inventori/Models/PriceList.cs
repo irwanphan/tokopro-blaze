@@ -5,6 +5,7 @@ namespace TokoProBlaze.Blazor.Features.Inventori.Models;
 public sealed record PriceLine(string Kode, string Nama, string IsiSatuan, string QtyTotal, string QtyReady, decimal Qty2, decimal Qty3, decimal Qty4,
     bool SatuanOtomatis, decimal? HargaBeli, DateTime? TglHarga, string KodeHarga, List<decimal> Harga, List<string> Diskon, List<decimal?> Margin);
 public sealed record PriceListData(List<CashAccount> KodeHarga, List<CashAccount> Gudang, bool BolehUbah, bool BolehLihatBeli, List<PriceLine> Baris);
+public sealed record PrintHeader(string Perusahaan, string User, string Waktu);
 public sealed record PriceChange(string Kode, string KodeHarga, List<decimal> Harga, List<string> Diskon, List<decimal> HargaLama, List<string> DiskonLama);
 
 public sealed record ExcelFile(string Nama, byte[] Isi);
