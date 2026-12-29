@@ -1,0 +1,204 @@
+@page "/keuangan/giro/baru"
+@page "/keuangan/giro/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject GiroApiClient Giros
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (accounts is not null)
+    {
+        @if (locked is not null)
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">@locked</div>
+        }
+
+        <div class="max-w-2xl space-y-3 text-sm">
+            <div class="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                <label class="@Row">Bank <input class="@Field" @bind="bank" /></label>
+                <label class="@Row">No Giro / Cek <input class="@Field" @bind="number" /></label>
+                <label class="@Row">Jumlah
+                    <input type="number" min="0" step="any" class="@Field text-right read-only:bg-slate-100" readonly="@(source != "" || used != "")"
+                           value="@(amount == 0 ? "" : amount.ToString("0.##", Invariant))" @onchange="ChangeAmount" />
+                </label>
+                <label class="@Row">Jatuh Tempo <input type="date" class="@Field" @bind="due" /></label>
+                <label class="@Row">Tgl Terbit <input type="date" class="@Field" @bind="issued" /></label>
+                <label class="@Row">Catatan <input class="@Field" @bind="remark" /></label>
+            </div>
+
+            <fieldset class="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                <legend class="px-1 font-semibold">Diisi jika Giro berasal dari Rekening Perusahaan :</legend>
+                @if (source != "")
+                {
+                    <div class="@Row">Dari <div class="@Field bg-slate-100">@fromText (@source)</div></div>
+                }
+                else
+                {
+                    <label class="@Row">Nama Rek
+                        <select class="@Field" @bind="fromAccount">
+                            <option value="">@(fromText == "" || fromAccount != "" ? "-" : fromText)</option>
+                            @foreach (var item in accounts)
+                            {
+                                <option value="@item.Kode">@item.Nama</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </fieldset>
+
+            <fieldset class="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                <legend class="px-1 font-semibold">Diisi jika Giro dicairkan / ditolak :</legend>
+                <div class="@Row">
+                    <label class="flex items-center gap-2"><input type="checkbox" @bind="clearing" /> Kliring</label>
+                    <input type="date" class="@Field" aria-label="Tanggal kliring" @bind="clearingDate" disabled="@(!clearing)" />
+                </div>
+                @if (used != "")
+                {
+                    <div class="@Row">Kepada <div class="@Field bg-slate-100">@toText (@used)</div></div>
+                }
+                else
+                {
+                    <label class="@Row">Cair ke rekening
+                        <select class="@Field" @bind="toAccount">
+                            <option value="">-</option>
+                            @foreach (var item in accounts)
+                            {
+                                <option value="@item.Kode">@item.Nama</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <label class="flex items-center gap-2"><input type="checkbox" checked="@rejected" @onchange="e => Settle(false, (bool)e.Value!)" /> Ditolak</label>
+                <label class="flex items-center gap-2"><input type="checkbox" checked="@cashed" @onchange="e => Settle((bool)e.Value!, false)" /> Dicairkan</label>
+                <label class="@Row">Tgl Cair <input type="date" class="@Field" @bind="cashedDate" disabled="@(!cashed && !rejected)" /></label>
+            </fieldset>
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@(saving || locked is not null)" @onclick="Save">Simpan</button>
+            <a href="@Route" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing && locked is null)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus giro @bank @number beserta jurnalnya? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Route = "keuangan/giro";
+    private const string Row = "grid items-center gap-1 sm:grid-cols-[10rem_1fr]";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Giro / Cek {bank} {number}" : "Giro / Cek Baru";
+
+    private string loadedUri = "";
+    private List<CashAccount>? accounts;
+    private string noForm = "", bank = "", number = "", fromAccount = "", toAccount = "", fromText = "", toText = "", source = "", used = "", remark = "";
+    private decimal amount;
+    private DateTime due = DateTime.Today, issued = DateTime.Today, clearingDate = DateTime.Today, cashedDate = DateTime.Today;
+    private bool clearing, cashed, rejected, saving, confirmDelete;
+    private int? versi;
+    private string? problem, loadError, locked;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedUri == Nav.Uri) return;
+        loadedUri = Nav.Uri;
+        accounts = null;
+        (noForm, bank, number, fromAccount, toAccount, fromText, toText, source, used, remark) = ("", "", "", "", "", "", "", "", "", "");
+        (amount, due, issued, clearingDate, cashedDate) = (0, DateTime.Today, DateTime.Today, DateTime.Today, DateTime.Today);
+        (clearing, cashed, rejected, saving, confirmDelete) = (false, false, false, false, false);
+        (versi, problem, loadError, locked) = (null, null, null, null);
+        try
+        {
+            var loaded = await Giros.AccountsAsync();
+            if (Editing)
+            {
+                var (stored, error) = await Giros.LoadAsync(No ?? "");
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var d = stored.Draft;
+                versi = stored.Versi;
+                (noForm, bank, number, amount, due, issued, remark) = (d.NoForm, d.NamaBank, d.NoBG, d.Jumlah, d.JatuhTempo, d.TglTerbit, d.Catatan);
+                (fromAccount, toAccount, clearing, cashed, rejected) = (d.KodeAkunDari ?? "", d.KodeAkunTuju ?? "", d.Kliring, d.Cair, d.Tolak);
+                (fromText, toText, source, used) = (stored.Dari, stored.Kepada, stored.Asal, stored.Pakai);
+                if (d.Kliring) clearingDate = d.TglKliring;
+                if (d.Cair || d.Tolak) cashedDate = d.TglCair;
+                locked = stored.GiroAwal ? "Giro awal belum bisa diubah dari web."
+                    : stored.Dilunasi != "" ? $"Sudah dilunasi {stored.Dilunasi}, tidak bisa diubah atau dihapus."
+                    : null;
+            }
+
+            accounts = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void ChangeAmount(ChangeEventArgs e) =>
+        amount = decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    private void Settle(bool cash, bool reject) => (cashed, rejected) = (cash, reject);
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        try
+        {
+            problem = await Giros.SaveAsync(new GiroDraft(
+                noForm, bank, number, amount, due, issued,
+                fromAccount == "" ? null : fromAccount, toAccount == "" ? null : toAccount,
+                clearing, clearingDate, cashed, cashedDate, rejected, remark), versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo(Route);
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftarnya sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Giros.DeleteAsync(noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo(Route);
+    }
+}
