@@ -22,6 +22,17 @@ public sealed class PriceListApiClient(HttpClient httpClient)
     public Task<(ExcelFile? Data, string? Error)> ExportAsync(PriceExportRequest request) => PostAsync<ExcelFile>($"{Api}/export", request);
     public Task<(PriceImportResult? Data, string? Error)> ImportAsync(PriceImportRequest request) => PostAsync<PriceImportResult>($"{Api}/import", request);
 
+    public async Task<PriceScheduleList> SchedulesAsync() => (await httpClient.GetFromJsonAsync<PriceScheduleList>($"{Api}/schedule"))!;
+    public Task<(PriceImportResult? Data, string? Error)> ScheduleAsync(PriceScheduleRequest request) => PostAsync<PriceImportResult>($"{Api}/schedule", request);
+
+    public async Task<string?> DeleteScheduleAsync(DateOnly date)
+    {
+        using var response = await httpClient.DeleteAsync($"{Api}/schedule/{date:yyyy-MM-dd}");
+        if (response.IsSuccessStatusCode) return null;
+        if (response.StatusCode != System.Net.HttpStatusCode.BadRequest) return $"Server menjawab {(int)response.StatusCode}.";
+        return (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Message ?? "Permintaan ditolak.";
+    }
+
     private async Task<(T? Data, string? Error)> PostAsync<T>(string url, object request) where T : class
     {
         using var response = await httpClient.PostAsJsonAsync(url, request);
