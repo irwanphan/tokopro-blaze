@@ -1,0 +1,121 @@
+@page "/akuntansi/sub-kelompok"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ChartOfAccountsApiClient Accounts
+
+<PageTitle>Sub Kelompok Pendapatan &amp; Biaya</PageTitle>
+
+<section class="max-w-3xl space-y-3 text-sm">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Sub Kelompok Pendapatan &amp; Biaya</h1>
+            <p class="text-slate-600">Klik baris untuk mengubah atau menghapus.</p>
+        </div>
+        <div class="flex gap-2">
+            <a href="akuntansi/kode-akun" class="rounded-lg border border-slate-300 px-3 py-1.5">Daftar Akun</a>
+            <button type="button" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" @onclick="() => Edit(null)">+ Baru</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+
+    @if (editing)
+    {
+        <div class="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+            <label class="@Row">Kode <input class="@Field" maxlength="100" @bind="kode" /></label>
+            <label class="@Row">Nama <input class="@Field" maxlength="255" @bind="nama" /></label>
+            <label class="@Row">Label Jumlah <input class="@Field" maxlength="255" @bind="label" /></label>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Save">Simpan</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => editing = false">Batal</button>
+                @if (selected is not null)
+                {
+                    <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+                }
+            </div>
+            @if (confirmDelete)
+            {
+                <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">
+                    Anda ingin menghapus @selected!.Kode - @selected.Nama?
+                    <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                    <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <table class="w-full [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
+            <thead>
+                <tr class="text-left text-slate-500"><th>Kode</th><th>Nama</th><th>Label Jumlah</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr @key="row.Kode" class="cursor-pointer border-t border-slate-100 hover:bg-sky-50" @onclick="() => Edit(row)">
+                        <td><button type="button" class="text-sky-700">@row.Kode</button></td>
+                        <td>@row.Nama</td>
+                        <td>@row.Label</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    private const string Row = "grid items-center gap-1 sm:grid-cols-[10rem_1fr]";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+
+    private List<SubGroup> rows = [];
+    private SubGroup? selected;
+    private string kode = "", nama = "", label = "";
+    private string? error;
+    private bool editing, confirmDelete, busy;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            rows = await Accounts.SubGroupsAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void Edit(SubGroup? row)
+    {
+        (selected, editing, confirmDelete, error) = (row, true, false, null);
+        (kode, nama, label) = (row?.Kode ?? "", row?.Nama ?? "", row?.Label ?? "");
+    }
+
+    private Task Save() => Run(() => Accounts.SaveSubGroupAsync(new SubGroup(kode, nama, label, selected?.Versi ?? 0), selected?.Kode));
+
+    private Task Delete() => Run(() => Accounts.DeleteSubGroupAsync(selected!.Kode, selected.Versi));
+
+    private async Task Run(Func<Task<string?>> action)
+    {
+        if (busy) return;
+        (busy, confirmDelete, error) = (true, false, null);
+        try
+        {
+            error = await action();
+            if (error is null)
+            {
+                editing = false;
+                await Load();
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Gagal: {ex.Message}";
+        }
+        busy = false;
+    }
+}
