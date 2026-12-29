@@ -15,7 +15,7 @@ Jumlah terkunci sebesar lebih bayar sumbernya, seperti di desktop.
 ## Belum ada
 
 Sumber dari servis dan aset, mata uang asing, cabang, prefix nomor, cetak.
-Lebih bayar hanya bisa **dibuat** dari TokoPro desktop; pelunasan di web belum menerima lebih bayar.
+Lebih bayar pelanggan bisa dibuat dari Pelunasan Piutang di web (lihat input-pelunasan-piutang.md). Lebih bayar pemasok masih dibuat di TokoPro desktop.
 
 ## Sudah diuji di `dbnjalocal_baru`
 
