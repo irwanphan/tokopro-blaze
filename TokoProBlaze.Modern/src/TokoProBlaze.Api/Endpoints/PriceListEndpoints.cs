@@ -22,6 +22,10 @@ public static class PriceListEndpoints
             Guarded(async () => await prices.ExportAsync(request.Aktif, request.TanpaKodeHarga, request.Cari, http.UserId(), cancellationToken)));
         group.MapPost("/import", (PriceImportRequest request, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
             Guarded(async () => await prices.ImportAsync(request, http.UserId(), cancellationToken)));
+        group.MapGet("/set-price", (HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
+            Guarded(async () => await prices.SetPriceOptionsAsync(http.UserId(), cancellationToken)));
+        group.MapPost("/set-price", (SetPriceRequest request, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
+            Guarded(async () => await prices.SetPriceAsync(request, http.UserId(), "BLAZE-WEB", cancellationToken)));
         group.MapGet("/schedule", (HttpContext http, PriceScheduleStore schedules, CancellationToken cancellationToken) =>
             Guarded(async () => await schedules.ListAsync(http.UserId(), cancellationToken)));
         group.MapPost("/schedule", (PriceScheduleRequest request, HttpContext http, PriceScheduleStore schedules, CancellationToken cancellationToken) =>
