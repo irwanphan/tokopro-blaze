@@ -18,4 +18,15 @@ public sealed class PriceListApiClient(HttpClient httpClient)
         if (response.StatusCode != System.Net.HttpStatusCode.BadRequest) return $"Server menjawab {(int)response.StatusCode}.";
         return (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Message ?? "Permintaan ditolak.";
     }
+
+    public Task<(ExcelFile? Data, string? Error)> ExportAsync(PriceExportRequest request) => PostAsync<ExcelFile>($"{Api}/export", request);
+    public Task<(PriceImportResult? Data, string? Error)> ImportAsync(PriceImportRequest request) => PostAsync<PriceImportResult>($"{Api}/import", request);
+
+    private async Task<(T? Data, string? Error)> PostAsync<T>(string url, object request) where T : class
+    {
+        using var response = await httpClient.PostAsJsonAsync(url, request);
+        if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<T>(), null);
+        if (response.StatusCode != System.Net.HttpStatusCode.BadRequest) return (null, $"Server menjawab {(int)response.StatusCode}.");
+        return (null, (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Message ?? "Permintaan ditolak.");
+    }
 }
