@@ -4,13 +4,14 @@
 @inject NavigationManager Nav
 @inject GridLayoutStore Layouts
 @inject AuthenticationStateProvider Auth
+@inject IJSRuntime Js
 
 <PageTitle>Price List</PageTitle>
 
 @* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
 <MudPopoverProvider />
 
-<section class="space-y-3">
+<section class="space-y-3 print:hidden">
     <div>
         <h1 class="text-2xl font-semibold text-slate-900">Price List</h1>
         <p class="text-sm text-slate-600">Hrg Jual #1 adalah harga satuan terbesar. Tekan Edit Harga untuk mengubah langsung di tabel.</p>
@@ -39,6 +40,10 @@
         {
             <a class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" href="inventori/price-list/terjadwal">Harga Terjadwal</a>
             <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50" disabled="@saving" @onclick="Export">Export Excel</button>
+        }
+        @if (!editing)
+        {
+            <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50" disabled="@(saving || loading)" @onclick="Print">Cetak</button>
         }
         @if (data?.BolehUbah == true)
         {
@@ -301,6 +306,11 @@
     </MudDataGrid>
 </section>
 
+@if (printing is { } sheet)
+{
+    <PriceListPrint Header="sheet.Header" Columns="sheet.Columns" Rows="sheet.Rows" />
+}
+
 @code {
     private const string GridName = "price-list";
     private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1";
@@ -321,7 +331,8 @@
     private PriceImportResult? preview;
     private byte[]? file;
     private string? importError;
-    private bool importing, setting;
+    private bool importing, setting, printRequested;
+    private (PrintHeader Header, List<PriceListPrint.Column> Columns, List<PriceRow> Rows)? printing;
 
     private static string Plain(decimal value) => value.ToString("0.########", Invariant);
     private static decimal Amount(ChangeEventArgs e) =>
@@ -339,6 +350,14 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // Dialog cetak dibuka setelah tabel cetaknya ada di halaman.
+        if (printRequested)
+        {
+            printRequested = false;
+            await Js.InvokeVoidAsync("print");
+            return;
+        }
+
         if (!loading && grid is not null && await layout.ApplyAsync(grid))
         {
             StateHasChanged();
@@ -420,6 +439,45 @@
             error = $"Tidak tersimpan: {ex.Message}";
         }
         saving = false;
+    }
+
+    private async Task Print()
+    {
+        (saving, error) = (true, null);
+        try
+        {
+            var (header, problem) = await Prices.PrintAsync();
+            if (header is null)
+            {
+                error = problem;
+            }
+            else
+            {
+                var columns = grid!.RenderedColumns.Where(c => !c.Hidden)
+                    .Select(c => PriceListPrint.For(c.PropertyName)).OfType<PriceListPrint.Column>().ToList();
+                printing = (header, columns, Sorted());
+                printRequested = true;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak bisa mencetak: {ex.Message}";
+        }
+        saving = false;
+    }
+
+    /// <summary>Baris yang lolos pencarian dan filter, dengan urutan kolom yang dipilih di tabel.</summary>
+    private List<PriceRow> Sorted()
+    {
+        var filtered = grid!.FilteredItems.ToList();
+        IOrderedEnumerable<PriceRow>? ordered = null;
+        foreach (var sort in grid.SortDefinitions.Values.OrderBy(s => s.Index))
+        {
+            ordered = ordered is null
+                ? (sort.Descending ? filtered.OrderByDescending(sort.SortFunc, sort.Comparer) : filtered.OrderBy(sort.SortFunc, sort.Comparer))
+                : (sort.Descending ? ordered.ThenByDescending(sort.SortFunc, sort.Comparer) : ordered.ThenBy(sort.SortFunc, sort.Comparer));
+        }
+        return ordered?.ToList() ?? filtered;
     }
 
     private List<string> Shown() => grid?.FilteredItems.Select(r => r.Kode).Distinct().ToList() ?? [];
