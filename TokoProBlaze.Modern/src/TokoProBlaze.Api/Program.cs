@@ -54,6 +54,17 @@ builder.Services.AddScoped<LegacyMySqlDocumentRepository>(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlRefundWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddSingleton(serviceProvider =>
+{
+    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+    return new PriceScheduleStore(
+        configuration["PriceSchedule:Folder"] ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "XLSX", "PriceList"),
+        LegacyConnection.Resolve(configuration) ?? "");
+});
+if (!string.IsNullOrWhiteSpace(LegacyConnection.Resolve(builder.Configuration)))
+{
+    builder.Services.AddHostedService<TokoProBlaze.Api.Services.PriceScheduleService>();
+}
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPriceList(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
