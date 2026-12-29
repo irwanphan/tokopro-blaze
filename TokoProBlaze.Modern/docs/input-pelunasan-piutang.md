@@ -80,3 +80,13 @@ Menambah faktur saat ubah dan menolak pelunasan berfitur lain hanya diuji di sal
 - Pelunasan yang lebih bayarnya sudah direfund tidak bisa diubah atau dihapus.
 
 Dibandingkan dengan desktop (29/12/2026, LJ/26/12/000003, lebih 50.000, baru): `tblunasjual`, item, `tbju`, `tbju_item`, `tblog`, `tbversiform`, status lunas faktur sama. Ubah dan hapus belum dibandingkan.
+
+## Credit Note
+
+Credit Note pelanggan yang belum dipakai (`bLunas='0'`, tidak ada di `tbfjcn`) muncul sebagai baris **minus**. Kas dan piutang di jurnal hanya selisihnya; barisnya disimpan dengan `TipeForm='CN'` dan jumlah minus.
+
+- Boleh dipotong sebagian; tidak bisa diberi diskon.
+- Total bayar harus di atas nol. Pelunasan yang habis dipotong tanpa uang masuk dibuat lewat TokoPro desktop.
+
+Diuji dengan data desktop lama LJ/23/10/000019 (satu faktur, satu Credit Note): disimpan ulang lewat web di `_baru`, `tblunasjual`, item, `tbju`, `tbju_item`, dan status lunas sama. `tblog` tidak dibandingkan.
+
