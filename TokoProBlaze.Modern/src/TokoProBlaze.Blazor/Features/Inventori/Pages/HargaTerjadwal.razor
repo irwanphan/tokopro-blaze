@@ -1,0 +1,185 @@
+@page "/inventori/price-list/terjadwal"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject PriceListApiClient Prices
+
+<PageTitle>Update Harga Terjadwal</PageTitle>
+
+<section class="space-y-3">
+    <div>
+        <a class="text-sm text-sky-700 underline" href="inventori/price-list">&larr; Price List</a>
+        <h1 class="text-2xl font-semibold text-slate-900">Update Harga Terjadwal</h1>
+        <p class="text-sm text-slate-600">File Excel harga diterapkan oleh server pada tanggalnya. Server harus menyala; yang terlewat diterapkan saat server menyala lagi.</p>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+    @if (message is not null)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@message</div>
+    }
+
+    @if (data?.BolehUbah == true)
+    {
+        <div class="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            <div class="flex flex-wrap items-center gap-3">
+                <label>Berlaku tanggal
+                    <input type="date" class="@Field" min="@Iso(data.HariIni)" value="@Iso(date)" @onchange="ChangeDate" />
+                </label>
+                <InputFile OnChange="ChooseFile" accept=".xlsx" />
+            </div>
+            @if (preview is not null)
+            {
+                var problems = preview.Baris.Where(r => r.Masalah is not null).ToList();
+                <p>@preview.Baris.Count baris di sheet @preview.Sheet: @(preview.Baris.Count - problems.Count) bisa diterapkan, @problems.Count dilewati. Saat ini @preview.Baris.Count(r => r.Perubahan.Count > 0) berbeda dari harga sekarang.</p>
+                @if (problems.Count > 0)
+                {
+                    <ul class="max-h-40 overflow-auto text-rose-700">
+                        @foreach (var row in problems.Take(100))
+                        {
+                            <li>Baris @row.Baris @row.Kode: @row.Masalah</li>
+                        }
+                    </ul>
+                }
+                @if (data.Jadwal.Any(j => j.Tanggal == date))
+                {
+                    <p class="text-amber-700">Sudah ada file untuk tanggal ini; akan diganti.</p>
+                }
+                <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="() => Send(true)">Jadwalkan</button>
+            }
+        </div>
+    }
+
+    <div class="overflow-auto rounded-lg border border-slate-200 bg-white">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50">
+                <tr><th class="px-3 py-2">Tanggal</th><th class="px-3 py-2">Status</th><th class="px-3 py-2">Diunggah</th><th class="px-3 py-2">Hasil</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in data?.Jadwal ?? [])
+                {
+                    <tr class="border-t border-slate-100">
+                        <td class="px-3 py-2">@entry.Tanggal.ToString("dd/MM/yyyy", Invariant)</td>
+                        <td class="px-3 py-2">@(entry.Diterapkan is { } at ? $"Sudah ({at.ToString("dd/MM HH:mm", Invariant)})" : "Menunggu")</td>
+                        <td class="px-3 py-2">@entry.Oleh, @entry.Diunggah.ToString("dd/MM HH:mm", Invariant)</td>
+                        <td class="px-3 py-2">@entry.Hasil</td>
+                        <td class="px-3 py-2 text-right">
+                            @if (data!.BolehUbah)
+                            {
+                                <button type="button" class="text-rose-700 underline" disabled="@busy" @onclick="() => Delete(entry.Tanggal)">@(confirming == entry.Tanggal ? "Yakin hapus?" : "Hapus")</button>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (data is { Jadwal.Count: 0 })
+                {
+                    <tr><td class="px-3 py-3 text-slate-500" colspan="5">Belum ada jadwal.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" disabled="@busy" @onclick="Load">Muat ulang</button>
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+    private PriceScheduleList? data;
+    private PriceImportResult? preview;
+    private byte[]? file;
+    private DateOnly date, confirming;
+    private bool busy;
+    private string? error, message;
+
+    private static string Iso(DateOnly value) => value.ToString("yyyy-MM-dd", Invariant);
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            data = await Prices.SchedulesAsync();
+            if (date < data.HariIni) date = data.HariIni;
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void ChangeDate(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", Invariant, System.Globalization.DateTimeStyles.None, out var value)) date = value;
+    }
+
+    private async Task ChooseFile(InputFileChangeEventArgs e)
+    {
+        (file, preview, error, message) = (null, null, null, null);
+        try
+        {
+            using var buffer = new MemoryStream();
+            await e.File.OpenReadStream(5 * 1024 * 1024).CopyToAsync(buffer);
+            file = buffer.ToArray();
+        }
+        catch (IOException)
+        {
+            error = "File tidak bisa dibaca atau lebih dari 5 MB.";
+            return;
+        }
+        await Send(false);
+    }
+
+    private async Task Send(bool save)
+    {
+        if (busy || file is null) return;
+        (busy, error) = (true, null);
+        try
+        {
+            var (result, problem) = await Prices.ScheduleAsync(new PriceScheduleRequest(date, file, save));
+            if (result is null)
+            {
+                error = problem;
+            }
+            else if (result.Tersimpan)
+            {
+                (preview, file) = (null, null);
+                message = date <= data!.HariIni
+                    ? "Dijadwalkan untuk hari ini; diterapkan dalam satu menit. Tekan Muat ulang untuk melihat hasilnya."
+                    : $"Dijadwalkan untuk {date.ToString("dd/MM/yyyy", Invariant)}.";
+                await Load();
+            }
+            else
+            {
+                preview = result;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak berhasil: {ex.Message}";
+        }
+        busy = false;
+    }
+
+    private async Task Delete(DateOnly tanggal)
+    {
+        if (confirming != tanggal)
+        {
+            confirming = tanggal;
+            return;
+        }
+
+        (busy, confirming, message) = (true, default, null);
+        try
+        {
+            error = await Prices.DeleteScheduleAsync(tanggal);
+            await Load();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak berhasil: {ex.Message}";
+        }
+        busy = false;
+    }
+}
