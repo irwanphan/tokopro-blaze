@@ -1,0 +1,32 @@
+using TokoProBlaze.Api.Auth;
+using TokoProBlaze.Infrastructure;
+
+namespace TokoProBlaze.Api.Endpoints;
+
+public static class PriceListEndpoints
+{
+    public static void MapPriceList(this RouteGroupBuilder api)
+    {
+        var group = api.MapGroup("/price-list");
+        group.MapGet("", (bool aktif, string? gudang, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
+            Guarded(async () => await prices.ListAsync(aktif, gudang ?? "", http.UserId(), cancellationToken)));
+        group.MapPost("/save", (List<PriceChange> changes, HttpContext http, LegacyMySqlPriceList prices, CancellationToken cancellationToken) =>
+            Guarded(async () =>
+            {
+                await prices.SaveAsync(changes, http.UserId(), "BLAZE-WEB", cancellationToken);
+                return new { Jumlah = changes.Count };
+            }));
+    }
+
+    private static async Task<IResult> Guarded(Func<Task<object>> action)
+    {
+        try
+        {
+            return Results.Ok(await action());
+        }
+        catch (PurchaseRejectedException ex)
+        {
+            return Results.BadRequest(new { message = ex.Message });
+        }
+    }
+}
