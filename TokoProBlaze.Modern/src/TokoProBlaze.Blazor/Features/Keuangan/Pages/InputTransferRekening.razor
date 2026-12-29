@@ -26,8 +26,8 @@
 
         <div class="grid gap-3 md:grid-cols-2">
             <fieldset class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
-                <legend class="px-1 font-semibold">Dari</legend>
-                <label class="flex flex-col gap-1">Rekening asal
+                <legend class="px-1 font-semibold">Dari Rekening</legend>
+                <label class="flex flex-col gap-1">Nama Rek
                     <select class="@Field" @bind="from">
                         <option value="">Pilih rekening</option>
                         @foreach (var item in accounts.Kas)
@@ -36,38 +36,35 @@
                         }
                     </select>
                 </label>
-                <label class="flex flex-col gap-1">Jumlah transfer
+                <label class="flex flex-col gap-1">Jumlah Transfer
                     <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(sent)" @onchange="ChangeSent" />
                 </label>
-                <label class="flex flex-col gap-1">Biaya transfer
+                <label class="flex flex-col gap-1">Terkena biaya sebesar
                     <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(sendFee)" @onchange="e => sendFee = Parse(e)" />
                 </label>
-                @if (sendFee != 0)
-                {
-                    <label class="flex flex-col gap-1">Akun biaya
-                        <select class="@Field" @bind="sendFeeAccount">
-                            <option value="">Pilih akun</option>
-                            @foreach (var item in accounts.Biaya)
-                            {
-                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="flex flex-col gap-1">Bayar via
-                        <select class="@Field" @bind="sendFeeVia">
-                            <option value="">Pilih rekening</option>
-                            @foreach (var item in accounts.Kas)
-                            {
-                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
-                            }
-                        </select>
-                    </label>
-                }
+                <label class="flex flex-col gap-1">dicatat sebagai
+                    <select class="@Field" @bind="sendFeeAccount">
+                        <option value="">Pilih akun</option>
+                        @foreach (var item in accounts.Biaya)
+                        {
+                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                        }
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1">dibayar via
+                    <select class="@Field" @bind="sendFeeVia">
+                        <option value="">Pilih rekening</option>
+                        @foreach (var item in accounts.Kas)
+                        {
+                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                        }
+                    </select>
+                </label>
             </fieldset>
 
             <fieldset class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
-                <legend class="px-1 font-semibold">Tujuan</legend>
-                <label class="flex flex-col gap-1">Rekening tujuan
+                <legend class="px-1 font-semibold">Ke Rekening</legend>
+                <label class="flex flex-col gap-1">Nama Rek
                     <select class="@Field" @bind="to">
                         <option value="">Pilih rekening</option>
                         @foreach (var item in accounts.Kas)
@@ -76,48 +73,43 @@
                         }
                     </select>
                 </label>
-                <label class="flex flex-col gap-1">Jumlah diterima
+                <label class="flex flex-col gap-1">Jumlah Diterima
                     <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(received)" @onchange="e => received = Parse(e)" />
                 </label>
-                @if (Difference != 0)
-                {
-                    <div class="rounded-lg bg-amber-50 p-2 text-amber-800">
-                        @(Difference > 0 ? "Terkena pemotongan sebesar" : "Diterima lebih sebesar") <b>@Math.Abs(Difference).ToString("N0")</b>
-                    </div>
-                    <label class="flex flex-col gap-1">Akun selisih
-                        <select class="@Field" @bind="differenceAccount">
-                            <option value="">Pilih akun</option>
-                            @foreach (var item in accounts.Biaya)
-                            {
-                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
-                            }
-                        </select>
-                    </label>
-                }
-                <label class="flex flex-col gap-1">Biaya di penerima
+                <div class="flex items-center justify-between gap-2 border-t border-slate-200 pt-3">
+                    <span>@(Difference >= 0 ? "Terkena pemotongan sebesar" : "Diterima lebih sebesar")</span>
+                    <output class="rounded-lg bg-slate-100 px-2 py-1.5 text-right">@Math.Abs(Difference).ToString("N0")</output>
+                </div>
+                <label class="flex flex-col gap-1">dicatat sebagai
+                    <select class="@Field" @bind="differenceAccount">
+                        <option value="">Pilih akun</option>
+                        @foreach (var item in accounts.Biaya)
+                        {
+                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                        }
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1">Terkena biaya sebesar
                     <input type="number" min="0" step="any" class="@Field text-right" value="@Plain(receiveFee)" @onchange="e => receiveFee = Parse(e)" />
                 </label>
-                @if (receiveFee != 0)
-                {
-                    <label class="flex flex-col gap-1">Akun biaya
-                        <select class="@Field" @bind="receiveFeeAccount">
-                            <option value="">Pilih akun</option>
-                            @foreach (var item in accounts.Biaya)
-                            {
-                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="flex flex-col gap-1">Bayar via
-                        <select class="@Field" @bind="receiveFeeVia">
-                            <option value="">Pilih rekening</option>
-                            @foreach (var item in accounts.Kas)
-                            {
-                                <option value="@item.Kode">@item.Kode - @item.Nama</option>
-                            }
-                        </select>
-                    </label>
-                }
+                <label class="flex flex-col gap-1">dicatat sebagai
+                    <select class="@Field" @bind="receiveFeeAccount">
+                        <option value="">Pilih akun</option>
+                        @foreach (var item in accounts.Biaya)
+                        {
+                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                        }
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1">dibayar via
+                    <select class="@Field" @bind="receiveFeeVia">
+                        <option value="">Pilih rekening</option>
+                        @foreach (var item in accounts.Kas)
+                        {
+                            <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                        }
+                    </select>
+                </label>
             </fieldset>
         </div>
 
@@ -158,7 +150,7 @@
     [SupplyParameterFromQuery] private string? No { get; set; }
 
     private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
-    private string Heading => Editing ? $"Ubah Transfer Rekening {No}" : "Transfer Rekening Baru";
+    private string Heading => Editing ? $"Ubah Transfer Rekening Kas {No}" : "Transfer Rekening Kas";
     private decimal Difference => sent == 0 || received == 0 ? 0 : sent - received;
 
     private string loadedUri = "";
