@@ -10,7 +10,7 @@
     <div>
         <a href="keuangan/pelunasan-piutang" class="text-sm text-sky-700">← Daftar pelunasan</a>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur satu pelanggan, dibayar lewat satu akun kas atau bank. Diskon diisi nominalnya. Uang yang diterima lebih dari tagihan dicatat sebagai lebih bayar pelanggan dan bisa dikembalikan lewat Refund. Diskon persen, giro dan uang muka masih lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur satu pelanggan, dibayar lewat satu akun kas atau bank. Credit Note yang belum dipakai muncul sebagai baris minus; centang untuk memotong tagihan. Diskon diisi nominalnya. Uang yang diterima lebih dari tagihan dicatat sebagai lebih bayar pelanggan dan bisa dikembalikan lewat Refund. Diskon persen, giro dan uang muka masih lewat TokoPro lama.</p>
     </div>
 
     @if (saved is not null)
@@ -100,7 +100,7 @@
                             var number = row.Invoice.NoFaktur;
                             <tr @key="number" class="border-t border-slate-100">
                                 <td class="py-1">
-                                    <input type="checkbox" aria-label="Lunasi @number" checked="@(row.Bayar + row.Diskon >= row.Invoice.Sisa)"
+                                    <input type="checkbox" aria-label="Lunasi @number" checked="@(row.Invoice.Total < 0 ? row.Bayar <= row.Invoice.Sisa : row.Bayar + row.Diskon >= row.Invoice.Sisa)"
                                            disabled="@(row.Invoice.Halangan is not null)"
                                            @onchange="e => Settle(row, e.Value is true)" />
                                 </td>
@@ -117,15 +117,15 @@
                                 <td class="text-right tabular-nums">@Money(row.Invoice.Total)</td>
                                 <td class="text-right tabular-nums">@Money(row.Invoice.Sisa)</td>
                                 <td class="pl-3 text-right">
-                                    <input type="number" min="0" step="any" aria-label="Jumlah bayar @number" class="@Field w-28 text-right"
+                                    <input type="number" step="any" aria-label="Jumlah bayar @number" class="@Field w-28 text-right"
                                            value="@(row.Bayar == 0 ? "" : row.Bayar.ToString("0.########", Invariant))"
                                            disabled="@(row.Invoice.Halangan is not null)"
-                                           @onchange="e => row.Bayar = Amount(e)" />
+                                           @onchange="e => row.Bayar = row.Invoice.Total < 0 ? -Math.Abs(Amount(e)) : Math.Abs(Amount(e))" />
                                 </td>
                                 <td class="pl-3 text-right">
                                     <input type="number" min="0" step="any" aria-label="Diskon @number" class="@Field w-24 text-right"
                                            value="@(row.Diskon == 0 ? "" : row.Diskon.ToString("0.########", Invariant))"
-                                           disabled="@(row.Invoice.Halangan is not null)"
+                                           disabled="@(row.Invoice.Halangan is not null || row.Invoice.Total < 0)"
                                            @onchange="e => row.Diskon = Amount(e)" />
                                 </td>
                             </tr>
@@ -239,7 +239,7 @@
         received = value == 0 ? null : value;
     }
 
-    private bool NeedsPassword => rows?.Any(r => r.Diskon > r.Bayar) == true;
+    private bool NeedsPassword => rows?.Any(r => r.Diskon > 0 && r.Diskon > r.Bayar) == true;
     private string password = "";
 
     private static decimal Amount(ChangeEventArgs e) =>
@@ -249,6 +249,12 @@
     private static void Settle(Row row, bool settled)
     {
         var due = row.Invoice.Sisa;
+        if (row.Invoice.Total < 0)
+        {
+            (row.Bayar, row.Diskon) = (settled ? due : 0, 0);
+            return;
+        }
+
         if (!settled) (row.Bayar, row.Diskon) = (0, 0);
         else if (row.Bayar != 0) row.Diskon = Math.Max(due - row.Bayar, 0);
         else if (row.Diskon != 0) row.Bayar = Math.Max(due - row.Diskon, 0);

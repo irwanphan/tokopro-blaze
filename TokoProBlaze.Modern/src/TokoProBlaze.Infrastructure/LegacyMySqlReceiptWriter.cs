@@ -35,6 +35,20 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
           AND (t.bLunas='0' OR t.NoForm IN (SELECT NoFaktur FROM tblunasjual_item WHERE NoForm=@kecuali AND TipeForm='FJ'))
         """;
 
+    // Credit Note ikut pelunasan sebagai nilai minus, seperti di TokoPro lama.
+    private const string OpenCreditNoteSql = """
+        SELECT t.NoForm, t.TglForm, t.TglForm JatuhTempo, 'Credit Note' KodeSalesman, -t.TotalNET TotalNET,
+          -(t.TotalNET-(t.JumlahVia1+t.JumlahVia2))-FJ_JUMLUNAS(t.NoForm,@kecuali) Sisa,
+          '' TipePajak, 0 DiskonSB, NULL TglDiskonSB, 0 JumlahSaldo
+        FROM tbfakturjual t
+        WHERE t.TipeForm='CN' AND t.KodePelanggan=@pelanggan AND t.KodeMU=(SELECT KodeMU FROM tbumum LIMIT 1) AND t.SubTotal<>0
+          AND NOT EXISTS (SELECT 1 FROM tbfjcn f WHERE f.NoFormCN=t.NoForm)
+          AND (t.bLunas='0' OR t.NoForm IN (SELECT NoFaktur FROM tblunasjual_item WHERE NoForm=@kecuali AND TipeForm='CN'))
+        """;
+
+    /// <summary>Jumlah harus searah dengan sisanya (Credit Note minus) dan tidak melebihinya.</summary>
+    private static bool Within(decimal amount, decimal left) => left < 0 ? amount <= 0 && amount >= left : amount >= 0 && amount <= left;
+
     public async Task<ReceiptOptions> OptionsAsync(CancellationToken cancellationToken = default)
     {
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
@@ -75,12 +89,13 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
     private static async Task<List<OpenInvoice>> ReadInvoicesAsync(Work work, string customer, DateTime date, string editing)
     {
         var values = new Dictionary<string, object?> { ["pelanggan"] = customer, ["tgl"] = date.Date, ["kecuali"] = editing };
-        var stored = (await work.Rows("SELECT NoFaktur, JumlahPiutang FROM tblunasjual_item WHERE NoForm=@kecuali AND TipeForm='FJ'", values))
+        var stored = (await work.Rows("SELECT NoFaktur, JumlahPiutang FROM tblunasjual_item WHERE NoForm=@kecuali AND TipeForm IN ('FJ','CN')", values))
             .ToDictionary(r => Text(r["NoFaktur"]), r => Number(r["JumlahPiutang"]), StringComparer.OrdinalIgnoreCase);
         var rows = await work.Rows(OpenInvoiceSql + " AND (t.TglForm<=@tgl OR t.NoForm IN (SELECT NoFaktur FROM tblunasjual_item WHERE NoForm=@kecuali)) ORDER BY t.TglForm, t.NoForm", values);
-        return rows.Select(r => ToInvoice(r, date))
-            .Select(i => stored.TryGetValue(i.NoFaktur, out var piutang) ? i with { Sisa = Math.Min(piutang, i.Sisa) } : i)
-            .Where(i => i.Sisa > 0).ToList();
+        var notes = await work.Rows(OpenCreditNoteSql + " AND (t.TglForm<=@tgl OR t.NoForm IN (SELECT NoFaktur FROM tblunasjual_item WHERE NoForm=@kecuali)) ORDER BY t.TglForm, t.NoForm", values);
+        return rows.Concat(notes).Select(r => ToInvoice(r, date))
+            .Select(i => stored.TryGetValue(i.NoFaktur, out var piutang) ? i with { Sisa = i.Total < 0 ? Math.Max(piutang, i.Sisa) : Math.Min(piutang, i.Sisa) } : i)
+            .Where(i => i.Total < 0 ? i.Sisa < 0 : i.Sisa > 0).ToList();
     }
 
     public async Task<List<ReceiptRow>> ListAsync(DateTime from, DateTime to, CancellationToken cancellationToken = default)
@@ -129,7 +144,8 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
             && await work.Row($"SELECT Kode FROM tbakun WHERE Kode=@akun AND {CashAccount}", new() { ["akun"] = Text(header["KodeAkunVia1"]) }) is not null;
         Require(plain && await work.Row("""
             SELECT 1 FROM tblunasjual_item WHERE NoForm=@noForm
-              AND (TipeForm<>'FJ' OR NoFaktur IS NULL OR JumlahBayar<0 OR JumlahDiskon<0 OR DiskonSB<>0 OR DiskonSBMU<>0
+              AND (TipeForm NOT IN ('FJ','CN') OR NoFaktur IS NULL OR (TipeForm='FJ' AND JumlahBayar<0) OR (TipeForm='CN' AND (JumlahBayar>0 OR JumlahDiskon<>0))
+                OR JumlahDiskon<0 OR DiskonSB<>0 OR DiskonSBMU<>0
                 OR DiskonPlus<>JumlahDiskon OR IFNULL(DiskonPersen,'') NOT IN ('','0') OR IFNULL(DasarDiskon,'') NOT IN ('','0'))
             UNION ALL SELECT 1 FROM tbbg WHERE TipeFormIN='LJ' AND NoFormIN=@noForm
             UNION ALL SELECT 1 FROM tbdp WHERE TipeFormUseDP='LJ' AND NoFormUseDP=@noForm
@@ -168,8 +184,8 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
 
         await work.Run("""
             UPDATE tbfakturjual t JOIN tblunasjual_item i ON i.NoFaktur=t.NoForm
-            SET t.bLunas=IF(t.TotalNET-t.JumlahVia1-t.JumlahVia2-FJ_JUMLUNAS(t.NoForm,@noForm)<=0,'1','0')
-            WHERE i.NoForm=@noForm AND t.TipeForm='FJ'
+            SET t.bLunas=IF(IF(t.TipeForm='CN', t.TotalNET-t.JumlahVia1-t.JumlahVia2+FJ_JUMLUNAS(t.NoForm,@noForm), t.TotalNET-t.JumlahVia1-t.JumlahVia2-FJ_JUMLUNAS(t.NoForm,@noForm))<=0,'1','0')
+            WHERE i.NoForm=@noForm AND t.TipeForm IN ('FJ','CN')
             """);
         await work.Run("DELETE FROM tbju WHERE NoForm=CONCAT('LJ/',@noForm)");
         await work.Run("DELETE FROM tblunasjual WHERE NoForm=@noForm");
@@ -237,13 +253,15 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
         Require(draft.NoForm != "", "No Form belum diisi.");
         Require(draft.NoForm.Length <= 30, "No Form terlalu panjang.");
         var items = draft.Items.Where(i => i.Bayar != 0 || i.Diskon != 0).ToList();
-        Require(items.All(i => i.Bayar >= 0 && i.Diskon >= 0), "Jumlah bayar dan diskon tidak boleh minus.");
+        Require(items.All(i => i.Diskon >= 0), "Diskon tidak boleh minus.");
         var total = items.Sum(i => i.Bayar);
         var discount = items.Sum(i => i.Diskon);
-        Require(total > 0, "Pelunasan belum diisi.");
+        Require(total > 0, items.Any(i => i.Bayar < 0)
+            ? "Potongan Credit Note menghabiskan seluruh tagihan; pelunasan tanpa uang masuk dibuat lewat TokoPro lama."
+            : "Pelunasan belum diisi.");
         var excess = draft.LebihBayar;
         Require(excess >= 0, "Total bayar kurang dari jumlah yang dilunasi.");
-        var overDiscount = items.Any(i => i.Diskon > i.Bayar);
+        var overDiscount = items.Any(i => i.Diskon > 0 && i.Diskon > i.Bayar);
         Require(!overDiscount || approver is not null,
             "Diskon lebih besar dari jumlah bayar; perlu password user yang berhak memeriksa pelunasan.");
         Require(items.Select(i => i.NoFaktur.ToUpperInvariant()).Distinct().Count() == items.Count, "Faktur yang sama diisi dua kali.");
@@ -300,8 +318,9 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
         var invoices = new List<(OpenInvoice Invoice, decimal Bayar, decimal Diskon)>();
         foreach (var item in items)
         {
-            var row = await work.Row(OpenInvoiceSql + " AND t.NoForm=@faktur FOR UPDATE",
-                new() { ["pelanggan"] = draft.KodePelanggan, ["faktur"] = item.NoFaktur, ["kecuali"] = values["kecuali"] })
+            var key = new Dictionary<string, object?> { ["pelanggan"] = draft.KodePelanggan, ["faktur"] = item.NoFaktur, ["kecuali"] = values["kecuali"] };
+            var row = await work.Row(OpenInvoiceSql + " AND t.NoForm=@faktur FOR UPDATE", key)
+                ?? await work.Row(OpenCreditNoteSql + " AND t.NoForm=@faktur FOR UPDATE", key)
                 ?? throw new PurchaseRejectedException($"Faktur {item.NoFaktur} tidak ditemukan, sudah lunas, atau bukan milik pelanggan ini.");
             var invoice = ToInvoice(row, draft.TglSetor);
             Require(invoice.Halangan is null, $"{invoice.NoFaktur}: {invoice.Halangan}");
@@ -312,10 +331,11 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
                 Require(paidByOthers != 0 || piutang == invoice.Sisa,
                     $"Sisa piutang {invoice.NoFaktur} tidak sesuai lagi; ubah lewat TokoPro lama.");
                 invoice = invoice with { Sisa = piutang };
-                Require(item.Bayar + item.Diskon <= Number(row["Sisa"]), $"Jumlah bayar {invoice.NoFaktur} melebihi sisa piutang.");
+                Require(Within(item.Bayar + item.Diskon, Number(row["Sisa"])), $"Jumlah bayar {invoice.NoFaktur} melebihi sisa piutang.");
             }
 
-            Require(item.Bayar + item.Diskon <= invoice.Sisa,
+            Require(invoice.Total >= 0 || item.Diskon == 0, $"{invoice.NoFaktur}: Credit Note tidak bisa diberi diskon.");
+            Require(Within(item.Bayar + item.Diskon, invoice.Sisa),
                 $"Jumlah bayar dan diskon {invoice.NoFaktur} lebih besar dari sisa piutang ({invoice.Sisa.ToString("#,##0.##", CultureInfo.GetCultureInfo("id-ID"))}).");
             Require(settings.Contains("|PelunasanSebelumTglFormFaktur|") || invoice.TglForm <= date,
                 $"Tidak dapat melunasi {invoice.NoFaktur} yang bertanggal sesudah pelunasan.");
@@ -343,7 +363,7 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
             // Faktur yang dikeluarkan dari pelunasan ikut jadi belum lunas, seperti di TokoPro lama.
             await work.Run("""
                 UPDATE tbfakturjual t JOIN tblunasjual_item i ON i.NoFaktur=t.NoForm SET t.bLunas='0'
-                WHERE i.NoForm=@noForm AND i.TipeForm='FJ'
+                WHERE i.NoForm=@noForm AND i.TipeForm IN ('FJ','CN')
                 """, values);
         }
 
@@ -357,18 +377,18 @@ public sealed class LegacyMySqlReceiptWriter(string connectionString)
 
         await work.Run("DELETE FROM tblunasjual_item WHERE NoForm=@noForm", values);
         var number = 0;
-        foreach (var (invoice, bayar, potongan) in invoices.OrderBy(i => i.Invoice.TglForm).ThenBy(i => i.Invoice.NoFaktur, StringComparer.OrdinalIgnoreCase))
+        foreach (var (invoice, bayar, potongan) in invoices.OrderBy(i => i.Invoice.Total < 0).ThenBy(i => i.Invoice.TglForm).ThenBy(i => i.Invoice.NoFaktur, StringComparer.OrdinalIgnoreCase))
         {
             await work.Run("""
-                INSERT INTO tblunasjual_item VALUES (@noForm, @no, 'FJ', @faktur, NULL, NULL, NULL, NULL,
+                INSERT INTO tblunasjual_item VALUES (@noForm, @no, @tipe, @faktur, NULL, NULL, NULL, NULL,
                   @sisa, @bayar, @potongan, '0', '0', @sisa, @bayar, @potongan, '0', '0', @potongan, '0')
-                """, new() { ["noForm"] = draft.NoForm, ["no"] = ++number, ["faktur"] = invoice.NoFaktur, ["sisa"] = invoice.Sisa, ["bayar"] = bayar, ["potongan"] = potongan });
+                """, new() { ["noForm"] = draft.NoForm, ["no"] = ++number, ["tipe"] = invoice.Total < 0 ? "CN" : "FJ", ["faktur"] = invoice.NoFaktur, ["sisa"] = invoice.Sisa, ["bayar"] = bayar, ["potongan"] = potongan });
         }
 
         await work.Run("""
             UPDATE tbfakturjual t JOIN tblunasjual_item i ON i.NoFaktur=t.NoForm
-            SET t.bLunas=IF(t.TotalNET-t.JumlahVia1-t.JumlahVia2-FJ_JUMLUNAS(t.NoForm,'')<=0,'1','0')
-            WHERE i.NoForm=@noForm AND t.TipeForm='FJ'
+            SET t.bLunas=IF(IF(t.TipeForm='CN', t.TotalNET-t.JumlahVia1-t.JumlahVia2+FJ_JUMLUNAS(t.NoForm,''), t.TotalNET-t.JumlahVia1-t.JumlahVia2-FJ_JUMLUNAS(t.NoForm,''))<=0,'1','0')
+            WHERE i.NoForm=@noForm AND t.TipeForm IN ('FJ','CN')
             """, values);
 
         // Jurnal: kas/bank dan diskon pada piutang. TokoPro menyisipkan baris laba rugi kurs sebelum piutang, yang nol
