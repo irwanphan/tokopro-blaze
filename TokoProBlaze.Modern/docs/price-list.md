@@ -39,9 +39,20 @@ Tombol "Harga Terjadwal" di Price List. Meniru `fUpdateHargaTerjadwal` dan `Auto
 
 Diuji di `_baru`: tanggal lewat ditolak, jadwal besok menunggu, jadwal hari ini diterapkan sekali, hapus. Belum dibandingkan dengan jadwal desktop.
 
+## Set Harga Jual
+
+Meniru `fSetHargaJual`. Berlaku untuk barang yang sedang tampil di tabel (pencarian dan filter), per kode harga yang dicentang, dengan pratinjau dulu.
+
+- Untuk: harga satuan 1–4, diskon satuan (sesuai pengaturan), satuan default, satuan terkecil.
+- Berdasarkan: harga sekarang, harga lama, harga beli, HPP+FBK, harga jual minimal, terakhir beli net/FBK (dan kode harga `NoUrut=0` kalau ada). Dasar harga beli dibagi isi untuk satuan yang lebih kecil.
+- Menulis harga baru dan `HargaLama`, `SetHarga_*`, `DiskonNET` (fungsi `fDiskon` database), `tbbarang.TglHarga`, dan `tblog`.
+- Beda dari desktop: barang yang tidak punya satuan atau kode harga itu dilewati utuh (desktop masih mengubah `TglHarga`); diskon hanya persen.
+
+Diuji di `_baru` (hitungan, pembulatan, barang dua satuan, diskon). **Belum dibandingkan dengan desktop.**
+
 ## Belum ada
 
-Set Harga Jual dan rekalkulasi (rumusan, margin, markup), Cetak, foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
+Rekalkulasi rumusan, margin tetap, dan markup tetap; Cetak, foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
 
 ## Diuji
 
