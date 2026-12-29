@@ -26,9 +26,22 @@ Sengaja beda dari desktop:
 - `DiskonNET` dihitung ulang juga kalau hanya harganya yang berubah (desktop membiarkan nilai lama).
 - Teks angka yang meragukan seperti `55.5` ditolak.
 
+## Update Harga Terjadwal
+
+Tombol "Harga Terjadwal" di Price List. Meniru `fUpdateHargaTerjadwal` dan `AutoUpdatePriceListDariExcel` (zMENU.vb).
+
+- Desktop: file `{database}_{tanggal}.xlsx` disimpan di komputer itu (`XLSX/PriceList`) dan diterapkan saat aplikasi dibuka.
+- Web: file disimpan di server (`App_Data/XLSX/PriceList`, bisa diubah lewat `PriceSchedule:Folder`; tidak masuk git, ikutkan dalam backup) dan diterapkan oleh API saat mulai lalu tiap menit. "Hari ini" mengikuti tanggal database.
+- Isinya diterapkan sama dengan Import Excel. File diperiksa waktu diunggah; hak `LL_SETHARGAJUAL` diperiksa saat mengunggah dan menghapus.
+- Tanggal yang sudah lewat ditolak. File yang gagal dicoba lagi, dan tanggal sesudahnya menunggu.
+- Web **tidak** menulis `tbextra.dtTerakhirAutoUpdatePriceList`. Kalau ditulis, komputer desktop akan melewati filenya sendiri. Sebaliknya, jadwal desktop dan web tidak saling terlihat.
+- API harus berjalan sebagai satu instance.
+
+Diuji di `_baru`: tanggal lewat ditolak, jadwal besok menunggu, jadwal hari ini diterapkan sekali, hapus. Belum dibandingkan dengan jadwal desktop.
+
 ## Belum ada
 
-Set Harga Jual dan rekalkulasi (rumusan, margin, markup), Update Harga Terjadwal, Cetak, foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
+Set Harga Jual dan rekalkulasi (rumusan, margin, markup), Cetak, foto, tanggal terakhir beli, ubah harga beli, dan pilihan "Cek Margin" selain harga beli. Diskon di sini hanya persen (mis. `20` atau `20+5`). Pemisahan cabang dan duplikasi database: simpan ditolak.
 
 ## Diuji
 
