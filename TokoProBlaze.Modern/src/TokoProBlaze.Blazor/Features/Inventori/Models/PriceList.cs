@@ -17,6 +17,15 @@ public sealed record PriceScheduleEntry(DateOnly Tanggal, string Oleh, DateTime 
 public sealed record PriceScheduleList(DateOnly HariIni, bool BolehUbah, List<PriceScheduleEntry> Jadwal);
 public sealed record PriceScheduleRequest(DateOnly Tanggal, byte[] Isi, bool Simpan);
 
+/// <param name="Kode">Kode barang yang sedang tampil di Price List.</param>
+/// <param name="Untuk">1-4 harga satuan, 5-8 diskon satuan, D satuan default, K satuan terkecil.</param>
+/// <param name="Bulat">"" tanpa pembulatan, "UP" ke atas, "DOWN" ke bawah.</param>
+public sealed record SetPriceRequest(List<string> Kode, List<string> KodeHarga, string Untuk, string Dasar, string Tipe, decimal Nilai,
+    bool Otomatis, string Bulat, decimal BulatNilai, string Diskon, bool Simpan);
+public sealed record SetPriceRow(string Kode, string Nama, string KodeHarga, List<string> Perubahan);
+public sealed record SetPriceResult(List<SetPriceRow> Baris, int Dilewati, bool Tersimpan);
+public sealed record SetPriceOptions(List<CashAccount> Dasar, List<CashAccount> Untuk);
+
 /// <summary>Baris grid yang bisa diedit; nilai aslinya tetap ada di <see cref="Line"/>.</summary>
 public sealed class PriceRow(PriceLine line)
 {
