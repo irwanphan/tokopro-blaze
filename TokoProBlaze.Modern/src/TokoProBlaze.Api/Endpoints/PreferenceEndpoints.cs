@@ -16,12 +16,12 @@ public static class PreferenceEndpoints
                 await preferences.SavePostingAsync(draft with { Values = draft.Values ?? [] }, http.UserId(), "BLAZE-WEB", cancellationToken);
                 return new { Saved = true };
             }));
-        group.MapGet("/defaults", (HttpContext http, LegacyMySqlPreferences preferences, CancellationToken cancellationToken) =>
-            Guarded(async () => await preferences.LoadDefaultsAsync(http.UserId(), cancellationToken)));
-        group.MapPost("/defaults", (PostingDraft draft, HttpContext http, LegacyMySqlPreferences preferences, CancellationToken cancellationToken) =>
+        group.MapGet("/page/{page}", (string page, HttpContext http, LegacyMySqlPreferences preferences, CancellationToken cancellationToken) =>
+            Guarded(async () => await preferences.LoadPageAsync(page, http.UserId(), cancellationToken)));
+        group.MapPost("/page/{page}", (string page, PostingDraft draft, HttpContext http, LegacyMySqlPreferences preferences, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
-                await preferences.SaveDefaultsAsync(draft with { Values = draft.Values ?? [] }, http.UserId(), "BLAZE-WEB", cancellationToken);
+                await preferences.SavePageAsync(page, draft with { Values = draft.Values ?? [] }, http.UserId(), "BLAZE-WEB", cancellationToken);
                 return new { Saved = true };
             }));
     }
