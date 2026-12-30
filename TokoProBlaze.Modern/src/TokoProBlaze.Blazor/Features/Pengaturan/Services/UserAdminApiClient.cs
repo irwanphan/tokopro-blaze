@@ -18,6 +18,9 @@ public sealed class UserAdminApiClient(HttpClient httpClient)
     public async Task<string?> SaveAsync(UserDraft draft, string? versi) =>
         (await ReadAsync<Saved>(await httpClient.PostAsJsonAsync(versi is null ? $"{Api}/save" : $"{Api}/save?versi={versi}", draft))).Error;
 
+    public async Task<string?> ChangePasswordAsync(string lama, string baru, string konfirmasi) =>
+        (await ReadAsync<Saved>(await httpClient.PostAsJsonAsync($"{Api}/password", new { lama, baru, konfirmasi }))).Error;
+
     public async Task<string?> DeleteAsync(string id, string versi) =>
         (await ReadAsync<Saved>(await httpClient.PostAsync($"{Api}/delete?id={Uri.EscapeDataString(id)}&versi={versi}", null))).Error;
 
