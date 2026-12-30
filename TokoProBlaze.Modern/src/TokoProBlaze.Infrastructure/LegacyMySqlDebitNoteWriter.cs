@@ -197,9 +197,12 @@ public sealed class LegacyMySqlDebitNoteWriter(string connectionString)
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, _, current) = await ReadAsync(work);
         Require(current == versi, ChangedByOther);
-        await RequireEditableAsync(work, await LegacyMySqlSalesWriter.ReadCompanyAsync(work), header, userId, "HakHapus");
+        var company = await LegacyMySqlSalesWriter.ReadCompanyAsync(work);
+        await RequireEditableAsync(work, company, header, userId, "HakHapus");
 
         var log = await SummaryAsync(work, header);
+        // Urutan TokoPro lama: harga beli dihitung saat Debit Note masih ada, jadi potongannya tetap terpasang sesudah dihapus.
+        await UpdatePurchasePriceAsync(work, company, noForm, Date(header["TglForm"]));
         await work.Run("DELETE FROM tbju WHERE NoForm=CONCAT('DN/',@noForm)");
         await work.Run("DELETE FROM tbfakturbeli WHERE NoForm=@noForm AND TipeForm='DN'");
         await work.Run("DELETE FROM tbfakturpajak WHERE NoForm=@noForm AND TipeForm='DN'");
@@ -209,24 +212,25 @@ public sealed class LegacyMySqlDebitNoteWriter(string connectionString)
         await work.CommitAsync();
     }
 
-    /// <summary>Alasan Debit Note tidak boleh diubah atau dihapus di sini, atau null.</summary>
     /// <summary>
     /// Debit Note selalu "Price Drop" (centang di TokoPro lama tidak bisa dilepas): harga beli bersih barang = pembelian
     /// terakhir dikurangi Debit Note terakhir.
     /// </summary>
     private static async Task UpdatePurchasePriceAsync(Work work, Dictionary<string, object> company, string noForm, DateTime date)
     {
-        work.Parameters = new()
-        {
-            ["noForm"] = noForm, ["tgl"] = date, ["perTgl"] = date.AddDays(-1), ["mulai"] = company["dtStartingPeriod"],
-            ["gudang"] = company["KodeGudang"], ["mataUang"] = company["KodeMU"],
-        };
+        work.Parameters["noForm"] = noForm;
+        work.Parameters["tgl"] = date;
+        work.Parameters["perTgl"] = date.AddDays(-1);
+        work.Parameters["mulai"] = company["dtStartingPeriod"];
+        work.Parameters["gudang"] = company["KodeGudang"];
+        work.Parameters["mataUang"] = company["KodeMU"];
         foreach (var sql in PurchaseHppSql.UpdatePurchasePrice())
         {
             await work.Run(sql);
         }
     }
 
+    /// <summary>Alasan Debit Note tidak boleh diubah atau dihapus di sini, atau null.</summary>
     private static async Task<string?> BlockedAsync(Work work, Dictionary<string, object> header)
     {
         var paid = await work.Row("SELECT NoForm FROM tblunasbeli_item WHERE TipeForm='DN' AND NoFaktur=@noForm LIMIT 1");

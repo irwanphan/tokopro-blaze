@@ -7,6 +7,10 @@ Meniru `frmDebetNote.vb` dan `PostingGL "DN"`. Menu: Keuangan > Debit Note (`/ke
 - `tbfakturbeli` (`TipeForm='DN'`) dan `tbfakturbeli_item`; kode pajak mengikuti pemasok tanpa nilai pajak.
 - Jurnal `DN/<No Form>`: debit hutang pemasok, kredit akun Debit Note (`tbumum.KodeAkunDN`).
 - `tbversiform` dan `tblog` ("Debet Note").
+- Selalu **Price Drop** (`TipePilih='PD'`; centang di desktop tidak bisa dilepas): `tbbarang.HargaBeli_NET` dan `HargaBeli_FBK`
+  dihitung ulang = pembelian terakhir dikurangi Debit Note terakhir.
+- Hapus mengikuti urutan desktop (dibaca dari source): harga dihitung saat DN masih ada, jadi harga yang turun tidak kembali.
+  Belum dibuktikan di desktop.
 - No Form `DN/yy/MM/000001`.
 
 ## Batas
