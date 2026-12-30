@@ -28,7 +28,13 @@ Posting tahunan belum dibandingkan dengan desktop (tidak ada contohnya di data).
 
 `/aset/pelepasan`: status Dijual, Rusak, Hilang, Kadaluarsa, atau Jatuh Tempo. Menyimpan kolom `K_` pada aset, memotong jadwal penyusutan di tanggal pelepasan (`fDEPR`), menulis jurnal `KA/kode` (`clsKSP` "KA") dan log. Hapus mengembalikan jadwal penuh.
 
-Di data belum ada contoh pelepasan buatan desktop, jadi **belum dibandingkan dengan desktop**. Yang sudah diuji pada `dbnjalocal_baru`:
+Sudah dibandingkan dengan desktop: aset 062 dijual 4.000.000 dengan 1.000.000 kas dan sisanya piutang. Aset, 18 baris jadwal, jurnal (`SA/` dan `KA/`), dan log sama persis. Status selain Dijual, serta hapus, belum dibandingkan dengan desktop.
+
+Hal di desktop:
+- Isian Catatan di form pelepasan tidak disimpan ke mana pun, jadi web tidak menyediakannya.
+- Kalau Kode Aset berisi teks `062 (AC 1.5PK)` (Nama kosong, Nilai Buku 0), desktop tetap "menyimpan": hanya jurnal kosong `KA/062 (AC 1.5PK)` dan log, aset tidak berubah. Ketik kode lalu Enter.
+
+Yang sudah diuji pada `dbnjalocal_baru`:
 - Dijual dan Rusak pada 0002, 062, 0060, TEST ASSET: jurnal seimbang, tidak ada jurnal susut setelah tanggal pelepasan.
 - Setelah dihapus, jadwal dan jurnal kembali sama dengan sebelumnya. Kolom `K_` yang di data awal `NULL` menjadi kosong dan kurs 1, sama seperti hapus di desktop.
 - Simpan dan hapus lewat form di browser.
