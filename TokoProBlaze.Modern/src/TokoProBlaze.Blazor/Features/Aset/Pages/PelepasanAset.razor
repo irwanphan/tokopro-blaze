@@ -1,0 +1,188 @@
+@page "/aset/pelepasan"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Aset.Models
+@using TokoProBlaze.Blazor.Features.Aset.Services
+@using TokoProBlaze.Blazor.Features.Keuangan.Models
+@inject AssetApiClient Assets
+@inject NavigationManager Nav
+
+<PageTitle>Pelepasan Aset</PageTitle>
+
+<section class="max-w-3xl space-y-3 text-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h1 class="text-2xl font-semibold text-slate-900">Pelepasan Aset</h1>
+        <a class="rounded-lg border border-slate-300 px-3 py-1.5" href="aset/daftar">Daftar Aset Tetap</a>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+
+    @if (options is not null)
+    {
+        <label class="block">Aset
+            <select class="@Box" value="@Kode" @onchange='e => Nav.NavigateTo($"aset/pelepasan?kode={Uri.EscapeDataString(e.Value?.ToString() ?? "")}")'>
+                <option value="">- pilih aset -</option>
+                @foreach (var asset in options.Aset)
+                {
+                    <option value="@asset.Kode" selected="@(asset.Kode == Kode)">@asset.Kode - @asset.Nama</option>
+                }
+            </select>
+        </label>
+    }
+
+    @if (options is not null && view is not null)
+    {
+        <p>Nilai pengakuan <b>@view.NilaiPengakuan.ToString("N0", Id)</b> · Nilai buku @(view.Draft is null ? "per tanggal ini" : "saat dilepas") <b>@view.NilaiBuku.ToString("N0", Id)</b></p>
+        <fieldset disabled="@(view.Draft is not null)" class="space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+                <label>Status
+                    <select class="@Box" @bind="status">
+                        <option value="J">Dijual</option>
+                        <option value="R">Rusak</option>
+                        <option value="H">Hilang</option>
+                        <option value="K">Kadaluarsa</option>
+                        <option value="T">Jatuh Tempo</option>
+                    </select>
+                </label>
+                <label>Tanggal <input type="date" class="@Box" value="@date.ToString("yyyy-MM-dd")" @onchange="SetDate" /></label>
+                <label>No Ref <input class="@Box" @bind="noRef" /></label>
+            </div>
+            @if (status == "J")
+            {
+                <label class="block">Kepada (pelanggan) @Select(options.Pelanggan, pelanggan, v => pelanggan = v)</label>
+                <label class="block">Harga Jual <input type="number" class="@Box text-right" @bind="harga" /></label>
+                <label class="block">Akun Pendapatan/Biaya @Select(options.Akun, selisih, v => selisih = v)</label>
+                @if (harga != view.NilaiBuku)
+                {
+                    <p class="text-slate-600">@(harga > view.NilaiBuku ? "Laba" : "Rugi") @Math.Abs(harga - view.NilaiBuku).ToString("N0", Id): pilih akun @(harga > view.NilaiBuku ? "pendapatan" : "biaya").</p>
+                }
+                <div class="grid grid-cols-2 gap-2">
+                    <label>Diterima di @Select(options.Kas, via1, v => via1 = v)</label>
+                    <label>Jumlah <input type="number" class="@Box text-right" @bind="jumlah1" /></label>
+                    <label>Diterima di (2) @Select(options.Kas, via2, v => via2 = v)</label>
+                    <label>Jumlah <input type="number" class="@Box text-right" @bind="jumlah2" /></label>
+                </div>
+                <p class="text-slate-600">Piutang: <b>@((harga - jumlah1 - jumlah2).ToString("N0", Id))</b></p>
+            }
+            else
+            {
+                <label class="block">Akun Biaya @Select(options.Akun, biaya, v => biaya = v)</label>
+            }
+        </fieldset>
+
+        @if (view.Draft is null)
+        {
+            <button class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50" disabled="@busy" @onclick="Save">Simpan</button>
+        }
+        else if (view.Terkunci != "")
+        {
+            <p class="text-slate-600">@view.Terkunci</p>
+        }
+        else if (confirming)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3">
+                <span>Hapus pelepasan @view.Kode? Jadwal penyusutannya dikembalikan.</span>
+                <button class="rounded-lg bg-rose-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Delete">Ya, hapus</button>
+                <button class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="() => confirming = false">Batal</button>
+            </div>
+        }
+        else
+        {
+            <button class="rounded-lg border border-rose-600 px-4 py-2 text-rose-700" @onclick="() => confirming = true">Hapus pelepasan</button>
+        }
+    }
+</section>
+
+@code {
+    private const string Box = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 disabled:bg-slate-50";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    [SupplyParameterFromQuery] public string? Kode { get; set; }
+
+    private DisposalOptions? options;
+    private DisposalView? view;
+    private string status = "J", noRef = "", pelanggan = "", selisih = "", biaya = "", via1 = "", via2 = "";
+    private DateTime date = DateTime.Today;
+    private decimal harga, jumlah1, jumlah2;
+    private bool busy, confirming;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        (error, confirming, view) = (null, false, null);
+        (status, noRef, pelanggan, selisih, biaya, via1, via2, date) = ("J", "", "", "", "", "", "", DateTime.Today);
+        (harga, jumlah1, jumlah2) = (0, 0, 0);
+        try
+        {
+            options = await Assets.DisposalOptionsAsync();
+            await LoadView();
+            if (view?.Draft is { } d)
+            {
+                (status, noRef, pelanggan, selisih, biaya, via1, via2, date) = (d.Status, d.NoRef, d.KodePelanggan, d.KodeAkunSelisih, d.KodeAkunBiaya, d.Via1, d.Via2, d.TglPelepasan);
+                (harga, jumlah1, jumlah2) = (Plain(d.HargaJual), Plain(d.Jumlah1), Plain(d.Jumlah2));
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task LoadView() => view = string.IsNullOrEmpty(Kode) ? null : await Assets.DisposalAsync(Kode, date);
+
+    private async Task SetDate(ChangeEventArgs args)
+    {
+        if (!DateTime.TryParse(args.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value)) return;
+        date = value;
+        try
+        {
+            await LoadView();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    // Buang nol di belakang koma dari kolom decimal(24,8).
+    private static decimal Plain(decimal value) => value / 1.000000000000000000000000000000000m;
+
+    private RenderFragment Select(List<CashAccount> accounts, string value, Action<string> set) => @<select class="@Box" value="@value" @onchange="e => set(e.Value?.ToString() ?? string.Empty)">
+        <option value="">- pilih -</option>
+        @foreach (var account in accounts)
+        {
+            <option value="@account.Kode" selected="@(account.Kode == value)">@account.Kode - @account.Nama</option>
+        }
+    </select>;
+
+    private async Task Save()
+    {
+        await Run(() => Assets.SaveDisposalAsync(new DisposalDraft(Kode!, status, date, noRef, pelanggan, harga, selisih, biaya, via1, jumlah1, via2, jumlah2)));
+    }
+
+    private async Task Delete() => await Run(() => Assets.DeleteDisposalAsync(Kode!));
+
+    private async Task Run(Func<Task<string?>> action)
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            var problem = await action();
+            if (problem is null)
+            {
+                await OnParametersSetAsync();
+            }
+            else
+            {
+                error = problem;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak bisa menyimpan: {ex.Message}";
+        }
+        busy = false;
+    }
+}
