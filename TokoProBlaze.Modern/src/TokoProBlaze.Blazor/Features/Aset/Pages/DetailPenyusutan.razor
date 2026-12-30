@@ -1,0 +1,91 @@
+@page "/aset/penyusutan/detail"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Aset.Models
+@using TokoProBlaze.Blazor.Features.Aset.Services
+@inject AssetApiClient Assets
+@inject NavigationManager Nav
+
+<PageTitle>Detail Penyusutan</PageTitle>
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-slate-900">Detail Penyusutan</h1>
+        <label class="text-sm">Aset
+            <select class="rounded-lg border border-slate-300 px-2 py-1.5" value="@Kode"
+                    @onchange='e => Nav.NavigateTo($"aset/penyusutan/detail?kode={Uri.EscapeDataString(e.Value?.ToString() ?? "")}")'>
+                <option value="">- pilih aset -</option>
+                @foreach (var asset in assets)
+                {
+                    <option value="@asset.Kode">@asset.Kode - @asset.Nama</option>
+                }
+            </select>
+        </label>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (detail is not null)
+    {
+        <p class="text-sm"><b>@detail.Kode - @detail.Nama</b>; @detail.Uraian</p>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="border-b border-slate-300 text-left">
+                        <th class="p-1.5">Tanggal</th>
+                        <th class="p-1.5">Keterangan</th>
+                        <th class="p-1.5 text-right">Jumlah Penyusutan</th>
+                        <th class="p-1.5 text-right">Nilai Buku</th>
+                        <th class="p-1.5">Saldo awal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in detail.Baris)
+                    {
+                        <tr class="border-b border-slate-100 @(line.Tgl > DateTime.Today ? "text-slate-400" : "")">
+                            <td class="p-1.5">@line.Tgl?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)</td>
+                            <td class="p-1.5">@line.Keterangan</td>
+                            <td class="p-1.5 text-right">@line.Jumlah?.ToString("N0", Id)</td>
+                            <td class="p-1.5 text-right">@line.NilaiBuku.ToString("N0", Id)</td>
+                            <td class="p-1.5">@(line.Awal ? "Ya" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="text-xs text-slate-500">Baris abu-abu adalah jadwal yang tanggalnya belum lewat.</p>
+    }
+</section>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    [SupplyParameterFromQuery] public string? Kode { get; set; }
+
+    private List<AssetRow> assets = [];
+    private AssetDepreciation? detail;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        (detail, error) = (null, null);
+        try
+        {
+            if (assets.Count == 0)
+            {
+                assets = await Assets.ListAsync(new DateTime(9998, 1, 1));
+            }
+
+            if (!string.IsNullOrEmpty(Kode))
+            {
+                detail = await Assets.DetailAsync(Kode);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+}
