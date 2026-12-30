@@ -17,7 +17,7 @@ public sealed record StoredAcquisition(AcquisitionDraft Draft, string Terkunci);
 /// Perolehan Aset (frmAsetTambah): data aset, jadwal penyusutan, jurnal TA/ dan SA/, serta log.
 /// Belum didukung: ubah, pajak, mata uang asing, giro/DP/overpay, kembalian, dan cabang.
 /// </summary>
-public sealed class LegacyMySqlAssetWriter(string connectionString)
+public sealed partial class LegacyMySqlAssetWriter(string connectionString)
 {
     private const string LogType = "Perolehan Aset";
 
@@ -155,19 +155,8 @@ public sealed class LegacyMySqlAssetWriter(string connectionString)
         if (d.Jumlah2 != 0) lines.Add((++no, d.Via2, -d.Jumlah2));
         await JournalAsync(work, $"TA/{d.Kode}", d.TglPerolehan, lines);
 
-        var schedule = AssetSchedule.Build(new AssetTerms(d.Metode, d.TglPerolehan, d.NilaiPengakuan, d.MasaPakai, percent, residual,
-            d.Posting, d.Tanggal, d.Bulan, d.MulaiBerikutnya));
-        var start = Convert.ToDateTime(company["dtStartingPeriod"], CultureInfo.InvariantCulture).Date;
-        foreach (var line in schedule)
-        {
-            var opening = line.Tgl < start;
-            await work.Run("INSERT INTO tbasetsusut (KodeAset, NoSusut, TglSusut, JumlahSusut, JumlahSisa, bSusutAwal) VALUES (@noForm, @no, @tgl, @jumlah, @sisa, @awal)",
-                new() { ["noForm"] = d.Kode, ["no"] = line.No, ["tgl"] = line.Tgl, ["jumlah"] = line.Jumlah, ["sisa"] = line.Sisa, ["awal"] = opening ? "1" : "0" });
-            if (!opening)
-            {
-                await JournalAsync(work, $"SA/{d.Kode}/{line.No:000}", line.Tgl, [(1, d.KodeAkunBiaya, line.Jumlah), (2, d.KodeAkunAkumulasi, -line.Jumlah)]);
-            }
-        }
+        await ScheduleAsync(work, company, d.Kode, new AssetTerms(d.Metode, d.TglPerolehan, d.NilaiPengakuan, d.MasaPakai, percent, residual,
+            d.Posting, d.Tanggal, d.Bulan, d.MulaiBerikutnya), d.KodeAkunBiaya, d.KodeAkunAkumulasi);
 
         await LogAsync(work, userId, workstation, "BARU", d.TglPerolehan, d.Kode);
 
@@ -201,12 +190,33 @@ public sealed class LegacyMySqlAssetWriter(string connectionString)
         await work.Run("UPDATE tbaset SET T_TipeFormUseOverpay='', T_NoFormUseOverpay='' WHERE T_TipeFormUseOverpay='TA' AND T_NoFormUseOverpay=@noForm");
         await work.Run("UPDATE tbdp SET TipeFormUseDP='', NoFormUseDP='' WHERE TipeFormUseDP='TA' AND NoFormUseDP=@noForm");
         await work.Run("DELETE FROM tbju WHERE NoForm=CONCAT('TA/',@noForm)");
-        await work.Run("DELETE FROM tbju WHERE NoForm LIKE @pola",
-            new() { ["pola"] = "SA/" + kode.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "/%" });
+        await DeleteScheduleJournalsAsync(work, kode);
         await work.Run("DELETE FROM tbaset WHERE Kode=@noForm");
         await work.Run("DELETE FROM tbfakturpajak WHERE NoForm=@noForm AND TipeForm='TA'");
         await LogAsync(work, userId, workstation, "HAPUS", date, Text(row["Kode"]));
         await work.CommitAsync();
+    }
+
+    private static Task DeleteScheduleJournalsAsync(Work work, string kode) =>
+        work.Run("DELETE FROM tbju WHERE NoForm LIKE @pola",
+            new() { ["pola"] = "SA/" + kode.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "/%" });
+
+    /// <summary>Tulis ulang jadwal penyusutan dan jurnal SA/ satu aset (fDEPR).</summary>
+    private static async Task ScheduleAsync(Work work, Dictionary<string, object> company, string kode, AssetTerms terms, string expense, string accumulated)
+    {
+        await work.Run("DELETE FROM tbasetsusut WHERE KodeAset=@noForm");
+        await DeleteScheduleJournalsAsync(work, kode);
+        var start = Convert.ToDateTime(company["dtStartingPeriod"], CultureInfo.InvariantCulture).Date;
+        foreach (var line in AssetSchedule.Build(terms))
+        {
+            var opening = line.Tgl < start;
+            await work.Run("INSERT INTO tbasetsusut (KodeAset, NoSusut, TglSusut, JumlahSusut, JumlahSisa, bSusutAwal) VALUES (@noForm, @no, @tgl, @jumlah, @sisa, @awal)",
+                new() { ["noForm"] = kode, ["no"] = line.No, ["tgl"] = line.Tgl, ["jumlah"] = line.Jumlah, ["sisa"] = line.Sisa, ["awal"] = opening ? "1" : "0" });
+            if (!opening)
+            {
+                await JournalAsync(work, $"SA/{kode}/{line.No:000}", line.Tgl, [(1, expense, line.Jumlah), (2, accumulated, -line.Jumlah)]);
+            }
+        }
     }
 
     private static async Task<string> LockedAsync(Work work, Dictionary<string, object> row)
@@ -237,12 +247,12 @@ public sealed class LegacyMySqlAssetWriter(string connectionString)
         }
     }
 
-    private static Task LogAsync(Work work, string userId, string workstation, string type, DateTime date, string before) =>
+    private static Task LogAsync(Work work, string userId, string workstation, string type, DateTime date, string before, string form = LogType) =>
         work.Run("""
             INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
             VALUES (@user, @komputer, @form, CONCAT(@noForm,' [',DATE_FORMAT(@tanggal,'%Y-%m-%d'),']'), @tipe, CURDATE(), CURTIME(), @awal, '')
             """,
-            new() { ["user"] = userId, ["komputer"] = workstation, ["form"] = LogType, ["noForm"] = work.Parameters["noForm"], ["tanggal"] = date, ["tipe"] = type, ["awal"] = before });
+            new() { ["user"] = userId, ["komputer"] = workstation, ["form"] = form, ["noForm"] = work.Parameters["noForm"], ["tanggal"] = date, ["tipe"] = type, ["awal"] = before });
 
     private static string Text(object value) => value is null or DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     private static decimal Number(object value) => value is null or DBNull ? 0 : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
