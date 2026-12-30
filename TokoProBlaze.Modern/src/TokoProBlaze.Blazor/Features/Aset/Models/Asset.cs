@@ -17,6 +17,14 @@ public sealed record DisposalDraft(
 /// <param name="Terkunci">Alasan pelepasan tidak bisa dihapus dari web.</param>
 public sealed record DisposalView(string Kode, string Nama, decimal NilaiPengakuan, decimal NilaiBuku, DisposalDraft? Draft, string Terkunci);
 public sealed record DisposalOptions(List<CashAccount> Aset, List<CashAccount> Akun, List<CashAccount> Kas, List<CashAccount> Pelanggan);
+public sealed record OpeningAssetDraft(
+    string Kode, string Nama, string Metode, int MasaPakai, string Posting, int Tanggal, int Bulan, bool MulaiBerikutnya,
+    bool AdaNilaiSisa, decimal NilaiSisa, string KodeAkunAset, string KodeAkunAkumulasi, string KodeAkunBiaya,
+    string NoRef, DateTime TglPerolehan, string KodePemasok, decimal HargaBeli, decimal NilaiPengakuan, string Catatan,
+    string Jenis = "", string Merk = "", string Tipe = "", string SN = "", string Operator = "");
+/// <param name="Terkunci">Alasan baris tidak bisa diubah atau dihapus.</param>
+public sealed record OpeningAsset(OpeningAssetDraft Draft, decimal Penyusutan, string Terkunci);
+public sealed record OpeningAssetList(DateTime AwalPeriode, List<OpeningAsset> Rows, List<CashAccount> Akun, List<CashAccount> Pemasok);
 public sealed record AssetRow(
     string Kode, string Nama, string Jenis, string Merk, string Tipe, string SN, string Operator, string Kelompok,
     decimal NilaiBuku, string AkunAset, string AkunAkumulasi, string AkunBiaya, string Catatan, bool AsetAwal,
