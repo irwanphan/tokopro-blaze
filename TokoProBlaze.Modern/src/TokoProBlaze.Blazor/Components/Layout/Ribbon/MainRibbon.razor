@@ -20,10 +20,10 @@
         <div class="flex min-w-0 items-center justify-end gap-1 text-xs text-slate-300">
             <NavLink href="" class="flex h-7 items-center rounded px-2 hover:bg-white/10 hover:text-white" ActiveClass="bg-white/10 text-white" Match="NavLinkMatch.All">Beranda</NavLink>
             <AuthorizeView>
-                <span class="flex h-7 min-w-0 items-center gap-1.5 border-l border-white/15 pl-2" title="@context.User.Identity?.Name">
+                <a href="pengaturan/password" class="flex h-7 min-w-0 items-center gap-1.5 border-l border-white/15 pl-2 hover:bg-white/10" title="Ubah password @context.User.Identity?.Name">
                     <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-600 text-[11px] font-semibold uppercase text-white">@Inisial(context.User.Identity?.Name)</span>
                     <span class="max-w-[10rem] truncate font-medium text-slate-100">@context.User.Identity?.Name</span>
-                </span>
+                </a>
                 <a href="keluar" class="flex h-7 shrink-0 items-center gap-1 rounded px-2 hover:bg-white/10 hover:text-white [&>svg]:h-3.5 [&>svg]:w-3.5">
                     @RibbonIcons.Power
                     Keluar
@@ -81,6 +81,7 @@
         new("Info Perusahaan", "pengaturan/perusahaan"),
         new("User & Hak Akses", "pengaturan/user"),
         new("Preferensi", "pengaturan/preferensi"),
+        new("Ubah Password", "pengaturan/password"),
         new("Informasi Pelengkap", Heading: true, Line: true),
         new("Divisi", "data-induk/divisi", Level: 1),
         new("Merk", "data-induk/merk", Level: 1),
