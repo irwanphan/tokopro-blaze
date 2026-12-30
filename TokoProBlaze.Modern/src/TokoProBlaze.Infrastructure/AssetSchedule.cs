@@ -4,14 +4,15 @@ namespace TokoProBlaze.Infrastructure;
 /// <param name="Metode">"GL" garis lurus, "ST" saldo menurun, "TP" tanpa penyusutan.</param>
 /// <param name="Posting">"B" per bulan, "T" per tahun.</param>
 /// <param name="Tanggal">Tanggal penyusutan 1-31; 32 = akhir bulan.</param>
+/// <param name="Dilepas">Tanggal pelepasan; jadwal berhenti di sini.</param>
 /// <param name="MulaiBerikutnya">SusutMulai "1": tidak mulai di bulan (atau tahun) perolehan.</param>
 public sealed record AssetTerms(
     string Metode, DateTime TglPerolehan, decimal Nilai, int MasaPakai, decimal Persentase, decimal NilaiSisa,
-    string Posting, int Tanggal, int Bulan, bool MulaiBerikutnya);
+    string Posting, int Tanggal, int Bulan, bool MulaiBerikutnya, DateTime? Dilepas = null);
 
 public sealed record ScheduleLine(int No, DateTime Tgl, decimal Jumlah, decimal Sisa);
 
-/// <summary>Terjemahan fDEPR (modMain) tanpa pelepasan aset: urutan hitung dan pembulatannya sengaja sama.</summary>
+/// <summary>Terjemahan fDEPR (modMain): urutan hitung dan pembulatannya sengaja sama.</summary>
 public static class AssetSchedule
 {
     public static List<ScheduleLine> Build(AssetTerms t)
@@ -38,6 +39,9 @@ public static class AssetSchedule
             if (t.MulaiBerikutnya && first.Month == bought.Month) first = NextMonth(first, first.Day);
         }
 
+        var released = t.Dilepas?.Date ?? DateTime.MaxValue;
+        var previous = first;     // baris terakhir yang ditulis; awalnya bulan mulai
+        bool InReleaseMonth() => previous.Year == released.Year && previous.Month == released.Month;
         var buy = bought;
         var last = Day(bought.Day, bought.Month, bought.Year + t.MasaPakai);
         var anchor = new DateTime(first.Year, first.Month, 1);
@@ -71,22 +75,27 @@ public static class AssetSchedule
 
             if (yearly)
             {
+                if (InReleaseMonth() || post > released) return lines;
                 var months = (post.Year - buy.Year) * 12 + post.Month - buy.Month;
                 if (months == 0) months = 12;
                 var cut = Math.Truncate(months * amount / 12);
                 var posted = carried + cut;
                 carried = amount - cut;
-                if (post > last) post = last;
-                if (post >= last || book <= t.NilaiSisa)
+                if (post != released)
                 {
-                    posted = yearBook - t.NilaiSisa;
-                    book = t.NilaiSisa;
+                    if (post > last) post = last;
+                    if (post >= last || book <= t.NilaiSisa)
+                    {
+                        posted = yearBook - t.NilaiSisa;
+                        book = t.NilaiSisa;
+                    }
                 }
 
                 if (posted != 0)
                 {
                     no++;
                     yearBook -= posted;
+                    previous = post;
                     if (posted > 0) lines.Add(new(no, post, posted, yearBook));
                 }
             }
@@ -95,6 +104,7 @@ public static class AssetSchedule
                 var perMonth = Math.Truncate(amount / 12);
                 for (var i = 0; i < 12; i++)
                 {
+                    if (InReleaseMonth() || monthly >= released) return lines;
                     no++;
                     if (no == t.MasaPakai * 12)
                     {
@@ -103,6 +113,7 @@ public static class AssetSchedule
                     }
 
                     monthBook -= perMonth;
+                    previous = monthly;
                     if (perMonth > 0) lines.Add(new(no, monthly, perMonth, monthBook));
                     monthly = NextMonth(monthly, t.Tanggal);
                 }
