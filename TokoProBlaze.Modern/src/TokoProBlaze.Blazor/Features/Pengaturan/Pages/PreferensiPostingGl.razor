@@ -1,0 +1,94 @@
+@using TokoProBlaze.Blazor.Features.Pengaturan.Models
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+@inject PreferenceApiClient Preferences
+
+<div class="space-y-3">
+    <p class="text-sm text-slate-600">Perubahan akun berlaku untuk transaksi berikutnya.</p>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+    @if (notice is not null)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">@notice</div>
+    }
+
+    @if (settings is not null)
+    {
+        <div class="grid gap-x-8 gap-y-4 lg:grid-cols-2">
+            <div class="space-y-1">@Rows(0)</div>
+            <div class="space-y-1">
+                @Rows(1)
+                <p class="pt-3 text-sm font-semibold text-slate-700">Akun default: Input Grup, Tipe Pelanggan, Pemasok</p>
+                @Rows(2)
+            </div>
+        </div>
+
+        <div class="flex gap-2 text-sm">
+            <button type="button" class="rounded-md bg-sky-700 px-4 py-1.5 text-white disabled:opacity-40" disabled="@(busy || !Changed)" @onclick="Save">Simpan</button>
+            <button type="button" class="rounded-md px-4 py-1.5 text-slate-700 disabled:opacity-40" disabled="@(busy || !Changed)" @onclick="Load">Batal</button>
+        </div>
+    }
+</div>
+
+@code {
+    private PostingSettings? settings;
+    private Dictionary<string, string> values = [];
+    private string? error;
+    private string? notice;
+    private bool busy;
+
+    private bool Changed => settings is not null && values.Any(p => p.Value != settings.Values[p.Key]);
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        notice = null;
+        (var item, error) = await Preferences.LoadPostingAsync();
+        if (item is null) return;
+        settings = item;
+        values = new(item.Values);
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        var failure = await Preferences.SavePostingAsync(new PostingDraft(values, settings!.Versi));
+        if (failure is null)
+        {
+            await Load();
+            notice = "Tersimpan.";
+        }
+        else
+        {
+            error = failure;
+            notice = null;
+        }
+
+        busy = false;
+    }
+
+    private RenderFragment Rows(int section) => @<text>
+        @foreach (var field in settings!.Fields.Where(f => f.Bagian == section))
+        {
+            var current = values[field.Kolom];
+            <label class="grid grid-cols-[13rem_5rem_minmax(0,1fr)] items-center gap-2 text-sm">
+                <span class="text-slate-700">@field.Label</span>
+                <span class="rounded-md bg-slate-100 px-2 py-1 text-slate-600">@current</span>
+                <select class="rounded-md border border-slate-300 bg-white px-2 py-1" value="@current" disabled="@busy"
+                        @onchange="e => { values[field.Kolom] = e.Value?.ToString() ?? string.Empty; notice = null; }">
+                    @if (settings.Accounts.All(a => a.Kode != current))
+                    {
+                        <option value="@current">@(current.Length == 0 ? "(belum diisi)" : current + " (tidak dikenal)")</option>
+                    }
+                    @foreach (var account in settings.Accounts)
+                    {
+                        <option value="@account.Kode">@account.Nama</option>
+                    }
+                </select>
+            </label>
+        }
+    </text>;
+}
