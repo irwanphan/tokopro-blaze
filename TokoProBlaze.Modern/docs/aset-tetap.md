@@ -41,6 +41,14 @@ Yang sudah diuji pada `dbnjalocal_baru`:
 
 Belum didukung: ubah (hapus lalu simpan ulang), giro/DP/overpay, kartu EDC, kembalian, mata uang asing, cabang, cetak.
 
+## Aset Awal
+
+`/saldo-awal/aset` (menu ikon perisai → Saldo Awal → Aset Awal, sama seperti desktop). Aset yang dimiliki sebelum Starting Period: tambah, ubah, hapus per baris. Tiap simpan menulis jadwal (baris sebelum Starting Period ditandai susut awal, sisanya berjurnal `SA/`), menyusun ulang jurnal `--HISTBALANCE--` (`PostingSaldoAwal`), dan mencatat log.
+
+Sudah dibandingkan dengan desktop (AW1: garis lurus 4 tahun, per bulan, saldo hutang 1.000.000): aset, 48 baris jadwal, jurnal `SA/`, jurnal saldo awal, dan log sama persis. Ubah dan hapus belum dibandingkan dengan desktop. Pada `dbnjalocal_baru`: tambah, ubah, hapus, dan penolakan sudah diuji; setelah dihapus, jurnal saldo awal hasil susun ulang web sama persis dengan buatan desktop.
+
+Perbedaan dari desktop: desktop menyimpan seluruh grid sekaligus, web per baris. Di desktop, Harga Beli bernama Saldo Hutang. Belum didukung: cabang, mata uang asing, retribusi. Aset yang sudah dipakai Item Used tidak bisa diubah dari web.
+
 ## Belum ada
 
-Aset Awal, cetak daftar.
+Cetak daftar.
