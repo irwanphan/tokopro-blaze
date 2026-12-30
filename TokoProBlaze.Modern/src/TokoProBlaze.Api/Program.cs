@@ -93,6 +93,9 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlOpeningCashWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlOpeningStockWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCashBalance(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -233,6 +236,7 @@ api.MapGiro();
 api.MapAssets();
 api.MapOpeningInvoices();
 api.MapOpeningCash();
+api.MapOpeningStock();
 api.MapDownPayments();
 api.MapRefunds();
 api.MapCreditNotes();
