@@ -46,6 +46,7 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventor
 AddApiClient(builder.Services, http => new CashApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.PriceListApiClient(http));
 AddApiClient(builder.Services, http => new GiroApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Aset.Services.AssetApiClient(http));
 AddApiClient(builder.Services, http => new DownPaymentApiClient(http));
 AddApiClient(builder.Services, http => new RefundApiClient(http));
 AddApiClient(builder.Services, http => new CreditNoteApiClient(http));
