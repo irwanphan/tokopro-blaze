@@ -50,15 +50,18 @@
                 <table class="w-full">
                     <thead class="bg-slate-50 text-left">
                         <tr>
-                            <th class="p-1.5">Kode</th><th class="p-1.5">Nama</th><th class="p-1.5">Qty</th>
-                            <th class="p-1.5 text-right">Harga Satuan</th><th class="p-1.5">Kode Pajak</th><th class="p-1.5 text-right">Jumlah Harga</th>
+                            <th class="p-1.5">Kode</th><th class="p-1.5">Nama</th><th class="p-1.5">Isi Satuan</th><th class="p-1.5">Rak</th>
+                            <th class="p-1.5">Qty</th><th class="p-1.5 text-right">HPP</th><th class="p-1.5">Terkena Pajak</th>
+                            <th class="p-1.5 text-right">HPP (+PPN)</th><th class="p-1.5 text-right">Jumlah Harga</th>
+                            <th class="p-1.5">HPP tak diisi</th><th class="p-1.5">Akun Inventori</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach (var row in rows)
                         {
-                            <tr @key="row.Source.Kode" class="border-t border-slate-100 @(row.Changed ? "bg-amber-50" : "")">
+                            <tr @key="row.Source.Kode" class="border-t border-slate-100 @(row.Changed ? "bg-amber-50" : row.Source.HargaKosong ? "bg-rose-100" : "") @(row.Source.NonAktif ? "line-through" : "")">
                                 <td class="p-1.5">@row.Source.Kode</td><td class="p-1.5">@row.Source.Nama</td>
+                                <td class="p-1.5">@row.Source.IsiSatuan</td><td class="p-1.5">@row.Source.Rak</td>
                                 <td class="p-1.5">
                                     <div class="flex flex-wrap gap-2">
                                         @for (var i = 0; i < 4; i++)
@@ -74,7 +77,7 @@
                                     </div>
                                 </td>
                                 <td class="p-1.5 text-right">
-                                    <input type="number" aria-label="Harga @row.Source.Kode" class="@Cell w-32" disabled="@Locked" @bind="row.Price" />
+                                    <input type="number" aria-label="HPP @row.Source.Kode" class="@Cell w-32" disabled="@Locked" @bind="row.Price" />
                                 </td>
                                 <td class="p-1.5">
                                     <select aria-label="Kode pajak @row.Source.Kode" class="rounded-lg border border-slate-300 bg-white px-1 py-1" disabled="@Locked" @bind="row.Tax">
@@ -85,12 +88,15 @@
                                         }
                                     </select>
                                 </td>
+                                <td class="p-1.5 text-right tabular-nums">@row.Source.HargaPpn.ToString("N0", Id)</td>
                                 <td class="p-1.5 text-right tabular-nums">@row.Source.JumlahHarga.ToString("N0", Id)</td>
+                                <td class="p-1.5 text-center"><input type="checkbox" disabled checked="@row.Source.HargaKosong" aria-label="HPP @row.Source.Kode tak diisi" /></td>
+                                <td class="p-1.5">@row.Source.AkunInventori</td>
                             </tr>
                         }
                         @if (rows.Count == 0)
                         {
-                            <tr><td class="p-3 text-slate-500" colspan="6">Tidak ada barang.</td></tr>
+                            <tr><td class="p-3 text-slate-500" colspan="11">Tidak ada barang.</td></tr>
                         }
                     </tbody>
                 </table>
