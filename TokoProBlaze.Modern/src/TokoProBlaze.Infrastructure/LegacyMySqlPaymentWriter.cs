@@ -26,7 +26,7 @@ public sealed record StoredPayment(PaymentDraft Draft, int Versi, List<OpenBill>
 /// </summary>
 public sealed class LegacyMySqlPaymentWriter(string connectionString)
 {
-    // Sisa faktur positif, sisa retur minus, seperti daftar di TokoPro lama.
+    // Sisa faktur positif, sisa retur dan Debit Note minus, seperti daftar di TokoPro lama.
     private const string OpenBillTemplate = """
         SELECT * FROM (
           SELECT 'FB' Tipe, t.NoForm, t.TglForm, t.JatuhTempo, IFNULL(t.NotaPemasok,'') Nota, t.TotalNET Total,
@@ -43,6 +43,14 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
           WHERE t.KodePemasok=@pemasok AND t.KodeMU=(SELECT KodeMU FROM tbumum LIMIT 1) AND t.SubTotal<>0
             AND t.NoForm NOT IN (SELECT NoFormRB FROM tbfbdn WHERE NoFormRB IS NOT NULL)
             AND (t.bLunas='0' OR t.NoForm IN (SELECT NoRetur FROM tblunasbeli_item WHERE NoForm=@kecuali AND TipeForm='RB'))
+          UNION ALL
+          SELECT 'DN', t.NoForm, t.TglForm, NULL, '', -t.TotalNET,
+            -(t.TotalNET-(t.JumlahVia1+t.JumlahVia2))-FB_JUMLUNAS(t.NoForm,@kecuali),
+            0, NULL, IFNULL(t.JumlahSaldo,0)
+          FROM tbfakturbeli t
+          WHERE t.TipeForm='DN' AND t.KodePemasok=@pemasok AND t.KodeMU=(SELECT KodeMU FROM tbumum LIMIT 1) AND t.SubTotal<>0
+            AND t.NoForm NOT IN (SELECT NoFormDN FROM tbfbdn WHERE NoFormDN IS NOT NULL)
+            AND (t.bLunas='0' OR t.NoForm IN (SELECT NoFaktur FROM tblunasbeli_item WHERE NoForm=@kecuali AND TipeForm='DN'))
         ) x
         """;
 
@@ -97,7 +105,7 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
     }
 
     private static async Task<Dictionary<string, decimal>> StoredDueAsync(Work work, string noForm) =>
-        (await work.Rows("SELECT IFNULL(NoFaktur, NoRetur) Nomor, JumlahHutang FROM tblunasbeli_item WHERE NoForm=@nomor AND TipeForm IN ('FB','RB')",
+        (await work.Rows("SELECT IFNULL(NoFaktur, NoRetur) Nomor, JumlahHutang FROM tblunasbeli_item WHERE NoForm=@nomor AND TipeForm IN ('FB','RB','DN')",
             new() { ["nomor"] = noForm }))
         .ToDictionary(r => Text(r["Nomor"]), r => Number(r["JumlahHutang"]), StringComparer.OrdinalIgnoreCase);
 
@@ -145,7 +153,7 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
             && (via1 == 0 || await work.Row($"SELECT Kode FROM tbakun WHERE Kode=@akun AND {CashAccount}", new() { ["akun"] = Text(header["KodeAkunVia1"]) }) is not null);
         Require(plain && await work.Row("""
             SELECT 1 FROM tblunasbeli_item WHERE NoForm=@noForm
-              AND (TipeForm NOT IN ('FB','RB') OR IFNULL(NoFaktur, NoRetur) IS NULL OR DiskonSB<>0 OR DiskonSBMU<>0
+              AND (TipeForm NOT IN ('FB','RB','DN') OR IFNULL(NoFaktur, NoRetur) IS NULL OR DiskonSB<>0 OR DiskonSBMU<>0
                 OR DiskonPlus<>JumlahDiskon OR IFNULL(DiskonPersen,'') NOT IN ('','0') OR IFNULL(DasarDiskon,'') NOT IN ('','0'))
             UNION ALL SELECT 1 FROM tblbbiaya WHERE NoForm=@noForm
             UNION ALL SELECT 1 FROM tbbg WHERE TipeFormOUT='LB' AND NoFormOUT=@noForm
@@ -186,6 +194,11 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
             UPDATE tbfakturbeli t JOIN tblunasbeli_item i ON i.NoFaktur=t.NoForm
             SET t.bLunas=IF(t.TotalNET-t.JumlahVia1-t.JumlahVia2-FB_JUMLUNAS(t.NoForm,@noForm)<=0,'1','0')
             WHERE i.NoForm=@noForm AND t.TipeForm='FB'
+            """);
+        await work.Run("""
+            UPDATE tbfakturbeli t JOIN tblunasbeli_item i ON i.NoFaktur=t.NoForm
+            SET t.bLunas=IF(t.TotalNET-t.JumlahVia1-t.JumlahVia2+FB_JUMLUNAS(t.NoForm,@noForm)<=0,'1','0')
+            WHERE i.NoForm=@noForm AND t.TipeForm='DN'
             """);
         await work.Run("""
             UPDATE tbreturbeli t JOIN tblunasbeli_item i ON i.NoRetur=t.NoForm
@@ -259,12 +272,12 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
         Require(draft.NoForm.Length <= 30, "No Form terlalu panjang.");
         var items = draft.Items.Where(i => i.Bayar != 0 || i.Diskon != 0).ToList();
         Require(items.Count > 0, "Pelunasan belum diisi.");
-        Require(items.All(i => i.Tipe is "FB" or "RB"), "Jenis baris tidak dikenal.");
+        Require(items.All(i => i.Tipe is "FB" or "RB" or "DN"), "Jenis baris tidak dikenal.");
         Require(items.All(i => i.Tipe == "FB" ? i.Bayar >= 0 && i.Diskon >= 0 : i.Bayar <= 0 && i.Diskon == 0),
-            "Faktur diisi positif, retur diisi minus tanpa diskon.");
+            "Faktur diisi positif, retur dan Debit Note diisi minus tanpa diskon.");
         var total = items.Sum(i => i.Bayar);
         var discount = items.Sum(i => i.Diskon);
-        Require(total >= 0, "Retur lebih besar dari faktur yang dibayar.");
+        Require(total >= 0, "Retur / Debit Note lebih besar dari faktur yang dibayar.");
         var overDiscount = items.Any(i => i.Diskon > i.Bayar && i.Tipe == "FB");
         Require(!overDiscount || approver is not null,
             "Diskon lebih besar dari jumlah bayar; perlu password user yang berhak memeriksa pelunasan.");
@@ -309,7 +322,7 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
         var bills = new List<(OpenBill Bill, decimal Bayar, decimal Diskon)>();
         foreach (var item in items)
         {
-            var table = item.Tipe == "FB" ? "tbfakturbeli" : "tbreturbeli";
+            var table = item.Tipe == "RB" ? "tbreturbeli" : "tbfakturbeli";
             await work.Row($"SELECT NoForm FROM {table} WHERE NoForm=@faktur FOR UPDATE", new() { ["faktur"] = item.NoFaktur });
             var row = await work.Row(BillSql + " WHERE x.NoForm=@faktur AND x.Tipe=@tipe",
                 new() { ["pemasok"] = draft.KodePemasok, ["faktur"] = item.NoFaktur, ["tipe"] = item.Tipe, ["kecuali"] = values["kecuali"] })
@@ -319,7 +332,7 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
             var currentDue = bill.Sisa;
             if (stored.TryGetValue(bill.NoFaktur, out var due))
             {
-                var paidByOthers = Number((await work.Row($"SELECT {item.Tipe}_JUMLUNAS(@faktur,@kecuali) Jumlah",
+                var paidByOthers = Number((await work.Row($"SELECT {(item.Tipe == "RB" ? "RB" : "FB")}_JUMLUNAS(@faktur,@kecuali) Jumlah",
                     new() { ["faktur"] = bill.NoFaktur, ["kecuali"] = values["kecuali"] }))!["Jumlah"]);
                 Require(paidByOthers != 0 || due == bill.Sisa, $"Sisa hutang {bill.NoFaktur} tidak sesuai lagi; ubah lewat TokoPro lama.");
                 bill = bill with { Sisa = due };
@@ -370,7 +383,7 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
                 """, new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = ++number, ["tipe"] = bill.Tipe,
-                    ["faktur"] = bill.Tipe == "FB" ? bill.NoFaktur : null, ["retur"] = bill.Tipe == "RB" ? bill.NoFaktur : null,
+                    ["faktur"] = bill.Tipe != "RB" ? bill.NoFaktur : null, ["retur"] = bill.Tipe == "RB" ? bill.NoFaktur : null,
                     ["sisa"] = bill.Sisa, ["bayar"] = bayar, ["potongan"] = potongan,
                 });
         }
@@ -379,6 +392,11 @@ public sealed class LegacyMySqlPaymentWriter(string connectionString)
             UPDATE tbfakturbeli t JOIN tblunasbeli_item i ON i.NoFaktur=t.NoForm
             SET t.bLunas=IF(t.TotalNET-t.JumlahVia1-t.JumlahVia2-FB_JUMLUNAS(t.NoForm,'')<=0,'1','0')
             WHERE i.NoForm=@noForm AND t.TipeForm='FB'
+            """, values);
+        await work.Run("""
+            UPDATE tbfakturbeli t JOIN tblunasbeli_item i ON i.NoFaktur=t.NoForm
+            SET t.bLunas=IF(t.TotalNET-t.JumlahVia1-t.JumlahVia2+FB_JUMLUNAS(t.NoForm,'')<=0,'1','0')
+            WHERE i.NoForm=@noForm AND t.TipeForm='DN'
             """, values);
         await work.Run("""
             UPDATE tbreturbeli t JOIN tblunasbeli_item i ON i.NoRetur=t.NoForm
