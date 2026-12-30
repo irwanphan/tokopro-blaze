@@ -96,8 +96,11 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlOpeningStockWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
-    new LegacyMySqlUserAdmin(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+{
+    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+    return new LegacyMySqlUserAdmin(LegacyConnection.Resolve(configuration) ?? "", LegacyPasswordCipher.Create(
+        configuration["TOKOPRO_PASSWD_PASSPHRASE"], configuration["TOKOPRO_PASSWD_SALT"], configuration["TOKOPRO_PASSWD_IV"]));
+});
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlDebitNoteWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
