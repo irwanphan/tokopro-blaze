@@ -2,7 +2,7 @@
 
 Menu mengikuti desktop (grup Aset Tetap): Daftar Aset Tetap, Perolehan Aset, Pelepasan Aset, Daftar Penyusutan, Detail Penyusutan. Desktop tidak punya master kelompok atau lokasi aset; "Kelompok" adalah nama akun aset.
 
-## Yang ada (hanya baca)
+## Yang ada
 
 - **Daftar Aset Tetap** `/aset/daftar`: aset dengan tanggal perolehan sampai tanggal yang dipilih; nilai buku = nilai pengakuan dikurangi penyusutan sampai tanggal itu, 0 kalau sudah dilepas.
 - **Daftar Penyusutan** `/aset/penyusutan`: semua penyusutan pada satu bulan. Query desktop tersimpan terenkripsi (`Daf_Susut.qry`), jadi query di web ditulis sendiri berdasar kolom laporannya.
@@ -10,6 +10,20 @@ Menu mengikuti desktop (grup Aset Tetap): Daftar Aset Tetap, Perolehan Aset, Pel
 
 Diuji terhadap SQL langsung pada `dbnjalocal_baru`: 62 aset, total nilai pengakuan dan nilai buku per 30/12/2026, serta 28 penyusutan Desember 2026 sama. Belum dibandingkan dengan layar desktop.
 
+## Perolehan Aset
+
+`/aset/perolehan`: simpan aset baru (data aset, jadwal penyusutan, jurnal `TA/kode` dan `SA/kode/nnn`, log) dan hapus. Jadwal (`AssetSchedule.cs`) adalah terjemahan `fDEPR`; jurnal mengikuti `clsKSP.PostingGL("TA")` untuk pembayaran kas/bank dan hutang.
+
+Diuji pada `dbnjalocal_baru`:
+- Jadwal hasil hitung ulang 62 aset yang ada sama sampai per baris.
+- `TEST ASSET` (dibuat desktop; saldo menurun, ada nilai sisa, belum dibayar) dibuat ulang lewat web: aset, jadwal, jurnal sama persis, log setara.
+- 062, 061, 0060, 0059 dihapus lalu dibuat ulang: sama, kecuali `T_bLunas` 0059 (data lama 0 walau sudah dibayar penuh; web menulis 1 sesuai rumus source).
+- Simpan dan hapus lewat form di browser.
+
+Belum didukung (ditolak atau tidak ada isiannya): ubah, pajak dan faktur pajak, mata uang asing, giro/DP/overpay, kembalian, retribusi, cabang. Kode aset tidak boleh memakai `/`.
+
+Posting tahunan belum dibandingkan dengan desktop (tidak ada contohnya di data).
+
 ## Belum ada
 
-Perolehan Aset, Pelepasan Aset (keduanya membuat jadwal penyusutan dan jurnal), Aset Awal, cetak daftar.
+Pelepasan Aset, Aset Awal, cetak daftar.
