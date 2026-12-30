@@ -12,7 +12,7 @@ meniru `frmLunasBeli.vb`.
 
 ## Belum didukung (lewat TokoPro lama)
 
-Debet note, aset, giro, servis pemasok, biaya-biaya, dua akun, kembalian, lebih bayar, uang muka, diskon persen dan
+Aset, giro, servis pemasok, biaya-biaya, dua akun, kembalian, lebih bayar, uang muka, diskon persen dan
 diskon pelunasan cepat, valuta asing, cabang/prefix. Retur yang sudah dipasangkan di faktur (`tbfbdn`) tidak ditawarkan.
 
 ## Yang ditulis
@@ -33,3 +33,5 @@ retur): semua tabel sama, beda hanya jam dan nama komputer di `tblog`.
 Ubah (`LB/26/12/000001` jadi 1.500.000 tanpa diskon) dan simpan lalu hapus (`LB/26/12/000002`) juga sudah
 dibandingkan, hasilnya sama.
 **Belum dibandingkan: pembayaran nol (retur menutup seluruh faktur) dan diskon lebih besar dari bayar.**
+
+Debit Note pemasok tampil sebagai baris minus (TipeForm `DN`), sama seperti retur; lihat docs/debit-note.md.
