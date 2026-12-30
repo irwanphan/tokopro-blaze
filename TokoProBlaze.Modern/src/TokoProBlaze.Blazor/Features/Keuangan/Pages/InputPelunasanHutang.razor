@@ -10,7 +10,7 @@
     <div>
         <a href="keuangan/pelunasan-hutang" class="text-sm text-sky-700">← Daftar pelunasan</a>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Faktur dan retur satu pemasok, dibayar lewat satu akun kas atau bank. Retur bernilai minus dan mengurangi yang dibayar. Diskon diisi nominalnya. Diskon persen, giro, debet note, aset, uang muka dan lebih bayar masih lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Faktur, retur, dan Debit Note satu pemasok, dibayar lewat satu akun kas atau bank. Retur dan Debit Note bernilai minus dan mengurangi yang dibayar. Diskon diisi nominalnya. Diskon persen, giro, aset, uang muka dan lebih bayar masih lewat TokoPro lama.</p>
     </div>
 
     @if (saved is not null)
@@ -89,7 +89,7 @@
                         @foreach (var row in rows)
                         {
                             var number = row.Bill.NoFaktur;
-                            var isReturn = row.Bill.Tipe == "RB";
+                            var isReturn = row.Bill.Tipe != "FB";
                             <tr @key="number" class="border-t border-slate-100">
                                 <td class="py-1">
                                     <input type="checkbox" aria-label="Lunasi @number" checked="@(row.Settled)"
@@ -98,7 +98,7 @@
                                 </td>
                                 <td>
                                     @number
-                                    <div class="text-xs text-slate-500">@(isReturn ? "Retur " : "")@row.Bill.NotaPemasok</div>
+                                    <div class="text-xs text-slate-500">@(row.Bill.Tipe switch { "RB" => "Retur ", "DN" => "Debit Note ", _ => "" })@row.Bill.NotaPemasok</div>
                                     @if (row.Bill.Halangan is not null)
                                     {
                                         <div class="whitespace-normal text-xs text-amber-700">@row.Bill.Halangan</div>
@@ -185,7 +185,7 @@
         public OpenBill Bill { get; } = bill;
         public decimal Bayar { get; set; }
         public decimal Diskon { get; set; }
-        public bool Settled => Bill.Tipe == "RB" ? Bayar <= Bill.Sisa : Bayar + Diskon >= Bill.Sisa;
+        public bool Settled => Bill.Tipe != "FB" ? Bayar <= Bill.Sisa : Bayar + Diskon >= Bill.Sisa;
     }
 
     [SupplyParameterFromQuery] private string? No { get; set; }
@@ -216,7 +216,7 @@
     {
         var due = row.Bill.Sisa;
         if (!settled) (row.Bayar, row.Diskon) = (0, 0);
-        else if (row.Bill.Tipe == "RB") row.Bayar = due;
+        else if (row.Bill.Tipe != "FB") row.Bayar = due;
         else if (row.Bayar != 0) row.Diskon = Math.Max(due - row.Bayar, 0);
         else if (row.Diskon != 0) row.Bayar = Math.Max(due - row.Diskon, 0);
         else row.Bayar = due;
