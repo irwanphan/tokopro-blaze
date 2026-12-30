@@ -34,6 +34,13 @@ public static class AssetEndpoints
             Guarded(() => writer.SaveDisposalAsync(draft, http.UserId(), "BLAZE-WEB", cancellationToken)));
         assets.MapDelete("/disposal", (string kode, HttpContext http, LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
             Guarded(() => writer.DeleteDisposalAsync(kode, http.UserId(), "BLAZE-WEB", cancellationToken)));
+
+        assets.MapGet("/opening", async (LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
+            Results.Ok(await writer.OpeningListAsync(cancellationToken)));
+        assets.MapPost("/opening", (string? asal, OpeningAssetDraft draft, HttpContext http, LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
+            Guarded(() => writer.SaveOpeningAsync(draft, asal ?? "", http.UserId(), "BLAZE-WEB", cancellationToken)));
+        assets.MapDelete("/opening", (string kode, HttpContext http, LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
+            Guarded(() => writer.DeleteOpeningAsync(kode, http.UserId(), "BLAZE-WEB", cancellationToken)));
     }
 
     private static async Task<IResult> Guarded(Func<Task> action)
