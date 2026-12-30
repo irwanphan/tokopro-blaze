@@ -13,4 +13,4 @@ Meniru `frmInfoPerusahaan.vb`. Menu: ikon perisai > Info Perusahaan (`/pengatura
 - Desktop mengirim alamat dan telepon ke layanan luar (`csbiz.id`) kalau B2B TokoPro aktif. TokoProBlaze tidak mengirim apa pun.
 
 ## Status uji (30/12/2026, `dbnjalocal_baru`)
-Simpan tanpa ubah, ubah lalu kembalikan (identik), penolakan, simpan dari browser. **Belum dibandingkan dengan desktop.**
+Simpan tanpa ubah, ubah lalu kembalikan (identik), penolakan, simpan dari browser. Dibandingkan dengan desktop (30/12/2026 22:44, Fax = 123): semua kolom, `tbmru`, dan isi log sama.

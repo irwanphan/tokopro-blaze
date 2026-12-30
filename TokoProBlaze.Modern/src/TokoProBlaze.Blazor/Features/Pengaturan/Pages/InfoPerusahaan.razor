@@ -22,7 +22,7 @@
     {
         <p class="text-sm font-semibold text-slate-700">Umum</p>
         @Field("NamaPerusahaan", "Nama Perusahaan")
-        @Field("AlamatPerusahaan", "Alamat")
+        @Area("AlamatPerusahaan", "Alamat")
         @Field("KotaPerusahaan", "Kota")
         @Field("TelpPerusahaan", "Telp / No Hp")
         @Field("FaxPerusahaan", "Fax")
@@ -33,7 +33,7 @@
         {
             <p class="pt-2 text-sm font-semibold text-slate-700">Pajak</p>
             @Field("NamaPajak", "Nama")
-            @Field("AlamatPajak", "Alamat")
+            @Area("AlamatPajak", "Alamat")
             @Field("NPWP", "NPWP", 21)
             @Field("IDTKU", "ID TKU", 15)
             @Field("TglPKP", "Tgl Pengukuhan PKP", 10, "date")
@@ -89,6 +89,12 @@
 
         busy = false;
     }
+
+    private RenderFragment Area(string key, string label) => @<label class="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-2 text-sm">
+        <span class="pt-1 text-slate-700">@label</span>
+        <textarea rows="3" class="w-full rounded-md border border-slate-300 bg-white px-2 py-1" value="@values[key]" maxlength="255" disabled="@busy"
+                  @onchange="e => { values[key] = e.Value?.ToString()?.Trim() ?? string.Empty; notice = null; }"></textarea>
+    </label>;
 
     private RenderFragment Field(string key, string label, int max = 255, string type = "text") => @<label class="grid grid-cols-[15rem_minmax(0,1fr)] items-center gap-2 text-sm">
         <span class="text-slate-700">@label</span>
