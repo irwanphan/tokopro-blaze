@@ -1,0 +1,247 @@
+@page "/saldo-awal/aset"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Aset.Models
+@using TokoProBlaze.Blazor.Features.Aset.Services
+@using TokoProBlaze.Blazor.Features.Keuangan.Models
+@inject AssetApiClient Assets
+
+<PageTitle>Aset Awal</PageTitle>
+
+<section class="max-w-5xl space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Aset Awal</h1>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+
+    @if (data is not null)
+    {
+        <p class="text-slate-600">Aset yang sudah dimiliki sebelum Starting Period @data.AwalPeriode.ToString("dd/MM/yyyy"). Menyimpan menyusun ulang jurnal saldo awal.</p>
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table class="w-full">
+                <thead class="bg-slate-50 text-left">
+                    <tr><th class="p-1.5">Kode</th><th class="p-1.5">Nama</th><th class="p-1.5">Tgl Ref</th><th class="p-1.5 text-right">Nilai Pengakuan</th><th class="p-1.5 text-right">Susut s/d awal</th><th class="p-1.5 text-right">Saldo Hutang</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in data.Rows)
+                    {
+                        <tr class="cursor-pointer border-t border-slate-100 hover:bg-sky-50 @(row.Draft.Kode == original ? "bg-sky-50" : "")" @onclick="() => Edit(row)">
+                            <td class="p-1.5">@row.Draft.Kode</td><td class="p-1.5">@row.Draft.Nama</td><td class="p-1.5">@row.Draft.TglPerolehan.ToString("dd/MM/yyyy")</td>
+                            <td class="p-1.5 text-right tabular-nums">@Money(row.Draft.NilaiPengakuan)</td>
+                            <td class="p-1.5 text-right tabular-nums">@Money(row.Penyusutan)</td>
+                            <td class="p-1.5 text-right tabular-nums">@Money(row.Draft.HargaBeli)</td>
+                        </tr>
+                    }
+                    @if (data.Rows.Count == 0)
+                    {
+                        <tr><td class="p-3 text-slate-500" colspan="6">Belum ada aset awal.</td></tr>
+                    }
+                    else
+                    {
+                        <tr class="border-t border-slate-300 font-semibold">
+                            <td class="p-1.5" colspan="3">@data.Rows.Count aset</td>
+                            <td class="p-1.5 text-right tabular-nums">@Money(data.Rows.Sum(r => r.Draft.NilaiPengakuan))</td>
+                            <td class="p-1.5 text-right tabular-nums">@Money(data.Rows.Sum(r => r.Penyusutan))</td>
+                            <td class="p-1.5 text-right tabular-nums">@Money(data.Rows.Sum(r => r.Draft.HargaBeli))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold">@(original == "" ? "Aset awal baru" : $"Ubah {original}")</h2>
+            @if (original != "")
+            {
+                <button class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="New">Baru</button>
+            }
+        </div>
+        <fieldset disabled="@(locked != "")" class="grid gap-3 md:grid-cols-2">
+            <div class="space-y-2">
+                <label class="block">Kode <input class="@Box" @bind="kode" /></label>
+                <label class="block">Nama <input class="@Box" @bind="nama" /></label>
+                <div class="grid grid-cols-2 gap-2">
+                    <label>Jenis <input class="@Box" @bind="jenis" /></label>
+                    <label>Merk <input class="@Box" @bind="merk" /></label>
+                    <label>Tipe <input class="@Box" @bind="tipe" /></label>
+                    <label>SN <input class="@Box" @bind="sn" /></label>
+                    <label>Operator <input class="@Box" @bind="operatorAset" /></label>
+                </div>
+                <label class="block">No Ref <input class="@Box" @bind="noRef" /></label>
+                <label class="block">Tgl Ref <input type="date" class="@Box" @bind="tgl" /></label>
+                <label class="block">Pemasok @Select(data.Pemasok, pemasok, v => pemasok = v)</label>
+                <label class="block">Nilai Pengakuan <input type="number" class="@Box text-right" @bind="nilai" /></label>
+                <label class="block">Saldo Hutang <input type="number" class="@Box text-right" @bind="harga" /></label>
+                <label class="block">Catatan <input class="@Box" @bind="catatan" /></label>
+            </div>
+            <div class="space-y-2">
+                <label class="block">Akun Aset @Select(data.Akun, akunAset, v => akunAset = v)</label>
+                <label class="block">Akun Akumulasi Penyusutan @Select(data.Akun, akunAkumulasi, v => akunAkumulasi = v)</label>
+                <label class="block">Akun Biaya Penyusutan @Select(data.Akun, akunBiaya, v => akunBiaya = v)</label>
+                <label class="block">Metode Penyusutan
+                    <select class="@Box" @bind="metode">
+                        <option value="GL">Garis Lurus</option>
+                        <option value="ST">Saldo Menurun</option>
+                        <option value="TP">Tanpa Penyusutan</option>
+                    </select>
+                </label>
+                @if (metode != "TP")
+                {
+                    <div class="grid grid-cols-2 gap-2">
+                        <label>Masa Pakai (tahun) <input type="number" min="1" max="100" class="@Box text-right" @bind="masa" /></label>
+                        <label>Posting
+                            <select class="@Box" @bind="posting"><option value="B">Per Bulan</option><option value="T">Per Tahun</option></select>
+                        </label>
+                        <label>Per Tanggal
+                            <select class="@Box" @bind="tanggal">
+                                @for (var day = 1; day <= 31; day++)
+                                {
+                                    <option value="@day">@day</option>
+                                }
+                                <option value="32">Akhir Bulan</option>
+                            </select>
+                        </label>
+                        @if (posting == "T")
+                        {
+                            <label>Bulan
+                                <select class="@Box" @bind="bulan">
+                                    @for (var month = 1; month <= 12; month++)
+                                    {
+                                        <option value="@month">@Id.DateTimeFormat.GetMonthName(month)</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                        <label>Mulai
+                            <select class="@Box" @bind="mulaiBerikutnya">
+                                <option value="false">@(posting == "T" ? "Tahun perolehan" : "Bulan perolehan")</option>
+                                <option value="true">@(posting == "T" ? "Tahun berikutnya" : "Bulan berikutnya")</option>
+                            </select>
+                        </label>
+                        <label>Perkiraan Nilai Sisa
+                            <select class="@Box" @bind="adaSisa"><option value="false">habis (nol)</option><option value="true">ada</option></select>
+                        </label>
+                        @if (adaSisa)
+                        {
+                            <label>Sebesar <input type="number" class="@Box text-right" @bind="sisa" /></label>
+                        }
+                    </div>
+                }
+            </div>
+        </fieldset>
+
+        @if (locked != "")
+        {
+            <p class="text-slate-600">@locked</p>
+        }
+        else if (confirming)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3">
+                <span>Hapus aset awal @original?</span>
+                <button class="rounded-lg bg-rose-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Delete">Ya, hapus</button>
+                <button class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="() => confirming = false">Batal</button>
+            </div>
+        }
+        else
+        {
+            <div class="flex gap-2">
+                <button class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50" disabled="@busy" @onclick="Save">Simpan</button>
+                @if (original != "")
+                {
+                    <button class="rounded-lg border border-rose-600 px-4 py-2 text-rose-700" @onclick="() => confirming = true">Hapus</button>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Box = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 disabled:bg-slate-50";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    private OpeningAssetList? data;
+    private string original = "", locked = "", kode = "", nama = "", noRef = "", pemasok = "", catatan = "", akunAset = "", akunAkumulasi = "", akunBiaya = "";
+    private string metode = "GL", posting = "B", jenis = "", merk = "", tipe = "", sn = "", operatorAset = "";
+    private int masa = 4, tanggal = 32, bulan = 12;
+    private bool mulaiBerikutnya, adaSisa, busy, confirming;
+    private decimal nilai, harga, sisa;
+    private DateTime tgl;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            data = await Assets.OpeningAsync();
+            New();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void New()
+    {
+        (original, locked, confirming, error) = ("", "", false, null);
+        (kode, nama, noRef, pemasok, catatan, akunAset, akunAkumulasi, akunBiaya) = ("", "", "", "", "", "", "", "");
+        (metode, posting, masa, tanggal, bulan, mulaiBerikutnya, adaSisa) = ("GL", "B", 4, 32, 12, false, false);
+        (nilai, harga, sisa) = (0, 0, 0);
+        (jenis, merk, tipe, sn, operatorAset) = ("", "", "", "", "");
+        tgl = data!.AwalPeriode.AddDays(-1);
+    }
+
+    private void Edit(OpeningAsset row)
+    {
+        var d = row.Draft;
+        (original, locked, confirming, error) = (d.Kode, row.Terkunci, false, null);
+        (kode, nama, noRef, pemasok, catatan, akunAset, akunAkumulasi, akunBiaya) = (d.Kode, d.Nama, d.NoRef, d.KodePemasok, d.Catatan, d.KodeAkunAset, d.KodeAkunAkumulasi, d.KodeAkunBiaya);
+        (jenis, merk, tipe, sn, operatorAset) = (d.Jenis, d.Merk, d.Tipe, d.SN, d.Operator);
+        (metode, posting, masa, tanggal, bulan, mulaiBerikutnya, adaSisa) = (d.Metode, d.Posting == "T" ? "T" : "B", d.MasaPakai, d.Tanggal, d.Bulan == 0 ? 12 : d.Bulan, d.MulaiBerikutnya, d.AdaNilaiSisa && d.Metode != "TP");
+        (nilai, harga, sisa, tgl) = (Plain(d.NilaiPengakuan), Plain(d.HargaBeli), Plain(d.NilaiSisa), d.TglPerolehan);
+    }
+
+    private static string Money(decimal value) => value.ToString("N0", Id);
+
+    // Buang nol di belakang koma dari kolom decimal(24,8).
+    private static decimal Plain(decimal value) => value / 1.000000000000000000000000000000000m;
+
+    private RenderFragment Select(List<CashAccount> accounts, string value, Action<string> set) => @<select class="@Box" value="@value" @onchange="e => set(e.Value?.ToString() ?? string.Empty)">
+        <option value="">- pilih -</option>
+        @foreach (var account in accounts)
+        {
+            <option value="@account.Kode" selected="@(account.Kode == value)">@account.Kode - @account.Nama</option>
+        }
+    </select>;
+
+    private async Task Save() => await Run(() => Assets.SaveOpeningAsync(
+        new OpeningAssetDraft(kode, nama, metode, masa, posting, tanggal, bulan, mulaiBerikutnya, adaSisa, sisa, akunAset, akunAkumulasi, akunBiaya, noRef, tgl, pemasok, harga, nilai, catatan, jenis, merk, tipe, sn, operatorAset),
+        original));
+
+    private async Task Delete() => await Run(() => Assets.DeleteOpeningAsync(original));
+
+    private async Task Run(Func<Task<string?>> action)
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            var problem = await action();
+            if (problem is null)
+            {
+                await Load();
+            }
+            else
+            {
+                (error, confirming) = (problem, false);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak bisa menyimpan: {ex.Message}";
+        }
+        busy = false;
+    }
+}
