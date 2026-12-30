@@ -159,6 +159,9 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlGoodsReceiptWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlWaybillWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlDeliveryWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -240,6 +243,7 @@ api.MapSalesOrders();
 api.MapPurchaseOrders();
 api.MapGoodsReceipts();
 api.MapDeliveries();
+api.MapWaybills();
 api.MapTransfers();
 api.MapAdjustments();
 api.MapOpnames();
