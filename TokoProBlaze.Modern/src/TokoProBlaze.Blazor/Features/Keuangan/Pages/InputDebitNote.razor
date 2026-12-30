@@ -1,0 +1,224 @@
+@page "/keuangan/debit-note/baru"
+@page "/keuangan/debit-note/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject DebitNoteApiClient DebitNotes
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        @if (locked is not null)
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">@locked</div>
+        }
+
+        <div class="max-w-3xl space-y-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <label class="@Row">No Form <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" /></label>
+            <label class="@Row">Tgl Form <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" /></label>
+            <label class="@Row">Pemasok
+                <input class="@Field" list="pemasok" placeholder="Ketik kode atau nama" @bind="supplier" @bind:event="oninput" />
+            </label>
+            <datalist id="pemasok">
+                @foreach (var item in options.Pemasok)
+                {
+                    <option value="@item.Kode">@item.Nama</option>
+                }
+            </datalist>
+            <div class="@Row"><span></span><span class="text-slate-600">@(options.Pemasok.FirstOrDefault(p => p.Kode == supplier)?.Nama ?? "-")</span></div>
+            <div class="@Row"><span>Posting ke akun</span><span>@Account</span></div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full [&_td]:px-1 [&_th]:px-1">
+                    <thead>
+                        <tr class="text-left text-slate-500">
+                            <th>Kode</th>
+                            <th>Nama</th>
+                            <th class="text-right">Qty</th>
+                            <th>Satuan</th>
+                            <th class="text-right">Hrg Satuan</th>
+                            <th class="text-right">Jumlah Hrg</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in lines)
+                        {
+                            var product = Product(line.Kode);
+                            <tr @key="line" class="border-t border-slate-100">
+                                <td class="py-1">
+                                    <select class="@Field w-32" aria-label="Kode" value="@line.Kode" @onchange="e => line.Kode = e.Value?.ToString() ?? string.Empty">
+                                        <option value="">Pilih</option>
+                                        @foreach (var item in options.Barang)
+                                        {
+                                            <option value="@item.Kode">@item.Kode</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td>@product?.Nama</td>
+                                <td class="text-right"><input type="number" min="0" step="any" aria-label="Qty" class="@Field w-20 text-right" value="@Plain(line.Qty)" @onchange="e => line.Qty = Parse(e)" /></td>
+                                <td>@product?.Satuan</td>
+                                <td class="text-right"><input type="number" min="0" step="any" aria-label="Harga satuan" class="@Field w-32 text-right" value="@Plain(line.Harga)" @onchange="e => line.Harga = Parse(e)" /></td>
+                                <td class="text-right tabular-nums">@Money(line.Qty * line.Harga)</td>
+                                <td class="text-right">
+                                    <button type="button" class="text-rose-700 disabled:opacity-40" aria-label="Hapus baris" disabled="@(lines.Count == 1)" @onclick="() => lines.Remove(line)">✕</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" class="text-sky-700" @onclick="() => lines.Add(new Line())">+ Baris</button>
+
+            <label class="@Row">Catatan <input class="@Field" maxlength="255" @bind="remark" /></label>
+            <div class="@Row font-semibold"><span>Total NET</span><span class="text-right tabular-nums">@Money(lines.Sum(l => l.Qty * l.Harga))</span></div>
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex max-w-3xl flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@(saving || locked is not null)" @onclick="Save">Simpan</button>
+            <a href="@Route" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing && locked is null)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus @noForm beserta jurnalnya? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Route = "keuangan/debit-note";
+    private const string Row = "grid items-center gap-1 sm:grid-cols-[10rem_1fr]";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Debit Note {noForm}" : "Debit Note Baru";
+
+    private sealed class Line
+    {
+        public string Kode { get; set; } = "";
+        public decimal Qty { get; set; } = 1;
+        public decimal Harga { get; set; }
+    }
+
+    private string loadedUri = "";
+    private DebitNoteOptions? options;
+    private string noForm = "", supplier = "", remark = "";
+    private List<Line> lines = [];
+    private DateTime date = DateTime.Today;
+    private bool saving, confirmDelete;
+    private int? versi;
+    private string? problem, loadError, locked;
+
+    private DebitNoteProduct? Product(string kode) => options?.Barang.FirstOrDefault(p => p.Kode == kode);
+    private string Account => lines.Select(l => Product(l.Kode)).FirstOrDefault(p => p is not null) is { } p ? $"{p.KodeAkun} - {p.NamaAkun}" : "-";
+    private static string Plain(decimal value) => value == 0 ? "" : value.ToString("0.######", Invariant);
+    private static string Money(decimal value) => value.ToString("#,##0.##", System.Globalization.CultureInfo.GetCultureInfo("id-ID"));
+    private static decimal Parse(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedUri == Nav.Uri) return;
+        loadedUri = Nav.Uri;
+        options = null;
+        (noForm, supplier, remark) = ("", "", "");
+        (lines, date, saving, confirmDelete) = ([], DateTime.Today, false, false);
+        (versi, problem, loadError, locked) = (null, null, null, null);
+        try
+        {
+            var loaded = await DebitNotes.OptionsAsync();
+            if (Editing)
+            {
+                var (stored, error) = await DebitNotes.LoadAsync(No ?? "");
+                if (stored is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var d = stored.Draft;
+                versi = stored.Versi;
+                (noForm, date, supplier, remark) = (d.NoForm, d.TglForm, d.KodePemasok, d.Catatan);
+                lines = d.Items.Select(i => new Line { Kode = i.KodeBarang, Qty = i.Qty, Harga = i.Harga }).ToList();
+                // Barang di luar daftar (stok atau nonaktif) tetap tampil.
+                foreach (var line in lines.Where(l => loaded.Barang.All(p => p.Kode != l.Kode)))
+                {
+                    loaded.Barang.Add(new(line.Kode, line.Kode, "", "", ""));
+                }
+                locked = stored.Halangan;
+            }
+            else
+            {
+                noForm = await DebitNotes.NextNumberAsync(date);
+                // Kalau barangnya cuma satu (mis. CASHBACK), langsung terisi.
+                lines = [new Line { Kode = loaded.Barang.Count == 1 ? loaded.Barang[0].Kode : "" }];
+            }
+
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, System.Globalization.DateTimeStyles.None, out var value)) return;
+        var newMonth = value.Year != date.Year || value.Month != date.Month;
+        date = value;
+        if (!Editing && newMonth) noForm = await DebitNotes.NextNumberAsync(date);
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        try
+        {
+            problem = await DebitNotes.SaveAsync(new DebitNoteDraft(noForm, date, supplier, remark,
+                lines.Where(l => l.Kode != "").Select(l => new DebitNoteItem(l.Kode, l.Qty, l.Harga)).ToList()), versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo(Route);
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftarnya sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await DebitNotes.DeleteAsync(noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo(Route);
+    }
+}
