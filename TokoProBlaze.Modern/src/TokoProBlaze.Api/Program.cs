@@ -96,6 +96,9 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlOpeningStockWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPreferences(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
     return new LegacyMySqlUserAdmin(LegacyConnection.Resolve(configuration) ?? "", LegacyPasswordCipher.Create(
@@ -251,6 +254,7 @@ api.MapRefunds();
 api.MapCreditNotes();
 api.MapDebitNotes();
 api.MapUserAdmin();
+api.MapPreferences();
 api.MapAccounts();
 api.MapPriceList();
 api.MapCashBalance();
