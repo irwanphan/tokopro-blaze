@@ -211,6 +211,8 @@
             _activeTab = "keuangan";
         else if (path.Contains("/pajak/", StringComparison.Ordinal))
             _activeTab = "pajak";
+        else if (path.Contains("/aset/", StringComparison.Ordinal))
+            _activeTab = "aset";
         else if (path.Contains("/akuntansi/", StringComparison.Ordinal))
             _activeTab = "akuntansi";
         else if (path.Length == 0 || path == "/" || path.EndsWith("/not-found", StringComparison.Ordinal))
