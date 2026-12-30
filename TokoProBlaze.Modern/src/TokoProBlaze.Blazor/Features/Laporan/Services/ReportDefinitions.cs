@@ -51,8 +51,48 @@ public static class ReportDefinitions
     private static readonly ReportDefinition BuktiTitip = new("bukti-titip", "Bukti Penitipan Faktur",
         [.. DaftarTagihan.Fields, new("AlamatPelanggan", "Alamat pelanggan", false)], CollectionSample);
 
+    private static readonly ReportDefinition SuratJalan = new("surat-jalan", "Surat Jalan",
+        [
+            new("NamaPerusahaan", "Nama perusahaan", false),
+            new("AlamatPerusahaan", "Alamat perusahaan", false),
+            new("NoForm", "No. surat jalan", false),
+            new("TglForm", "Tanggal", false),
+            new("NamaPelanggan", "Pelanggan", false),
+            new("AlamatTujuan", "Alamat tujuan", false),
+            new("NamaJasaKirim", "Jasa kirim", false),
+            new("NoKB", "No. kendaraan", false),
+            new("TotalJenis", "Total", false),
+            new("Catatan", "Catatan", false),
+            new("DicetakOleh", "Dicetak oleh", false),
+            new("HariCetak", "Hari cetak", false),
+            new("WaktuCetak", "Waktu cetak", false),
+            new("NoItem", "No.", true),
+            new("NamaBarang", "Nama barang", true),
+            new("Qty", "Qty", true),
+            new("CatatanItem", "Keterangan", true),
+        ], WaybillSample);
+
     public static ReportDefinition? Find(string id) =>
-        new[] { FakturJual, FakturBeli, DaftarTagihan, BuktiTitip }.FirstOrDefault(d => d.Id == id);
+        new[] { FakturJual, FakturBeli, DaftarTagihan, BuktiTitip, SuratJalan }.FirstOrDefault(d => d.Id == id);
+
+    private static ReportData WaybillSample(int count) => new(
+        new Dictionary<string, string>
+        {
+            ["NamaPerusahaan"] = "Perusahaan Contoh",
+            ["AlamatPerusahaan"] = "Jl. Percobaan No. 1",
+            ["NoForm"] = "SJ/26/12/000001",
+            ["TglForm"] = "01/12/2026",
+            ["NamaPelanggan"] = "Pelanggan Contoh",
+            ["AlamatTujuan"] = "Jl. Percobaan No. 2",
+            ["NamaJasaKirim"] = "EXPRESS",
+            ["NoKB"] = "",
+            ["TotalJenis"] = $"{count} PCS ({count} jenis)",
+            ["Catatan"] = "",
+        },
+        Enumerable.Range(1, count).Select(i => new Dictionary<string, string>
+        {
+            ["NoItem"] = $"{i}", ["NamaBarang"] = $"Barang contoh {i}", ["Qty"] = "1 PCS", ["CatatanItem"] = "",
+        }).ToList());
 
     private static ReportData CollectionSample(int count)
     {
