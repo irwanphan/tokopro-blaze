@@ -1,0 +1,32 @@
+@page "/pengaturan/preferensi"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pengaturan.Models
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+
+<PageTitle>Preferensi</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">Preferensi</h1>
+    <p class="text-sm text-slate-600">Tab lain masih diatur dari TokoPro desktop.</p>
+
+    <div class="flex gap-2 text-sm">
+        @foreach (var name in new[] { "Setting Default", "Posting GL" })
+        {
+            <button type="button" class="@(tab == name ? "rounded-md bg-sky-700 px-3 py-1.5 text-white" : "rounded-md px-3 py-1.5 text-slate-700")"
+                    @onclick="() => tab = name">@name</button>
+        }
+    </div>
+
+    @if (tab == "Posting GL")
+    {
+        <PreferensiPostingGl />
+    }
+    else
+    {
+        <PreferensiDefault />
+    }
+</section>
+
+@code {
+    private string tab = "Setting Default";
+}
