@@ -1,0 +1,287 @@
+@page "/penjualan/surat-jalan/baru"
+@page "/penjualan/surat-jalan/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject WaybillApiClient Waybills
+@inject NavigationManager Nav
+
+<PageTitle>Surat Jalan</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h1 class="text-2xl font-semibold text-slate-900">Surat Jalan @(versi is null ? "baru" : "")</h1>
+        <div class="flex gap-2">
+            <a href="penjualan/surat-jalan" class="rounded-lg border border-slate-300 px-3 py-1.5">Daftar</a>
+            @if (versi is not null)
+            {
+                <a href="perancang/surat-jalan?no=@Uri.EscapeDataString(noForm)" class="rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700">Cetak</a>
+                <button class="rounded-lg border border-rose-600 px-3 py-1.5 text-rose-700" disabled="@busy" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+            <button class="rounded-lg bg-sky-700 px-4 py-1.5 text-white disabled:opacity-40" disabled="@(busy || options is null)" @onclick="Save">Simpan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+    @if (notice is not null)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">@notice</div>
+    }
+    @if (confirmDelete)
+    {
+        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+            <span>Anda ingin menghapus @noForm?</span>
+            <button class="rounded bg-rose-600 px-3 py-1 text-white" disabled="@busy" @onclick="Delete">Ya, hapus</button>
+            <button class="rounded border border-slate-300 bg-white px-3 py-1" @onclick="() => confirmDelete = false">Batal</button>
+        </div>
+    }
+
+    @if (options is not null)
+    {
+        <div class="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 md:grid-cols-2">
+            <div class="space-y-2">
+                <label class="block">No Form
+                    <input class="@Box" @bind="noForm" disabled="@(versi is not null)" maxlength="100" />
+                </label>
+                <label class="block">Tanggal
+                    <input type="date" class="@Box" value="@date.ToString("yyyy-MM-dd")" @onchange="DateChanged" />
+                </label>
+                <label class="block">Pelanggan
+                    <select class="@Box" value="@customer" @onchange="CustomerChanged">
+                        <option value="">(tanpa pelanggan)</option>
+                        @foreach (var c in options.Customers)
+                        {
+                            <option value="@c.Kode">@c.Nama (@c.Kode)</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <div class="space-y-2">
+                <label class="block">Alamat tujuan
+                    <textarea rows="3" class="@Box" @bind="address" maxlength="255"></textarea>
+                </label>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="block">Jasa kirim
+                        <select class="@Box" value="@courier" @onchange="CourierChanged">
+                            <option value=""></option>
+                            @foreach (var c in options.Couriers)
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="block">No. Kendaraan
+                        <input class="@Box" @bind="vehicle" maxlength="50" />
+                    </label>
+                </div>
+                <label class="block">Catatan
+                    <input class="@Box" @bind="note" maxlength="255" />
+                </label>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-white p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-semibold">Faktur dan pengiriman</h2>
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" checked="@imported" disabled="@busy" @onchange="ImportChanged" /> Impor Item
+                </label>
+            </div>
+            <div class="mt-2 max-h-48 overflow-auto">
+                <table class="w-full">
+                    <tbody>
+                        @foreach (var s in sources)
+                        {
+                            var key = new WaybillSourceRef(s.Tipe, s.NoForm);
+                            <tr class="border-t border-slate-100">
+                                <td class="w-8 py-1"><input type="checkbox" checked="@chosen.Contains(key)" @onchange="e => Choose(key, e.Value is true)" /></td>
+                                <td>@(s.Tipe == "FJ" ? "Faktur" : "Pengiriman")</td>
+                                <td>@s.NoForm</td>
+                                <td>@s.TglForm.ToString("dd/MM/yyyy")</td>
+                                <td>@s.Pelanggan</td>
+                                <td>@s.TotalJenis</td>
+                            </tr>
+                        }
+                        @if (sources.Count == 0)
+                        {
+                            <tr><td class="py-1 text-slate-500">Tidak ada faktur atau pengiriman 30 hari terakhir yang belum punya Surat Jalan.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-white p-3">
+            <table class="w-full">
+                <thead>
+                    <tr class="text-left text-slate-600">
+                        <th class="w-10">No.</th><th>Nama Barang</th><th class="w-48">Qty</th><th class="w-64">Keterangan</th><th class="w-10"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < lines.Count; i++)
+                    {
+                        var line = lines[i];
+                        var index = i;
+                        <tr @key="line">
+                            <td>@(index + 1)</td>
+                            <td class="pr-1"><input class="@Box" @bind="line.NamaBarang" maxlength="255" disabled="@Locked" /></td>
+                            <td class="pr-1"><input class="@Box" @bind="line.Qty" maxlength="50" disabled="@Locked" /></td>
+                            <td class="pr-1"><input class="@Box" @bind="line.Catatan" maxlength="255" /></td>
+                            <td>
+                                @if (!Locked)
+                                {
+                                    <button class="text-rose-600" title="Hapus baris" @onclick="() => lines.RemoveAt(index)">✕</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (!Locked)
+            {
+                <button class="mt-2 rounded border border-slate-300 px-3 py-1" @onclick="() => lines.Add(new WaybillLine())">+ Baris</button>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private const string Box = "mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1 disabled:bg-slate-100";
+
+    [SupplyParameterFromQuery(Name = "no")] public string? No { get; set; }
+
+    private WaybillOptions? options;
+    private List<WaybillSource> sources = [];
+    private readonly HashSet<WaybillSourceRef> chosen = [];
+    private List<WaybillLine> lines = [new()];
+    private string noForm = "", customer = "", address = "", courier = "", vehicle = "", note = "";
+    private string suggested = "";
+    private DateTime date = DateTime.Today;
+    private bool imported, busy, confirmDelete;
+    private string? versi, error, notice, loaded;
+
+    private bool Locked => imported && options?.BolehUbahImpor != true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = No ?? "";
+        if (loaded == key) return;
+        loaded = key;
+        try
+        {
+            options ??= await Waybills.OptionsAsync();
+            await Open();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task Open()
+    {
+        error = null;
+        confirmDelete = false;
+        chosen.Clear();
+        versi = null;
+        if (string.IsNullOrEmpty(No))
+        {
+            (customer, address, courier, vehicle, note, imported, date) = ("", "", "", "", "", false, DateTime.Today);
+            lines = [new()];
+            noForm = suggested = await Waybills.NextNumberAsync(date);
+            await LoadSources();
+            return;
+        }
+
+        var (item, message) = await Waybills.LoadAsync(No);
+        if (item is null)
+        {
+            error = message;
+            return;
+        }
+
+        var d = item.Draft;
+        (noForm, date, customer, address, courier, vehicle, note, imported) =
+            (d.NoForm, d.TglForm, d.KodePelanggan, d.Alamat, d.KodeJasaKirim, d.NoKB, d.Catatan, d.Impor);
+        lines = d.Lines.Count > 0 ? d.Lines : [new()];
+        chosen.UnionWith(d.Sources);
+        versi = item.Versi;
+        await LoadSources();
+    }
+
+    private async Task LoadSources()
+    {
+        var (items, message) = await Waybills.SourcesAsync(customer, versi is null ? "" : noForm, date);
+        sources = items ?? [];
+        error = message;
+        chosen.RemoveWhere(c => !sources.Any(s => s.Tipe == c.Tipe && s.NoForm == c.NoForm));
+    }
+
+    private async Task DateChanged(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), out var picked)) return;
+        date = picked;
+        // Nomor usulan mengikuti bulan tanggal; nomor yang diketik sendiri tidak diganti.
+        if (versi is null && noForm == suggested) noForm = suggested = await Waybills.NextNumberAsync(date);
+        await LoadSources();
+    }
+
+    private async Task CustomerChanged(ChangeEventArgs e)
+    {
+        customer = e.Value?.ToString() ?? "";
+        var picked = options!.Customers.FirstOrDefault(c => c.Kode == customer);
+        if (picked is not null) (address, courier, vehicle) = (picked.Alamat, picked.KodeJasaKirim, picked.KodeJasaKirim);
+        // Seperti desktop, ganti pelanggan membatalkan impor.
+        if (imported) (imported, lines) = (false, [new()]);
+        await LoadSources();
+    }
+
+    private void CourierChanged(ChangeEventArgs e) => courier = vehicle = e.Value?.ToString() ?? "";
+
+    private async Task Choose(WaybillSourceRef key, bool selected)
+    {
+        if (selected) chosen.Add(key);
+        else chosen.Remove(key);
+        if (imported) await Import();
+    }
+
+    private async Task ImportChanged(ChangeEventArgs e)
+    {
+        imported = e.Value is true;
+        if (imported) await Import();
+        else lines = [new()];
+    }
+
+    private async Task Import()
+    {
+        var (items, message) = await Waybills.RecapAsync([.. chosen]);
+        error = message;
+        lines = items ?? [];
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        notice = null;
+        var draft = new WaybillDraft(noForm.Trim(), date, customer, address, courier, vehicle, note, imported, [.. chosen], lines);
+        error = await Waybills.SaveAsync(draft, versi);
+        if (error is null)
+        {
+            if (versi is null) Nav.NavigateTo($"penjualan/surat-jalan/ubah?no={Uri.EscapeDataString(draft.NoForm)}");
+            else await Open();
+            notice = $"{draft.NoForm} tersimpan.";
+        }
+        busy = false;
+    }
+
+    private async Task Delete()
+    {
+        busy = true;
+        error = await Waybills.DeleteAsync(noForm, versi!);
+        busy = false;
+        confirmDelete = false;
+        if (error is null) Nav.NavigateTo("penjualan/surat-jalan");
+    }
+}
