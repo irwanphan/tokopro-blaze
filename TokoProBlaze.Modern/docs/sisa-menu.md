@@ -5,7 +5,7 @@ Dipetakan 30/12/2026 dari menu web, `zMENU.Designer.vb` (lebih tua dari build de
 ## A. Dipakai sehari-hari atau jaring pengaman
 | Kelompok | Menu |
 |---|---|
-| Penjualan | Surat Jalan, Sampel (fitur aktif), Promo Penjualan |
+| Penjualan | Sampel (fitur aktif), Promo Penjualan |
 | Daftar | Detail Pesanan Penjualan, Detail Pengiriman, Detail Retur Penjualan, Detail Penagihan |
 | Laporan | Aset Tetap, Laba Rugi Periodik, Neraca Lajur, Rekapan |
 | Posting & perbaikan | Cek Posting, Invalid Calc, Invalid Stok, Stok Minus, Repair Stok, Rekalkulasi HPP |
