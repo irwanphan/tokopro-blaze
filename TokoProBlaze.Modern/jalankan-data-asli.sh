@@ -25,6 +25,12 @@ database=$(from_env SERVER_DATABASE)
 user=$(from_env SERVER_USER)
 password=$(from_env SERVER_PASSWORD)
 
+# Kunci enkripsi password TokoPro (opsional), dipakai menu User & Hak Akses.
+for name in TOKOPRO_PASSWD_PASSPHRASE TOKOPRO_PASSWD_SALT TOKOPRO_PASSWD_IV; do
+  value=$(from_env "$name")
+  [ -z "$value" ] || export "$name=$value"
+done
+
 [ -n "$host" ] || read -rp "Server MySQL: " host
 [ -n "$database" ] || read -rp "Database: " database
 [ -n "$user" ] || read -rp "User MySQL: " user
