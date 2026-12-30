@@ -14,7 +14,7 @@ Menu **Keuangan → Credit Note** (`/keuangan/credit-note`), mengikuti `frmCredi
 - Belum didukung: barang stok, pajak, No Faktur, pembayaran langsung, mata uang asing, cabang, proyek, cetak.
 - Tidak bisa diubah atau dihapus kalau sudah dipotong di pelunasan, masuk daftar penagihan, atau dipakai faktur.
 - Dipotong lewat Pelunasan Piutang (web atau desktop), lihat input-pelunasan-piutang.md.
-- Debit Note belum dibuat (data toko tidak memakainya).
+- Debit Note (sisi pemasok): lihat docs/debit-note.md.
 
 ## Uji
 
