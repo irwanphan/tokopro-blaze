@@ -1,21 +1,12 @@
+@* Urutan mengikuti ribbon legacy (grup Aset Tetap); Perolehan dan Pelepasan belum dibuat. *@
 <div class="flex w-max min-w-full items-stretch">
-    <RibbonGroup Title="Master">
+    <RibbonGroup Title="Aset Tetap">
         <div class="flex gap-1">
-            <RibbonTileLink Text="Kelompok Aset" Icon="@RibbonIcons.Folder" />
-            <RibbonTileLink Text="Lokasi Aset" Icon="@RibbonIcons.Map" />
-            <RibbonTileLink Text="Data Aset" Icon="@RibbonIcons.Factory" />
-        </div>
-    </RibbonGroup>
-    <RibbonGroup Title="Transaksi">
-        <div class="flex gap-1">
-            <RibbonTileLink Text="Penyusutan" Icon="@RibbonIcons.Chart" />
-            <RibbonTileLink Text="Mutasi Aset" Icon="@RibbonIcons.Swap" />
-            <RibbonTileLink Text="Revaluasi" Icon="@RibbonIcons.Spark" />
-        </div>
-    </RibbonGroup>
-    <RibbonGroup Title="Laporan">
-        <div class="flex gap-1">
-            <RibbonTileLink Text="Daftar Aset" Icon="@RibbonIcons.List" />
+            <RibbonTileLink Text="Daftar Aset Tetap" Href="aset/daftar" Icon="@RibbonIcons.List" />
+            <RibbonTileLink Text="Perolehan Aset" Icon="@RibbonIcons.Factory" />
+            <RibbonTileLink Text="Pelepasan Aset" Icon="@RibbonIcons.Swap" />
+            <RibbonTileLink Text="Daftar Penyusutan" Href="aset/penyusutan" Icon="@RibbonIcons.Chart" />
+            <RibbonTileLink Text="Detail Penyusutan" Href="aset/penyusutan/detail" Icon="@RibbonIcons.Doc" />
         </div>
     </RibbonGroup>
 </div>
