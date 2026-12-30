@@ -8,6 +8,8 @@ Simpan, per barang yang diubah: stok `tbqty` dihitung ulang dari stok awal ditam
 
 Diuji pada `dbnjalocal_baru` dengan tutup buku dibuka sementara: simpan ulang 14 barang (jumlah stok dan jurnal saldo awal tidak berubah; yang berubah hanya harga+PPN di gudang lain dan tanggal kedaluwarsa), tambah barang berpajak PPN 12%, nolkan lagi, penolakan. Data dikembalikan sesudahnya.
 
-**Belum dibandingkan dengan simpanan desktop**, karena data uji punya 22 periode tertutup.
+Dibandingkan dengan desktop: penolakan simpan dan pesannya sama; pencarian `np005` menampilkan empat barang dan nilai yang sama. **Hasil simpan belum bisa dibandingkan**, karena data uji punya 22 periode tertutup.
+
+Baris merah = HPP tak diisi; tulisan dicoret = barang nonaktif.
 
 Belum didukung: nomor seri, batch number, cabang, mata uang asing, ubah tanggal kedaluwarsa. Rumus PPN mengikuti faktur di web (`harga × persen × faktor DPP`); source `fNilaiPajak` tidak tersedia.
