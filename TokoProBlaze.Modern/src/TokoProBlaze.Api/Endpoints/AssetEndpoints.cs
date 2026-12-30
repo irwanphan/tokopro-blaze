@@ -1,3 +1,4 @@
+using TokoProBlaze.Api.Auth;
 using TokoProBlaze.Infrastructure;
 
 namespace TokoProBlaze.Api.Endpoints;
@@ -15,5 +16,27 @@ public static class AssetEndpoints
                 : Results.Ok(await reader.MonthAsync(tahun, bulan, cancellationToken)));
         assets.MapGet("/detail", async (string kode, LegacyMySqlAssets reader, CancellationToken cancellationToken) =>
             await reader.DetailAsync(kode, cancellationToken) is { } detail ? Results.Ok(detail) : Results.NotFound());
+
+        assets.MapGet("/acquisition/options", async (LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
+            Results.Ok(await writer.OptionsAsync(cancellationToken)));
+        assets.MapGet("/acquisition", async (string kode, LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
+            await writer.ReadAsync(kode, cancellationToken) is { } stored ? Results.Ok(stored) : Results.NotFound());
+        assets.MapPost("/acquisition", (AcquisitionDraft draft, HttpContext http, LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
+            Guarded(() => writer.SaveNewAsync(draft, http.UserId(), "BLAZE-WEB", cancellationToken)));
+        assets.MapDelete("/acquisition", (string kode, HttpContext http, LegacyMySqlAssetWriter writer, CancellationToken cancellationToken) =>
+            Guarded(() => writer.DeleteAsync(kode, http.UserId(), "BLAZE-WEB", cancellationToken)));
+    }
+
+    private static async Task<IResult> Guarded(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            return Results.Ok();
+        }
+        catch (PurchaseRejectedException ex)
+        {
+            return Results.BadRequest(new { message = ex.Message });
+        }
     }
 }
