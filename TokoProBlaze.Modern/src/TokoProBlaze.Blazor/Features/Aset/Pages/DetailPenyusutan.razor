@@ -30,7 +30,8 @@
     @if (detail is not null)
     {
         <p class="text-sm"><b>@detail.Kode - @detail.Nama</b>; @detail.Uraian
-            <a class="ml-2 text-sky-700 underline" href="@($"aset/perolehan?kode={Uri.EscapeDataString(detail.Kode)}")">Lihat perolehan</a></p>
+            <a class="ml-2 text-sky-700 underline" href="@($"aset/perolehan?kode={Uri.EscapeDataString(detail.Kode)}")">Lihat perolehan</a>
+            <a class="ml-2 text-sky-700 underline" href="@($"aset/pelepasan?kode={Uri.EscapeDataString(detail.Kode)}")">Pelepasan</a></p>
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
                 <thead>
