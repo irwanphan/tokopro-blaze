@@ -6,7 +6,7 @@ namespace TokoProBlaze.Blazor.Features.Pengaturan.Services;
 public sealed class PreferenceApiClient(HttpClient httpClient)
 {
     private const string Api = "/api/preferences/posting";
-    private const string Defaults = "/api/preferences/defaults";
+    private const string Pages = "/api/preferences/page/";
     private sealed record ErrorResponse(string Message);
 
     public async Task<(PostingSettings? Item, string? Error)> LoadPostingAsync()
@@ -23,17 +23,17 @@ public sealed class PreferenceApiClient(HttpClient httpClient)
         return response.IsSuccessStatusCode ? null : await ErrorAsync(response);
     }
 
-    public async Task<(DefaultSettings? Item, string? Error)> LoadDefaultsAsync()
+    public async Task<(DefaultSettings? Item, string? Error)> LoadPageAsync(string page)
     {
-        using var response = await httpClient.GetAsync(Defaults);
+        using var response = await httpClient.GetAsync(Pages + page);
         return response.IsSuccessStatusCode
             ? (await response.Content.ReadFromJsonAsync<DefaultSettings>(), null)
             : (null, await ErrorAsync(response));
     }
 
-    public async Task<string?> SaveDefaultsAsync(PostingDraft draft)
+    public async Task<string?> SavePageAsync(string page, PostingDraft draft)
     {
-        using var response = await httpClient.PostAsJsonAsync(Defaults, draft);
+        using var response = await httpClient.PostAsJsonAsync(Pages + page, draft);
         return response.IsSuccessStatusCode ? null : await ErrorAsync(response);
     }
 
