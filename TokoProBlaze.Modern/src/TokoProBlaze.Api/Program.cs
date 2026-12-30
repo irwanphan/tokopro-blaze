@@ -81,6 +81,9 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlGiroWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlAssets(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCashBalance(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -218,6 +221,7 @@ api.MapWarehouseStock();
 api.MapReferenceData();
 api.MapCash();
 api.MapGiro();
+api.MapAssets();
 api.MapDownPayments();
 api.MapRefunds();
 api.MapCreditNotes();
