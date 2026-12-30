@@ -35,6 +35,13 @@ public sealed class AssetApiClient(HttpClient http)
 
     public async Task<string?> DeleteDisposalAsync(string kode) => await Problem(await http.DeleteAsync($"{Api}/disposal?kode={Uri.EscapeDataString(kode)}"));
 
+    public async Task<OpeningAssetList?> OpeningAsync() => await http.GetFromJsonAsync<OpeningAssetList>($"{Api}/opening");
+
+    public async Task<string?> SaveOpeningAsync(OpeningAssetDraft draft, string original) =>
+        await Problem(await http.PostAsJsonAsync($"{Api}/opening?asal={Uri.EscapeDataString(original)}", draft));
+
+    public async Task<string?> DeleteOpeningAsync(string kode) => await Problem(await http.DeleteAsync($"{Api}/opening?kode={Uri.EscapeDataString(kode)}"));
+
     private static async Task<string?> Problem(HttpResponseMessage response)
     {
         using (response)
