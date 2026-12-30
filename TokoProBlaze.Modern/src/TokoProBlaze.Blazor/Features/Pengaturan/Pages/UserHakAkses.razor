@@ -1,0 +1,356 @@
+@page "/pengaturan/user"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pengaturan.Models
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+@inject UserAdminApiClient Users
+
+<PageTitle>User &amp; Hak Akses</PageTitle>
+
+<section class="space-y-3">
+    <h1 class="text-2xl font-semibold text-slate-900">User &amp; Hak Akses</h1>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+            <label>User
+                <select class="@Field w-72" value="@selected" disabled="@editing" @onchange="Choose">
+                    <option value="">Pilih user</option>
+                    @foreach (var u in options.Users)
+                    {
+                        <option value="@u.IdUser">@u.IdUser - @u.Nama (@u.Tingkat@(u.NonAktif ? ", non aktif" : ""))</option>
+                    }
+                </select>
+            </label>
+            @if (!editing)
+            {
+                <button type="button" class="@Primary" @onclick="New">Baru</button>
+                <button type="button" class="@Plain" disabled="@(selected == "")" @onclick="Copy">Salin jadi baru</button>
+                <button type="button" class="@Plain" disabled="@(selected == "" || locked is not null)" @onclick="() => editing = true">Ubah</button>
+                <button type="button" class="rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700 disabled:opacity-50" disabled="@(selected == "" || locked is not null)" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+            else
+            {
+                <button type="button" class="@Primary" disabled="@saving" @onclick="Save">Simpan</button>
+                <button type="button" class="@Plain" @onclick="Cancel">Batal</button>
+            }
+        </div>
+
+        @if (locked is not null)
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">@locked</div>
+        }
+        @if (notice is not null)
+        {
+            <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@notice</div>
+        }
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus user @selected? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="@Plain" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+
+        @if (editing || selected != "")
+        {
+            <div class="grid gap-3 lg:grid-cols-[22rem_1fr]">
+                <fieldset disabled="@(!editing)" class="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                    <label class="@Row">ID User <input class="@Field read-only:bg-slate-100" maxlength="50" readonly="@(versi is not null)" @bind="id" /></label>
+                    <label class="@Row">Nama <input class="@Field" maxlength="255" @bind="name" /></label>
+                    <label class="@Row">Password <input type="password" autocomplete="new-password" class="@Field" placeholder="@(versi is null ? "" : "kosongkan jika tetap")" @bind="password" /></label>
+                    <label class="@Row">Konfirmasi <input type="password" autocomplete="new-password" class="@Field" @bind="confirmation" /></label>
+                    <label class="@Row">Tingkat
+                        <select class="@Field" @bind="level">
+                            <option value="">Pilih</option>
+                            @if (level == "supervisor")
+                            {
+                                <option value="supervisor">SUPERVISOR</option>
+                            }
+                            @if (options.SayaSupervisor || level == "admin")
+                            {
+                                <option value="admin">ADMIN</option>
+                            }
+                            <option value="user">USER</option>
+                            <option value="kasir">KASIR</option>
+                        </select>
+                    </label>
+                    <label class="@Row">Divisi
+                        <select class="@Field" @bind="division">
+                            <option value="">-</option>
+                            @foreach (var d in options.Divisi)
+                            {
+                                <option value="@d">@d</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="@Row">Maks. cetak <input type="number" min="0" max="9999" class="@Field" @bind="maxPrint" /></label>
+                    <label class="@Row">Nama PC <input class="@Field" @bind="computer" /></label>
+                    <label class="flex items-center gap-2"><input type="checkbox" @bind="inactive" /> Non aktif</label>
+
+                    <div class="font-medium">Batasi akun kas/bank</div>
+                    <div class="max-h-32 overflow-auto rounded border border-slate-200 p-2">
+                        @foreach (var a in options.Akun)
+                        {
+                            <label class="flex items-center gap-2"><input type="checkbox" checked="@accounts.Contains(a.Kode)" @onchange="e => Toggle(accounts, a.Kode, e)" /> @a.Kode @a.Nama</label>
+                        }
+                    </div>
+                    <div class="font-medium">Batasi kode harga jual</div>
+                    <div class="max-h-24 overflow-auto rounded border border-slate-200 p-2">
+                        @foreach (var p in options.KodeHarga)
+                        {
+                            <label class="flex items-center gap-2"><input type="checkbox" checked="@prices.Contains(p)" @onchange="e => Toggle(prices, p, e)" /> @p</label>
+                        }
+                    </div>
+                    <p class="text-slate-500">Tanpa centang berarti tidak dibatasi.</p>
+                </fieldset>
+
+                <div class="min-w-0 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                    <div class="mb-2 flex flex-wrap items-center gap-2">
+                        <button type="button" class="@(tab == 0 ? Primary : Plain)" @onclick="() => tab = 0">Hak akses menu</button>
+                        <button type="button" class="@(tab == 1 ? Primary : Plain)" @onclick="() => tab = 1">Hak data (baru, ubah, hapus, cetak)</button>
+                        @if (editing)
+                        {
+                            <button type="button" class="ml-auto text-sky-700" @onclick="() => All(true)">Centang semua</button>
+                            <button type="button" class="text-sky-700" @onclick="() => All(false)">Lepas semua</button>
+                        }
+                    </div>
+                    <div class="max-h-[32rem] overflow-auto">
+                        <table class="w-full">
+                            @if (tab == 1)
+                            {
+                                <thead class="sticky top-0 bg-white">
+                                    <tr class="text-slate-500"><th class="text-left">Data</th>@foreach (var h in Heads) {<th class="w-16">@h</th>}</tr>
+                                </thead>
+                            }
+                            <tbody>
+                                @{ var nodes = tab == 0 ? options.Akses : options.Data; }
+                                @for (var i = 0; i < nodes.Count; i++)
+                                {
+                                    var index = i;
+                                    var node = nodes[i];
+                                    <tr class="border-t border-slate-100 @(node.Depth == 0 ? "font-semibold" : "")">
+                                        @if (tab == 0)
+                                        {
+                                            <td style="padding-left:@(node.Depth * 20)px">
+                                                <label class="flex items-center gap-2">
+                                                    <input type="checkbox" checked="@rights[0].Contains(node.Tag)" disabled="@(!Allowed(0, node.Tag))"
+                                                           @onchange="e => Check(0, index, e.Value is true)" /> @node.Label
+                                                </label>
+                                            </td>
+                                        }
+                                        else
+                                        {
+                                            <td style="padding-left:@(node.Depth * 20)px">@node.Label</td>
+                                            @for (var c = 1; c <= 4; c++)
+                                            {
+                                                var column = c;
+                                                <td class="text-center">
+                                                    <input type="checkbox" aria-label="@Heads[column - 1] @node.Label" checked="@rights[column].Contains(node.Tag)" disabled="@(!Allowed(column, node.Tag))"
+                                                           @onchange="e => Check(column, index, e.Value is true)" />
+                                                </td>
+                                            }
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private const string Row = "grid items-center gap-1 sm:grid-cols-[8rem_1fr]";
+    private const string Primary = "rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50";
+    private const string Plain = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50";
+    private static readonly string[] Heads = ["Baru", "Ubah", "Hapus", "Cetak"];
+
+    private UserAdminOptions? options;
+    private string selected = "", id = "", name = "", level = "", password = "", confirmation = "", division = "", computer = "";
+    private int maxPrint = 99, tab;
+    private bool inactive, editing, saving, confirmDelete;
+    private string? versi, copyFrom, problem, notice, loadError, locked;
+    private HashSet<string>[] rights = Empty();
+    private HashSet<string>[] owned = Empty();
+    private HashSet<string>[] original = Empty();
+    private List<string> accounts = [], prices = [];
+
+    private static HashSet<string>[] Empty() => Enumerable.Range(0, 5).Select(_ => new HashSet<string>(StringComparer.OrdinalIgnoreCase)).ToArray();
+    private static HashSet<string>[] Sets(UserRights r) =>
+        new[] { r.Akses, r.Baru, r.Ubah, r.Hapus, r.Cetak }.Select(l => l.ToHashSet(StringComparer.OrdinalIgnoreCase)).ToArray();
+
+    // Hak yang tidak Anda punya tidak bisa diberikan, tapi yang sudah dimiliki user itu boleh tetap atau dilepas.
+    private bool Allowed(int column, string tag) => editing && tag != "" && (owned[column].Contains(tag) || original[column].Contains(tag));
+
+    protected override async Task OnInitializedAsync() => await Reload();
+
+    private async Task Reload()
+    {
+        try
+        {
+            var (item, error) = await Users.OptionsAsync();
+            (options, loadError) = (item, error);
+            if (item is not null) owned = Sets(item.Dimiliki);
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void Clear()
+    {
+        (selected, id, name, level, password, confirmation, division, computer) = ("", "", "", "", "", "", "", "");
+        (maxPrint, inactive, editing, saving, confirmDelete) = (99, false, false, false, false);
+        (versi, copyFrom, problem, locked) = (null, null, null, null);
+        (rights, original, accounts, prices) = (Empty(), Empty(), [], []);
+    }
+
+    private async Task Choose(ChangeEventArgs e)
+    {
+        notice = null;
+        await Show(e.Value?.ToString() ?? "");
+    }
+
+    private async Task Show(string user)
+    {
+        Clear();
+        if (user == "") return;
+        var (stored, error) = await Users.LoadAsync(user);
+        if (stored is null)
+        {
+            problem = error;
+            return;
+        }
+
+        var d = stored.Draft;
+        (selected, id, name, level, division, computer) = (d.IdUser, d.IdUser, d.Nama, d.Tingkat, d.Divisi, d.NamaPc);
+        (maxPrint, inactive, versi, locked) = (d.MaxCetak, d.NonAktif, stored.Versi, stored.Halangan);
+        rights = Sets(d.Hak);
+        original = Sets(d.Hak);
+        (accounts, prices) = (d.Akun.ToList(), d.KodeHarga.ToList());
+    }
+
+    private void New()
+    {
+        Clear();
+        notice = null;
+        editing = true;
+    }
+
+    private void Copy()
+    {
+        var source = selected;
+        var kept = rights.Select((set, i) => set.Where(t => owned[i].Contains(t)).ToHashSet(StringComparer.OrdinalIgnoreCase)).ToArray();
+        var (l, d, a, p) = (level == "supervisor" ? "" : level, division, accounts, prices);
+        New();
+        (copyFrom, level, division, rights, accounts, prices) = (source, l, d, kept, a, p);
+    }
+
+    private async Task Cancel() => await Show(selected);
+
+    private static void Toggle(List<string> list, string code, ChangeEventArgs e)
+    {
+        list.Remove(code);
+        if (e.Value is true) list.Add(code);
+    }
+
+    // Seperti TokoPro: mencentang anak ikut mencentang induknya; melepas induk ikut melepas anaknya.
+    private void Check(int column, int index, bool on)
+    {
+        var nodes = column == 0 ? options!.Akses : options!.Data;
+        Set(column, nodes[index].Tag, on);
+        if (on)
+        {
+            var depth = nodes[index].Depth;
+            for (var i = index - 1; i >= 0 && depth > 0; i--)
+            {
+                if (nodes[i].Depth >= depth) continue;
+                depth = nodes[i].Depth;
+                Set(column, nodes[i].Tag, true);
+            }
+        }
+        else
+        {
+            for (var i = index + 1; i < nodes.Count && nodes[i].Depth > nodes[index].Depth; i++) Set(column, nodes[i].Tag, false);
+        }
+    }
+
+    private void Set(int column, string tag, bool on)
+    {
+        if (!Allowed(column, tag)) return;
+        if (on) rights[column].Add(tag);
+        else rights[column].Remove(tag);
+    }
+
+    private void All(bool on)
+    {
+        foreach (var column in tab == 0 ? new[] { 0 } : new[] { 1, 2, 3, 4 })
+        {
+            foreach (var node in column == 0 ? options!.Akses : options!.Data) Set(column, node.Tag, on);
+        }
+    }
+
+    // Kode yang tidak ada di pohon (dari TokoPro versi baru) tidak dikirim; server mempertahankannya sendiri.
+    private List<string> Known(int column)
+    {
+        var tags = (column == 0 ? options!.Akses : options!.Data).Select(n => n.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return rights[column].Where(tags.Contains).ToList();
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        if (password != confirmation)
+        {
+            problem = "Konfirmasi password tidak sama.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            var user = id.Trim();
+            problem = await Users.SaveAsync(new UserDraft(user, name, level, password, division, computer, maxPrint, inactive,
+                new UserRights(Known(0), Known(1), Known(2), Known(3), Known(4)), accounts, prices, copyFrom), versi);
+            if (problem is null)
+            {
+                await Reload();
+                await Show(user);
+                notice = $"User {user} disimpan.";
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek user-nya sebelum menyimpan lagi.";
+        }
+
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        var user = selected;
+        problem = await Users.DeleteAsync(user, versi!);
+        if (problem is null)
+        {
+            Clear();
+            await Reload();
+            notice = $"User {user} dihapus.";
+        }
+    }
+}
