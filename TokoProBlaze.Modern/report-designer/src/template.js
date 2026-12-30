@@ -24,6 +24,9 @@ const DOCUMENTS = {
     title: 'Faktur Pembelian', partner: 'Pemasok : {NamaPemasok}', address: '{KotaPemasok}',
     extra: null, signatures: ['Dibuat oleh,', 'Diterima oleh,'],
   },
+  'surat-jalan': {
+    title: 'Surat Jalan', signatures: ['Penerima,', 'Hormat kami,'],
+  },
   'daftar-tagihan': {
     title: 'Daftar Penagihan', signatures: ['Tanda terima,', 'Hormat kami,'],
   },
@@ -139,7 +142,32 @@ const depositColumns = [
   ['JatuhTempo', 'Jatuh Tempo', 18, 'left'], ['JumlahPiutang', 'Jumlah Piutang', 28, 'right'],
 ].map(([tag, title, width, align]) => ({ tag, title, width, align }));
 
+// Surat jalan tanpa harga.
+const waybillHeader = (doc) => [
+  ...letterhead(doc),
+  text('txtNoForm', 9, 19, 80, 'No Form    : {NoForm}'),
+  text('txtTanggal', 9, 24, 80, 'Tanggal     : {TglForm}'),
+  text('txtKirim', 9, 29, 80, 'Kirim via    : {NamaJasaKirim} {NoKB}'),
+  text('txtPelanggan', 100, 19, 106.9, 'Kepada Yth. : {NamaPelanggan}'),
+  text('txtAlamatPelanggan', 100, 24, 106.9, '{AlamatTujuan}', { height: 12 }),
+  ...footer(),
+];
+
+const waybillBody = (doc) => [
+  structuredClone(table),
+  text('txtTotalJenis', 9, 62, 112, 'Total : {TotalJenis}'),
+  text('txtCatatan', 9, 68, 188, 'Catatan : {Catatan}'),
+  text('txtTtdPenerima', 9, 73, 45, doc.signatures[0], { height: 13 }),
+  text('txtTtdHormat', 65, 73, 45, doc.signatures[1], { height: 13 }),
+];
+
+const waybillColumns = [
+  ['NoItem', 'No.', 5, 'left'], ['NamaBarang', 'Nama Barang', 55, 'left'],
+  ['Qty', 'Qty', 15, 'right'], ['CatatanItem', 'Keterangan', 25, 'left'],
+].map(([tag, title, width, align]) => ({ tag, title, width, align }));
+
 const LAYOUTS = {
+  'surat-jalan': [waybillColumns, waybillHeader, waybillBody],
   'daftar-tagihan': [collectionColumns, collectionHeader, collectionBody],
   'bukti-titip': [depositColumns, depositHeader, collectionBody],
 };
