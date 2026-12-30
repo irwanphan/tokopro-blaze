@@ -1,5 +1,15 @@
+using TokoProBlaze.Blazor.Features.Keuangan.Models;
+
 namespace TokoProBlaze.Blazor.Features.Aset.Models;
 
+public sealed record AcquisitionDraft(
+    string Kode, string Nama, string Jenis, string Merk, string Tipe, string SN, string Operator, string Catatan,
+    string NoRef, DateTime TglPerolehan, string KodePemasok, decimal HargaBeli, decimal NilaiPengakuan,
+    string KodeAkunAset, string KodeAkunAkumulasi, string KodeAkunBiaya, string KodeAkunSelisih,
+    string Metode, int MasaPakai, string Posting, int Tanggal, int Bulan, bool MulaiBerikutnya,
+    bool AdaNilaiSisa, decimal NilaiSisa, string Via1, decimal Jumlah1, string Via2, decimal Jumlah2);
+public sealed record AcquisitionOptions(List<CashAccount> Akun, List<CashAccount> Kas, List<CashAccount> Pemasok);
+public sealed record StoredAcquisition(AcquisitionDraft Draft, string Terkunci);
 public sealed record AssetRow(
     string Kode, string Nama, string Jenis, string Merk, string Tipe, string SN, string Operator, string Kelompok,
     decimal NilaiBuku, string AkunAset, string AkunAkumulasi, string AkunBiaya, string Catatan, bool AsetAwal,
