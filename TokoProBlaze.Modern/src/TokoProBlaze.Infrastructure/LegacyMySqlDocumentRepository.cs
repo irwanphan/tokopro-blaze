@@ -86,6 +86,22 @@ public sealed class LegacyMySqlDocumentRepository(string connectionString)
             WHERE t.NoForm = @noForm AND t.TipeForm = 'FB'
             ORDER BY i.NoItem
             """),
+        ["surat-jalan"] = new(
+            """
+            SELECT t.NoForm, t.TglForm, p.Nama AS NamaMitra, t.TotalJenis AS TotalNET
+            FROM tbsj t LEFT JOIN tbpelanggan p ON t.KodePelanggan = p.Kode
+            WHERE @q = '' OR t.NoForm LIKE CONCAT('%', @q, '%') OR p.Nama LIKE CONCAT('%', @q, '%')
+            ORDER BY t.TglForm DESC, t.NoForm DESC
+            LIMIT 30
+            """,
+            """
+            SELECT t.*, i.NoItem, i.NamaBarang, i.Qty, i.CatatanItem, p.Nama AS NamaPelanggan, t.KodeJasaKirim AS NamaJasaKirim
+            FROM tbsj t
+            LEFT JOIN tbsj_item i ON t.NoForm = i.NoForm
+            LEFT JOIN tbpelanggan p ON t.KodePelanggan = p.Kode
+            WHERE t.NoForm = @noForm
+            ORDER BY i.NoItem
+            """),
         ["daftar-tagihan"] = new(
             """
             SELECT IF(@q LIKE '%|%', @q, t.NoForm) AS NoForm, t.TglForm, k.Nama AS NamaMitra,
