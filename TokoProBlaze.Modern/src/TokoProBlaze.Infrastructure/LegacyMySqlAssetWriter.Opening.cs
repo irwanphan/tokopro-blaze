@@ -137,11 +137,11 @@ public sealed partial class LegacyMySqlAssetWriter
         await FinishOpeningAsync(work, company, before, userId, workstation);
     }
 
-    private static async Task<Dictionary<string, object>> OpeningCompanyAsync(Work work)
+    internal static async Task<Dictionary<string, object>> OpeningCompanyAsync(Work work)
     {
         var company = await work.Row("SELECT * FROM tbumum LIMIT 1 FOR UPDATE") ?? throw new PurchaseRejectedException("Pengaturan perusahaan tidak ditemukan.");
         Require(Text(company["PindahDB_Dari"]) == "", "Database ini hasil pindah database; saldo awal tidak bisa diubah.");
-        Require(!Text(company["SettingLain"]).Contains("|bPakaiCabang|"), "Aset awal untuk perusahaan bercabang belum didukung di web.");
+        Require(!Text(company["SettingLain"]).Contains("|bPakaiCabang|"), "Saldo awal untuk perusahaan bercabang belum didukung di web.");
         return company;
     }
 
