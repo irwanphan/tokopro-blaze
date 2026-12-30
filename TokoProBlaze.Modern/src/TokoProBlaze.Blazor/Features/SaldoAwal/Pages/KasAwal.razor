@@ -1,0 +1,107 @@
+@page "/saldo-awal/kas"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.SaldoAwal.Models
+@using TokoProBlaze.Blazor.Features.SaldoAwal.Services
+@inject OpeningCashApiClient Api
+
+<PageTitle>Kas Awal</PageTitle>
+
+<section class="max-w-2xl space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Kas Awal</h1>
+    <p class="text-slate-600">Saldo tiap akun kas pada Starting Period. Menyimpan menyusun ulang jurnal saldo awal.</p>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+    @if (saved)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">Update selesai.</div>
+    }
+
+    @if (rows is not null)
+    {
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table class="w-full">
+                <thead class="bg-slate-50 text-left">
+                    <tr><th class="p-1.5">Kode</th><th class="p-1.5">Nama</th><th class="p-1.5 text-right">Saldo Awal</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr class="border-t border-slate-100">
+                            <td class="p-1.5">@row.Kode</td><td class="p-1.5">@row.Nama</td>
+                            <td class="p-1.5 text-right">
+                                <input type="number" aria-label="Saldo awal @row.Nama" class="w-44 rounded-lg border border-slate-300 px-2 py-1 text-right"
+                                       @bind="row.Saldo" />
+                            </td>
+                        </tr>
+                    }
+                    <tr class="border-t border-slate-300 font-semibold">
+                        <td class="p-1.5" colspan="2">Total</td>
+                        <td class="p-1.5 text-right tabular-nums">@rows.Sum(r => r.Saldo).ToString("N0", Id)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <button class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50" disabled="@busy" @onclick="Save">Simpan</button>
+    }
+</section>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    private sealed class Row
+    {
+        public required string Kode { get; init; }
+        public required string Nama { get; init; }
+        public decimal Awal { get; init; }
+        public decimal Saldo { get; set; }
+    }
+
+    private List<Row>? rows;
+    private bool busy, saved;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            // Dibagi 1,000... untuk membuang nol di belakang koma dari kolom decimal(24,8).
+            rows = (await Api.CashAsync()).Select(r =>
+            {
+                var saldo = r.SaldoAwal / 1.000000000000000000000000000000000m;
+                return new Row { Kode = r.Kode, Nama = r.Nama, Awal = saldo, Saldo = saldo };
+            }).ToList();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task Save()
+    {
+        (busy, saved, error) = (true, false, null);
+        try
+        {
+            var changes = rows!.Where(r => r.Saldo != r.Awal).Select(r => new OpeningCash(r.Kode, r.Nama, r.Saldo)).ToList();
+            if (changes.Count > 0)
+            {
+                error = await Api.SaveCashAsync(changes);
+                if (error is null)
+                {
+                    saved = true;
+                    await Load();
+                }
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak bisa menyimpan: {ex.Message}";
+        }
+        busy = false;
+    }
+}
