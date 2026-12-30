@@ -9,8 +9,7 @@ Meniru `frmDebetNote.vb` dan `PostingGL "DN"`. Menu: Keuangan > Debit Note (`/ke
 - `tbversiform` dan `tblog` ("Debet Note").
 - Selalu **Price Drop** (`TipePilih='PD'`; centang di desktop tidak bisa dilepas): `tbbarang.HargaBeli_NET` dan `HargaBeli_FBK`
   dihitung ulang = pembelian terakhir dikurangi Debit Note terakhir.
-- Hapus mengikuti urutan desktop (dibaca dari source): harga dihitung saat DN masih ada, jadi harga yang turun tidak kembali.
-  Belum dibuktikan di desktop.
+- Hapus tidak mengembalikan harga beli yang sudah turun (harga dihitung saat DN masih ada); sama di desktop.
 - No Form `DN/yy/MM/000001`.
 
 ## Batas
@@ -20,4 +19,5 @@ Meniru `frmDebetNote.vb` dan `PostingGL "DN"`. Menu: Keuangan > Debit Note (`/ke
 
 ## Status uji (30/12/2026, `dbnjalocal_baru`)
 - Tambah, ubah, hapus, penolakan, log, dan pelunasan bersama satu faktur: jalan; setelah dihapus jumlah baris kembali sama dengan `_lama`.
-- **Belum dibandingkan dengan TokoPro desktop**: database toko belum pernah punya Debit Note.
+- Dibandingkan dengan TokoPro desktop (DN/26/12/000001, CCP, CB 1 × 100.000): simpan dan hapus menghasilkan faktur, item, jurnal,
+  log, versi, dan harga barang yang sama. Ubah belum dibandingkan.
