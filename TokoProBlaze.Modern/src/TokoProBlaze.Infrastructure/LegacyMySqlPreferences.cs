@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -9,12 +10,15 @@ public sealed record AccountChoice(string Kode, string Nama);
 public sealed record PostingSettings(List<PostingField> Fields, Dictionary<string, string> Values, List<AccountChoice> Accounts, string Versi);
 public sealed record PostingDraft(Dictionary<string, string> Values, string Versi);
 public sealed record SettingChoice(string Kode, string Nama);
-/// <summary>Pilihan null berarti isian teks bebas.</summary>
-public sealed record SettingField(string Kunci, string Label, string Grup, int Maks, string? Contoh, List<SettingChoice>? Pilihan);
+/// <summary>Kolom sendiri di tbumum, pasangan "|Kunci=nilai|" atau penanda "|Kunci|" di tbumum.SettingLain.</summary>
+public enum SettingStorage { Column, Pair, Flag }
+/// <summary>Jenis: teks, angka, pilih, atau centang. Terkunci berarti hanya ditampilkan.</summary>
+public sealed record SettingField(string Kunci, string Label, string Grup, string Jenis = "teks", int Maks = 1, string? Contoh = null,
+    List<SettingChoice>? Pilihan = null, SettingStorage Simpan = SettingStorage.Column, bool Terkunci = false);
 public sealed record DefaultSettings(List<SettingField> Fields, Dictionary<string, string> Values, string Versi);
 
 /// <summary>
-/// Preferensi tab Posting GL dan Setting Default, meniru frmPreferensi.vb, lihat docs/preferensi.md. Hanya isian yang berubah yang ditulis;
+/// Preferensi tab Posting GL, Setting Default, Kontrol, dan Fitur (hanya lihat), meniru frmPreferensi.vb, lihat docs/preferensi.md. Hanya isian yang berubah yang ditulis;
 /// setelan lain di tbumum dibiarkan.
 /// </summary>
 public sealed class LegacyMySqlPreferences(string connectionString)
@@ -105,24 +109,21 @@ public sealed class LegacyMySqlPreferences(string connectionString)
         await work.CommitAsync();
     }
 
-    // Disimpan di dalam tbumum.SettingLain ("|Kunci=nilai|"), bukan di kolom sendiri.
-    private static readonly string[] OtherSettings = ["FormatItemSJ", "TipeKirimFJ", "TipeKirimFB"];
-
-    public async Task<DefaultSettings> LoadDefaultsAsync(string actorId, CancellationToken cancellationToken = default)
+    public async Task<DefaultSettings> LoadPageAsync(string page, string actorId, CancellationToken cancellationToken = default)
     {
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
         await RequireRightAsync(work, actorId);
-        var fields = await DefaultFieldsAsync(work);
-        var values = await DefaultValuesAsync(work, fields, "");
+        var fields = await FieldsAsync(work, page);
+        var values = await PageValuesAsync(work, fields, "");
         return new DefaultSettings(fields, values, Version(fields, values));
     }
 
-    public async Task SaveDefaultsAsync(PostingDraft draft, string actorId, string workstation, CancellationToken cancellationToken = default)
+    public async Task SavePageAsync(string page, PostingDraft draft, string actorId, string workstation, CancellationToken cancellationToken = default)
     {
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
         await RequireRightAsync(work, actorId);
-        var fields = await DefaultFieldsAsync(work);
-        var current = await DefaultValuesAsync(work, fields, " FOR UPDATE");
+        var fields = await FieldsAsync(work, page);
+        var current = await PageValuesAsync(work, fields, " FOR UPDATE");
         Require(Version(fields, current) == draft.Versi, "Preferensi sudah diubah user lain. Buka ulang.");
 
         var changed = new List<(SettingField Field, string Value)>();
@@ -130,10 +131,27 @@ public sealed class LegacyMySqlPreferences(string connectionString)
         {
             // Tidak di-trim: pemisah satuan boleh berupa spasi.
             if (!draft.Values.TryGetValue(field.Kunci, out var value) || value is null || value == current[field.Kunci]) continue;
-            Require(value.Length <= field.Maks, $"{field.Label} paling panjang {field.Maks} karakter.");
-            Require(field.Pilihan is null || field.Pilihan.Any(c => c.Kode == value), $"Pilihan {field.Label} tidak dikenal.");
-            Require(field.Kunci is not ("CurFormatString" or "QtyFormatString" or "PemisahDecimal") || value.Trim().Length > 0,
-                $"{field.Label} harus diisi.");
+            Require(!field.Terkunci, $"{field.Label} hanya bisa diubah dari TokoPro desktop.");
+            switch (field.Jenis)
+            {
+                case "centang":
+                    Require(value is "0" or "1", $"{field.Label} harus dicentang atau tidak.");
+                    break;
+                case "angka":
+                    Require(decimal.TryParse(value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+                        && number <= 1000, $"{field.Label} harus angka 0 sampai 1000.");
+                    value = number.ToString(CultureInfo.InvariantCulture);
+                    break;
+                case "pilih":
+                    Require(field.Pilihan!.Any(c => c.Kode == value), $"Pilihan {field.Label} tidak dikenal.");
+                    break;
+                default:
+                    Require(value.Length <= field.Maks, $"{field.Label} paling panjang {field.Maks} karakter.");
+                    Require(field.Kunci is not ("CurFormatString" or "QtyFormatString" or "PemisahDecimal") || value.Trim().Length > 0,
+                        $"{field.Label} harus diisi.");
+                    break;
+            }
+
             changed.Add((field, value));
         }
 
@@ -145,25 +163,30 @@ public sealed class LegacyMySqlPreferences(string connectionString)
                 Require(used is null, $"Tidak dapat menyimpan Tingkatan Satuan, sudah ada barang yang menggunakan Satuan {levels + 1}.");
             }
 
-            if (OtherSettings.Contains(field.Kunci))
-            {
-                Require(!value.Contains('|'), $"{field.Label} tidak boleh memakai tanda |.");
-                var row = await work.Row("SELECT SettingLain FROM tbumum");
-                await work.Run("UPDATE tbumum SET SettingLain=@nilai",
-                    new() { ["nilai"] = SetOther(Text(row!["SettingLain"]), field.Kunci, value) });
-            }
-            else
+            if (field.Simpan == SettingStorage.Column)
             {
                 await work.Run($"UPDATE tbumum SET {field.Kunci}=@nilai", new() { ["nilai"] = value });
+                continue;
             }
+
+            Require(!value.Contains('|'), $"{field.Label} tidak boleh memakai tanda |.");
+            var settings = Text((await work.Row("SELECT SettingLain FROM tbumum"))!["SettingLain"]);
+            settings = field.Simpan == SettingStorage.Flag
+                ? SetFlag(settings, field.Kunci, value == "1")
+                : SetPair(settings, field.Kunci, value);
+            await work.Run("UPDATE tbumum SET SettingLain=@nilai", new() { ["nilai"] = settings });
         }
 
         await LogAsync(work, actorId, workstation);
         await work.CommitAsync();
     }
 
-    private static async Task<List<SettingField>> DefaultFieldsAsync(Work work)
+    private static async Task<List<SettingField>> FieldsAsync(Work work, string page)
     {
+        if (page == "controls") return Controls();
+        if (page == "features") return Features();
+        Require(page == "defaults", "Halaman preferensi tidak dikenal.");
+
         async Task<List<SettingChoice>> Choices(string sql) =>
             (await work.Rows(sql)).Select(r => new SettingChoice(Text(r["Kode"]), Text(r["Nama"]))).ToList();
 
@@ -171,46 +194,157 @@ public sealed class LegacyMySqlPreferences(string connectionString)
         var warehouses = await Choices("SELECT Kode, Kode AS Nama FROM tbgudang WHERE bNonAktif='0' ORDER BY Kode");
         var taxIn = await Choices("SELECT Kode, Nama FROM tbtipepajakmasukan ORDER BY Kode");
         var taxOut = await Choices("SELECT Kode, Nama FROM tbtipepajakkeluaran ORDER BY Kode");
-        List<SettingChoice> levels = [new("1", "1"), new("2", "2"), new("3", "3"), new("4", "4")];
-        List<SettingChoice> Shipping(string withInvoice, string later, string already) =>
-            [new("I", withInvoice), new("L", later), new("A", already), new("N", "- Tidak digunakan -")];
+
+        static SettingField Pick(string key, string label, string group, List<SettingChoice> choices,
+            SettingStorage storage = SettingStorage.Column) => new(key, label, group, "pilih", Pilihan: choices, Simpan: storage);
+        static SettingField Box(string key, string label, string group, int max, string? example = null,
+            SettingStorage storage = SettingStorage.Column) => new(key, label, group, Maks: max, Contoh: example, Simpan: storage);
 
         return
         [
-            new("KodeMU", "Mata Uang default", "Currency", 100, null, currencies),
-            new("CurFormatString", "Format Currency", "Currency", 255, null, null),
-            new("KodeGudang", "Gudang Default", "Pergudangan", 100, null, warehouses),
-            new("GudangBeli", "Gudang Pembelian", "Pergudangan", 100, null, warehouses),
-            new("QtyFormatString", "Format Kuantitas", "Pergudangan", 255, null, null),
-            new("PemisahSatuan", "Pemisah Satuan", "Pergudangan", 15, null, null),
-            new("PemisahDecimal", "Pemisah Decimal", "Pergudangan", 15, null, null),
-            new("TingkatanSatuan", "Tingkatan Satuan", "Pergudangan", 1, null, levels),
-            new("DefaultTipePajakMasukan", "Tipe Pajak Masukan", "Perpajakan", 100, null, taxIn),
-            new("DefaultTipePajakKeluaran", "Tipe Pajak Keluaran", "Perpajakan", 100, null, taxOut),
-            new("FormatKodeBarang", "Kode Barang", "Pengkodean", 255, "[TIPE][DIVISI][MERK][GRUP][PEMASOKUTAMA][Nx]", null),
-            new("FormatKodePelanggan", "Kode Pelanggan", "Pengkodean", 255,
-                "[TIPEPELANGGAN][AREAPELANGGAN][RUTEPELANGGAN][KODEHARGA][SALESMAN][KOLEKTOR][MU][Nx]", null),
-            new("FormatItemSJ", "Item impor Surat Jalan", "Pengkodean", 255, "[KODEBARANG] - [NAMABARANG] [UKURAN]", null),
-            new("TipeKirimFJ", "Faktur Penjualan", "Tipe Kirim", 1, null,
-                Shipping("Delivery /w Invoice", "Delivery Later", "Already Deliver")),
-            new("TipeKirimFB", "Faktur Pembelian", "Tipe Kirim", 1, null,
-                Shipping("Received /w Invoice", "Receive Later", "Already Received")),
+            Pick("KodeMU", "Mata Uang default", "Currency", currencies),
+            Box("CurFormatString", "Format Currency", "Currency", 255),
+            Pick("KodeGudang", "Gudang Default", "Pergudangan", warehouses),
+            Pick("GudangBeli", "Gudang Pembelian", "Pergudangan", warehouses),
+            Box("QtyFormatString", "Format Kuantitas", "Pergudangan", 255),
+            Box("PemisahSatuan", "Pemisah Satuan", "Pergudangan", 15),
+            Box("PemisahDecimal", "Pemisah Decimal", "Pergudangan", 15),
+            Pick("TingkatanSatuan", "Tingkatan Satuan", "Pergudangan", Numbered("1", "2", "3", "4")),
+            Pick("DefaultTipePajakMasukan", "Tipe Pajak Masukan", "Perpajakan", taxIn),
+            Pick("DefaultTipePajakKeluaran", "Tipe Pajak Keluaran", "Perpajakan", taxOut),
+            Box("FormatKodeBarang", "Kode Barang", "Pengkodean", 255, "[TIPE][DIVISI][MERK][GRUP][PEMASOKUTAMA][Nx]"),
+            Box("FormatKodePelanggan", "Kode Pelanggan", "Pengkodean", 255,
+                "[TIPEPELANGGAN][AREAPELANGGAN][RUTEPELANGGAN][KODEHARGA][SALESMAN][KOLEKTOR][MU][Nx]"),
+            Box("FormatItemSJ", "Item impor Surat Jalan", "Pengkodean", 255, "[KODEBARANG] - [NAMABARANG] [UKURAN]", SettingStorage.Pair),
+            Pick("TipeKirimFJ", "Faktur Penjualan", "Tipe Kirim",
+                Shipping("Delivery /w Invoice", "Delivery Later", "Already Deliver"), SettingStorage.Pair),
+            Pick("TipeKirimFB", "Faktur Pembelian", "Tipe Kirim",
+                Shipping("Received /w Invoice", "Receive Later", "Already Received"), SettingStorage.Pair),
         ];
     }
 
-    private static async Task<Dictionary<string, string>> DefaultValuesAsync(Work work, List<SettingField> fields, string suffix)
+    private static List<SettingChoice> Numbered(params string[] names) =>
+        names.Select((name, i) => new SettingChoice((i + 1).ToString(CultureInfo.InvariantCulture), name)).ToList();
+
+    private static List<SettingChoice> Shipping(string withInvoice, string later, string already) =>
+        [new("I", withInvoice), new("L", later), new("A", already), new("N", "- Tidak digunakan -")];
+
+    /// <summary>Hanya setelan yang dibaca TokoProBlaze; yang terkunci membuat Blaze menolak transaksi terkait bila aktif.</summary>
+    private static List<SettingField> Controls()
     {
-        var columns = fields.Select(f => f.Kunci).Where(k => !OtherSettings.Contains(k));
-        var row = await work.Row($"SELECT {string.Join(", ", columns)}, SettingLain FROM tbumum{suffix}");
+        var onProblem = Numbered("lanjutkan dgn konfirmasi", "lanjutkan dgn password", "lanjutkan tanpa konfirmasi", "tidak dapat melanjutkan");
+        static SettingField Check(string key, string label, string group = "Lainnya", bool locked = false,
+            SettingStorage storage = SettingStorage.Flag) => new(key, label, group, "centang", Simpan: storage, Terkunci: locked);
+        static SettingField Locked(string key, string label) => Check(key, label, "Belum didukung TokoProBlaze", true);
+
+        return
+        [
+            new("iTransaksi_SaatCekStok", "Cek ketersediaan pada waktu", "Kontrol Transaksi", "pilih",
+                Pilihan: Numbered("input", "simpan", "input & simpan")),
+            Check("ProteksiPJ", "Perhitungkan Pesanan Penjualan belum diproses", "Kontrol Transaksi"),
+            new("iTransaksi_BilaOverlimitPiutang", "Bila piutang overlimit", "Kontrol Transaksi", "pilih", Pilihan: onProblem),
+            Check("bOverlimitCekBG", "Perhitungkan Giro Cek belum cair", "Kontrol Transaksi", storage: SettingStorage.Column),
+            new("BilaOverduePiutang", "Bila piutang jatuh tempo", "Kontrol Transaksi", "pilih", Pilihan: onProblem, Simpan: SettingStorage.Pair),
+            new("MarginBased", "Default Margin min berdasarkan", "Khusus Penjualan", "pilih",
+                Pilihan: Numbered("Hrg Beli", "Hrg Beli (Disc)", "HPP+FBK (Avg)", "Terakhir Beli Net", "Terakhir Beli (FBK)", "Harga Jual"),
+                Simpan: SettingStorage.Pair),
+            new("MarginMinimal", "Margin min (%)", "Khusus Penjualan", "angka"),
+            Check("bJual_HarusInputSalesman", "Harus input salesman", "Khusus Penjualan", storage: SettingStorage.Column),
+            Check("PenjualanHarusAdaNPWPNIK", "[Penjualan]: Pelanggan harus punya NPWP / NIK"),
+            Check("REQALAMATPELANGGAN", "[Pelanggan]: Harus isi alamat lengkap dan telepon pelanggan"),
+            Check("PelunasanSebelumTglFormFaktur", "[Pelunasan]: Bisa melunasi Faktur sebelum Tgl Formnya"),
+            Check("PJCekStok", "[Pesanan Penjualan]: Cek Stok"),
+            Check("FPMTglPemasok", "[Faktur Pajak Masukan]: berdasarkan Tgl Pemasok"),
+            Check("bRekapFakturTitip", "[Daftar Penagihan]: Rekap Faktur yang dititipkan"),
+            Check("bTGNonFL", "[Daftar Penagihan]: Tidak termasuk Faktur Delivery Later belum Terkirim"),
+            Locked("TBStatus", "[Penerimaan Barang]: Status Menunggu / Diterima"),
+            Locked("FJLTidakKurangiQtyReady", "[Penjualan Delivery Later]: Tidak mengurangi Qty Ready"),
+            Locked("HPPMinus", "[Kalkulasi HPP]: Stok minus tidak dihitung (jadi nol)"),
+            Locked("HargaFBNolTidakDihitung", "[Kalkulasi HPP]: Harga Satuan nol pada Faktur Pembelian tidak dihitung"),
+            Locked("CNHarusPilihFJ", "[Credit Note]: Harus memilih Faktur Penjualan"),
+            Locked("DNHarusPilihFB", "[Debet Note]: Harus memilih Faktur Pembelian"),
+            Locked("bDPPPPNDesimal", "[Transaksi Pajak]: dengan pecahan desimal"),
+        ];
+    }
+
+    private static List<SettingField> Features()
+    {
+        static SettingField Column(string group, string key, string label) => new(key, label, group, "centang", Terkunci: true);
+        static SettingField Flag(string group, string key, string label) =>
+            new(key, label, group, "centang", Simpan: SettingStorage.Flag, Terkunci: true);
+
+        return
+        [
+            Column("Currency", "bPakaiMataUang", "Multi Currency"),
+            Flag("Cabang", "bPakaiCabang", "Pakai Cabang"),
+            Flag("Memo", "bPakaiMemo", "Pakai Memo"),
+            Column("Gudang", "bPakaiGudang", "Pakai Gudang"),
+            Column("Gudang", "bGudangPerItem", "Gudang Per Item"),
+            Column("Inventori", "bPakaiSerialNumber", "Pakai Serial Number"),
+            Column("Inventori", "bPakaiTanggalKadaluarsa", "Pakai Tanggal Kadaluarsa"),
+            Flag("Inventori", "MRUBatchNum", "Pakai Batch Number"),
+            Column("Pembelian", "bBeli_PakaiDiskon", "Pakai Diskon %"),
+            Column("Pembelian", "bBeli_PakaiDiskonRp", "Pakai Diskon Harga"),
+            Column("Pembelian", "bBeli_PakaiDiskonRp2", "Pakai Diskon Jumlah"),
+            Column("Pembelian", "bBeli_PakaiDiskonFaktur", "Pakai Diskon Faktur"),
+            Column("Penjualan", "bPakaiSalesman", "Pakai Salesman"),
+            Column("Penjualan", "bJual_PakaiDiskon", "Pakai Diskon %"),
+            Column("Penjualan", "bJual_PakaiDiskonRp", "Pakai Diskon Harga"),
+            Column("Penjualan", "bJual_PakaiDiskonRp2", "Pakai Diskon Jumlah"),
+            Column("Penjualan", "bJual_PakaiDiskonFaktur", "Pakai Diskon Faktur"),
+            Column("Penjualan", "bJual_PakaiBiayaKirim", "Pakai Biaya-Biaya"),
+            Column("Penjualan", "bJual_PakaiNoPacking", "Pakai No Packing"),
+            Column("Penjualan", "bJual_PakaiHargaSales", "Pakai Harga Sales"),
+            Column("Penjualan", "bPakaiKolektor", "Pakai Kolektor"),
+            Flag("Penjualan", "PakaiPoin", "Pakai Poin"),
+            Flag("Penjualan", "PakaiHargaPerPelanggan", "Pakai Harga Barang Per Pelanggan"),
+            Flag("Penjualan", "PakaiNoPOManual", "Pakai No PO"),
+            Column("Modul Tambahan", "bModulItemUsed", "Item Used"),
+            Column("Modul Tambahan", "bModulTukarBarang", "Penukaran Barang"),
+            Column("Modul Tambahan", "bModulRepacking", "Assembling"),
+            Column("Modul Tambahan", "bModulKonsinyasi", "Konsinyasi"),
+            Column("Modul Tambahan", "bModulSampelProduk", "Sampel Produk"),
+            Column("Modul Tambahan", "bModulDNCN", "Debet & Credit Note"),
+            Flag("Modul Tambahan", "bPakaiAsetTetap", "Aset Tetap"),
+            Flag("Modul Tambahan", "Proyek", "Proyek"),
+            Column("Perpajakan", "bPakaiPajak", "Pakai Pajak"),
+            Flag("Perpajakan", "bPPNDibebaskan", "PPN Dibebaskan"),
+            Column("Servis", "bModulServis", "Servis"),
+        ];
+    }
+
+    private static async Task<Dictionary<string, string>> PageValuesAsync(Work work, List<SettingField> fields, string suffix)
+    {
+        var columns = fields.Where(f => f.Simpan == SettingStorage.Column).Select(f => f.Kunci).Append("SettingLain");
+        var row = await work.Row($"SELECT {string.Join(", ", columns)} FROM tbumum{suffix}");
         Require(row is not null, "Data perusahaan (tbumum) kosong.");
-        var other = Text(row!["SettingLain"]).Split('|');
-        return fields.ToDictionary(f => f.Kunci, f => OtherSettings.Contains(f.Kunci)
-            ? other.FirstOrDefault(p => p.StartsWith(f.Kunci + "=", StringComparison.Ordinal))?[(f.Kunci.Length + 1)..] ?? ""
-            : Text(row[f.Kunci]));
+        var parts = Text(row!["SettingLain"]).Split('|');
+        return fields.ToDictionary(f => f.Kunci, f => f.Simpan switch
+        {
+            SettingStorage.Flag => parts.Contains(f.Kunci, StringComparer.OrdinalIgnoreCase) ? "1" : "0",
+            SettingStorage.Pair => parts.FirstOrDefault(p => p.StartsWith(f.Kunci + "=", StringComparison.Ordinal))?[(f.Kunci.Length + 1)..] ?? "",
+            _ when f.Jenis == "centang" => Text(row[f.Kunci]) == "1" ? "1" : "0",
+            _ when f.Jenis == "angka" => Convert.ToDecimal(row[f.Kunci] is DBNull ? 0 : row[f.Kunci]).ToString("0.########", CultureInfo.InvariantCulture),
+            _ => Text(row[f.Kunci]),
+        });
+    }
+
+    /// <summary>Menambah atau membuang satu penanda tanpa menyentuh bagian lain.</summary>
+    private static string SetFlag(string settings, string key, bool on)
+    {
+        var parts = settings.Split('|').ToList();
+        if (!on)
+        {
+            parts.RemoveAll(p => p.Equals(key, StringComparison.OrdinalIgnoreCase));
+            return string.Join("|", parts);
+        }
+
+        if (parts.Contains(key, StringComparer.OrdinalIgnoreCase)) return settings;
+        return Append(settings, key);
     }
 
     /// <summary>Mengganti satu "Kunci=nilai" tanpa menyentuh bagian lain.</summary>
-    private static string SetOther(string settings, string key, string value)
+    private static string SetPair(string settings, string key, string value)
     {
         var parts = settings.Split('|').ToList();
         var found = false;
@@ -221,9 +355,11 @@ public sealed class LegacyMySqlPreferences(string connectionString)
             found = true;
         }
 
-        var result = string.Join("|", parts);
-        return found ? result : result.TrimEnd('|') + (result.Length == 0 ? "" : "|") + $"{key}={value}|";
+        return found ? string.Join("|", parts) : Append(settings, $"{key}={value}");
     }
+
+    private static string Append(string settings, string part) =>
+        (settings.Length == 0 ? "|" : settings.TrimEnd('|') + "|") + part + "|";
 
     private static string Version(List<SettingField> fields, Dictionary<string, string> values) => Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\u001f", fields.Select(f => values[f.Kunci])))))[..24];
