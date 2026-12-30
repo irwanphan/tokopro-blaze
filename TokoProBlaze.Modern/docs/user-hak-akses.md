@@ -31,3 +31,11 @@ Pohon hak: `TokoProBlaze.Infrastructure/HakAkses.json`, diambil dari `frmPenggun
 - Dibandingkan dengan desktop (UJIDESK: user, Info Perusahaan, Baru pada Barang & Jasa): semua kolom `tbuser` termasuk `Passwd`,
   `tbuser_aksesbatas`, dan log sama. Ubah dan hapus belum dibandingkan.
 - Login TokoProBlaze sendiri masih hanya untuk supervisor, jadi user buatan di sini dipakai di TokoPro desktop.
+
+## Ubah Password (sendiri)
+Meniru `frmUbahPasswd.vb`: `/pengaturan/password`, juga dari nama user di kanan atas. Tidak perlu hak khusus; password lama harus
+benar, baru dan konfirmasi harus sama. Menulis `Passwd` dan `PasswdMD5`, log "Ubah Password" / "PASSWORD". Sesi web yang sedang
+berjalan tidak diputus. Tanpa kunci enkripsi, `Passwd` dikosongkan dan form Ubah Password desktop akan menolak password lamanya.
+
+Uji (30/12/2026, `dbnjalocal_baru`): penolakan, ganti, login web dengan password baru, dan dari browser. Dibandingkan dengan ganti password di desktop (user UJIDESK): baris
+`tbuser` dan log identik.
