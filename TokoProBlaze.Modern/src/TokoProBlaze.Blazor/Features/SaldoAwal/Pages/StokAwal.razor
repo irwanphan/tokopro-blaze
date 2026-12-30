@@ -1,0 +1,189 @@
+@page "/saldo-awal/stok"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.SaldoAwal.Models
+@using TokoProBlaze.Blazor.Features.SaldoAwal.Services
+@inject OpeningStockApiClient Api
+
+<PageTitle>Stok Awal</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Stok Awal</h1>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+    @if (saved)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">Update selesai.</div>
+    }
+
+    @if (data is not null)
+    {
+        @if (data.Terkunci != "")
+        {
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">@data.Terkunci</div>
+        }
+        <div class="flex flex-wrap items-end gap-3">
+            <label>Gudang
+                <select class="@Box w-72" value="@warehouse" @onchange="SelectWarehouse">
+                    <option value="">- pilih -</option>
+                    @foreach (var item in data.Gudang)
+                    {
+                        <option value="@item.Kode" selected="@(item.Kode == warehouse)">@item.Kode</option>
+                    }
+                </select>
+            </label>
+            <label>Cari kode atau nama
+                <input class="@Box w-64" @bind="search" @bind:after="Load" />
+            </label>
+            @if (warehouse != "")
+            {
+                <span class="pb-1.5 text-slate-600">Nilai stok awal gudang: <b>@data.TotalGudang.ToString("N0", Id)</b></span>
+            }
+        </div>
+
+        @if (warehouse != "")
+        {
+            <p class="text-slate-500">@(search == "" ? "Barang yang sudah punya stok awal. Cari untuk menambah barang lain." : "Hasil pencarian, paling banyak 200 barang.")</p>
+            <div class="overflow-x-auto rounded-lg border border-slate-200">
+                <table class="w-full">
+                    <thead class="bg-slate-50 text-left">
+                        <tr>
+                            <th class="p-1.5">Kode</th><th class="p-1.5">Nama</th><th class="p-1.5">Qty</th>
+                            <th class="p-1.5 text-right">Harga Satuan</th><th class="p-1.5">Kode Pajak</th><th class="p-1.5 text-right">Jumlah Harga</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            <tr @key="row.Source.Kode" class="border-t border-slate-100 @(row.Changed ? "bg-amber-50" : "")">
+                                <td class="p-1.5">@row.Source.Kode</td><td class="p-1.5">@row.Source.Nama</td>
+                                <td class="p-1.5">
+                                    <div class="flex flex-wrap gap-2">
+                                        @for (var i = 0; i < 4; i++)
+                                        {
+                                            var unit = i;
+                                            if (row.Units[unit] != "")
+                                            {
+                                                <label class="flex items-center gap-1">
+                                                    <input type="number" class="@Cell w-24" disabled="@Locked" @bind="row.Qty[unit]" />@row.Units[unit]
+                                                </label>
+                                            }
+                                        }
+                                    </div>
+                                </td>
+                                <td class="p-1.5 text-right">
+                                    <input type="number" aria-label="Harga @row.Source.Kode" class="@Cell w-32" disabled="@Locked" @bind="row.Price" />
+                                </td>
+                                <td class="p-1.5">
+                                    <select aria-label="Kode pajak @row.Source.Kode" class="rounded-lg border border-slate-300 bg-white px-1 py-1" disabled="@Locked" @bind="row.Tax">
+                                        <option value="">-</option>
+                                        @foreach (var tax in data.Pajak)
+                                        {
+                                            <option value="@tax">@tax</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td class="p-1.5 text-right tabular-nums">@row.Source.JumlahHarga.ToString("N0", Id)</td>
+                            </tr>
+                        }
+                        @if (rows.Count == 0)
+                        {
+                            <tr><td class="p-3 text-slate-500" colspan="6">Tidak ada barang.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!Locked)
+            {
+                <button class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50" disabled="@busy" @onclick="Save">Simpan</button>
+            }
+        }
+    }
+</section>
+
+@code {
+    private const string Box = "mt-1 block rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private const string Cell = "rounded-lg border border-slate-300 px-2 py-1 text-right disabled:bg-slate-50";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    private sealed class Row
+    {
+        public required OpeningStockRow Source { get; init; }
+        public required string[] Units { get; init; }
+        public required decimal[] Qty { get; init; }
+        public decimal Price { get; set; }
+        public string Tax { get; set; } = "";
+
+        public bool Changed =>
+            Qty[0] != Source.Qty1 || Qty[1] != Source.Qty2 || Qty[2] != Source.Qty3 || Qty[3] != Source.Qty4
+            || Price != Source.HargaSatuan || Tax != Source.KodePajak;
+    }
+
+    private OpeningStockList? data;
+    private List<Row> rows = [];
+    private string warehouse = "", search = "";
+    private bool busy, saved;
+    private string? error;
+
+    private bool Locked => data?.Terkunci != "";
+
+    protected override Task OnInitializedAsync() => Load();
+
+    // Dibagi 1,000... untuk membuang nol di belakang koma dari kolom decimal.
+    private static decimal Trim(decimal value) => value / 1.000000000000000000000000000000000m;
+
+    private async Task Load()
+    {
+        (saved, error) = (false, null);
+        try
+        {
+            data = await Api.ListAsync(warehouse, search);
+            rows = data!.Rows.Select(r => r with
+            {
+                Qty1 = Trim(r.Qty1), Qty2 = Trim(r.Qty2), Qty3 = Trim(r.Qty3), Qty4 = Trim(r.Qty4), HargaSatuan = Trim(r.HargaSatuan),
+            }).Select(r => new Row
+            {
+                Source = r, Units = [r.Satuan1, r.Satuan2, r.Satuan3, r.Satuan4], Qty = [r.Qty1, r.Qty2, r.Qty3, r.Qty4],
+                Price = r.HargaSatuan, Tax = r.KodePajak,
+            }).ToList();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task SelectWarehouse(ChangeEventArgs args)
+    {
+        warehouse = args.Value?.ToString() ?? "";
+        await Load();
+    }
+
+    private async Task Save()
+    {
+        (busy, saved, error) = (true, false, null);
+        try
+        {
+            var lines = rows.Where(r => r.Changed)
+                .Select(r => new OpeningStockLine(r.Source.Kode, r.Qty[0], r.Qty[1], r.Qty[2], r.Qty[3], r.Price, r.Tax))
+                .ToList();
+            var problem = lines.Count == 0 ? "Tidak ada perubahan." : await Api.SaveAsync(warehouse, lines);
+            if (problem is null)
+            {
+                await Load();
+                saved = true;
+            }
+            else
+            {
+                error = problem;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak bisa menyimpan: {ex.Message}";
+        }
+        busy = false;
+    }
+}
