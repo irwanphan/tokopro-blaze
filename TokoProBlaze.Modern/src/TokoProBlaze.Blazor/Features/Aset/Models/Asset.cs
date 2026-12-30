@@ -10,6 +10,13 @@ public sealed record AcquisitionDraft(
     bool AdaNilaiSisa, decimal NilaiSisa, string Via1, decimal Jumlah1, string Via2, decimal Jumlah2);
 public sealed record AcquisitionOptions(List<CashAccount> Akun, List<CashAccount> Kas, List<CashAccount> Pemasok);
 public sealed record StoredAcquisition(AcquisitionDraft Draft, string Terkunci);
+public sealed record DisposalDraft(
+    string Kode, string Status, DateTime TglPelepasan, string NoRef, string KodePelanggan, decimal HargaJual,
+    string KodeAkunSelisih, string KodeAkunBiaya, string Via1, decimal Jumlah1, string Via2, decimal Jumlah2);
+/// <param name="Draft">Pelepasan yang tersimpan; null kalau aset belum dilepas.</param>
+/// <param name="Terkunci">Alasan pelepasan tidak bisa dihapus dari web.</param>
+public sealed record DisposalView(string Kode, string Nama, decimal NilaiPengakuan, decimal NilaiBuku, DisposalDraft? Draft, string Terkunci);
+public sealed record DisposalOptions(List<CashAccount> Aset, List<CashAccount> Akun, List<CashAccount> Kas, List<CashAccount> Pelanggan);
 public sealed record AssetRow(
     string Kode, string Nama, string Jenis, string Merk, string Tipe, string SN, string Operator, string Kelompok,
     decimal NilaiBuku, string AkunAset, string AkunAkumulasi, string AkunBiaya, string Catatan, bool AsetAwal,
