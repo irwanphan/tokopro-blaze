@@ -83,7 +83,7 @@ public sealed class LegacyMySqlOpeningCashWriter(string connectionString)
         Require(d.TglTerbit.Date < start, $"Tgl Terbit harus sebelum Starting Period {start:dd/MM/yyyy}.");
 
         var noForm = original;
-        var before = "";
+        var before = "0";
         if (original != "")
         {
             before = (await RemoveAsync(work, original)).ToString("N0", Id);
