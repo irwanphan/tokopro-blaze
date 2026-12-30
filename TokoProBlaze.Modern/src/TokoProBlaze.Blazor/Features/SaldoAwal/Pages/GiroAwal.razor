@@ -1,0 +1,162 @@
+@page "/saldo-awal/giro"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.SaldoAwal.Models
+@using TokoProBlaze.Blazor.Features.SaldoAwal.Services
+@inject OpeningCashApiClient Api
+
+<PageTitle>Giro Awal</PageTitle>
+
+<section class="max-w-5xl space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Giro Awal</h1>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+
+    @if (data is not null)
+    {
+        <p class="text-slate-600">Giro yang belum cair sebelum Starting Period @data.AwalPeriode.ToString("dd/MM/yyyy"). Menyimpan menyusun ulang jurnal saldo awal.</p>
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table class="w-full">
+                <thead class="bg-slate-50 text-left">
+                    <tr>
+                        <th class="p-1.5">Nama Bank</th><th class="p-1.5">No Giro</th><th class="p-1.5 text-right">Jumlah</th>
+                        <th class="p-1.5">Jatuh Tempo</th><th class="p-1.5">Tgl Terbit</th><th class="p-1.5">Dari Rek / Diterima dari</th>
+                        <th class="p-1.5">Ke Rek / Dibayar kpd</th><th class="p-1.5">Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in data.Rows)
+                    {
+                        <tr class="cursor-pointer border-t border-slate-100 hover:bg-sky-50 @(row.NoForm == original ? "bg-sky-50" : "")" @onclick="() => Edit(row)">
+                            <td class="p-1.5">@row.Draft.NamaBank</td><td class="p-1.5">@row.Draft.NoGiro</td>
+                            <td class="p-1.5 text-right tabular-nums">@row.Draft.Jumlah.ToString("N0", Id)</td>
+                            <td class="p-1.5">@row.Draft.JatuhTempo.ToString("dd/MM/yyyy")</td><td class="p-1.5">@row.Draft.TglTerbit.ToString("dd/MM/yyyy")</td>
+                            <td class="p-1.5">@row.Draft.Dari</td><td class="p-1.5">@row.Draft.Kepada</td><td class="p-1.5 text-slate-500">@row.Terkunci</td>
+                        </tr>
+                    }
+                    @if (data.Rows.Count == 0)
+                    {
+                        <tr><td class="p-3 text-slate-500" colspan="8">Belum ada giro awal.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold">@(original == "" ? "Giro baru" : "Ubah giro")</h2>
+            @if (original != "")
+            {
+                <button class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="New">Baru</button>
+            }
+        </div>
+        <fieldset disabled="@(locked != "")" class="grid max-w-2xl gap-2 md:grid-cols-2">
+            <label>Nama Bank <input class="@Box" @bind="bank" /></label>
+            <label>No Giro <input class="@Box" @bind="number" /></label>
+            <label>Jumlah <input type="number" class="@Box text-right" @bind="amount" /></label>
+            <label>Jatuh Tempo <input type="date" class="@Box" @bind="due" /></label>
+            <label>Tgl Terbit <input type="date" class="@Box" @bind="issued" /></label>
+            <span></span>
+            <label>Dari Rek / Diterima dari <input class="@Box" list="akun-giro" @bind="from" /></label>
+            <label>Ke Rek / Dibayar kpd <input class="@Box" list="akun-giro" @bind="to" /></label>
+            <datalist id="akun-giro">
+                @foreach (var name in data.Akun)
+                {
+                    <option value="@name"></option>
+                }
+            </datalist>
+        </fieldset>
+
+        @if (locked != "")
+        {
+            <p class="text-slate-600">@locked</p>
+        }
+        else if (confirming)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3">
+                <span>Hapus giro @bank @number?</span>
+                <button class="rounded-lg bg-rose-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Delete">Ya, hapus</button>
+                <button class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="() => confirming = false">Batal</button>
+            </div>
+        }
+        else
+        {
+            <div class="flex gap-2">
+                <button class="rounded-lg bg-sky-700 px-4 py-2 text-white disabled:opacity-50" disabled="@busy" @onclick="Save">Simpan</button>
+                @if (original != "")
+                {
+                    <button class="rounded-lg border border-rose-600 px-4 py-2 text-rose-700" @onclick="() => confirming = true">Hapus</button>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Box = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 disabled:bg-slate-50";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+
+    private OpeningGiroList? data;
+    private string original = "", locked = "", bank = "", number = "", from = "", to = "";
+    private decimal amount;
+    private DateTime due, issued;
+    private bool busy, confirming;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            data = await Api.GiroAsync();
+            New();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void New()
+    {
+        (original, locked, confirming, error) = ("", "", false, null);
+        (bank, number, from, to, amount) = ("", "", "", "", 0);
+        due = issued = data!.AwalPeriode.AddDays(-1);
+    }
+
+    private void Edit(OpeningGiro row)
+    {
+        var d = row.Draft;
+        (original, locked, confirming, error) = (row.NoForm, row.Terkunci, false, null);
+        (bank, number, from, to, due, issued) = (d.NamaBank, d.NoGiro, d.Dari, d.Kepada, d.JatuhTempo, d.TglTerbit);
+        amount = d.Jumlah / 1.000000000000000000000000000000000m;
+    }
+
+    private async Task Save() => await Run(() => Api.SaveGiroAsync(new OpeningGiroDraft(bank, number, amount, due, issued, from, to), original));
+
+    private async Task Delete() => await Run(() => Api.DeleteGiroAsync(original));
+
+    private async Task Run(Func<Task<string?>> action)
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            var problem = await action();
+            if (problem is null)
+            {
+                await Load();
+            }
+            else
+            {
+                (error, confirming) = (problem, false);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Tidak bisa menyimpan: {ex.Message}";
+        }
+        busy = false;
+    }
+}
