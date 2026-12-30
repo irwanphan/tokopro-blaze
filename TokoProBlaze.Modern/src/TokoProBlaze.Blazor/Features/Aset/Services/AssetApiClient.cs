@@ -15,4 +15,26 @@ public sealed class AssetApiClient(HttpClient http)
 
     public async Task<AssetDepreciation?> DetailAsync(string kode) =>
         await http.GetFromJsonAsync<AssetDepreciation>($"{Api}/detail?kode={Uri.EscapeDataString(kode)}");
+
+    public async Task<AcquisitionOptions?> OptionsAsync() => await http.GetFromJsonAsync<AcquisitionOptions>($"{Api}/acquisition/options");
+
+    public async Task<StoredAcquisition?> AcquisitionAsync(string kode) =>
+        await http.GetFromJsonAsync<StoredAcquisition>($"{Api}/acquisition?kode={Uri.EscapeDataString(kode)}");
+
+    /// <returns>Pesan penolakan; null kalau berhasil.</returns>
+    public async Task<string?> SaveAsync(AcquisitionDraft draft) => await Problem(await http.PostAsJsonAsync($"{Api}/acquisition", draft));
+
+    public async Task<string?> DeleteAsync(string kode) => await Problem(await http.DeleteAsync($"{Api}/acquisition?kode={Uri.EscapeDataString(kode)}"));
+
+    private static async Task<string?> Problem(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            if (response.IsSuccessStatusCode) return null;
+            if (response.StatusCode != System.Net.HttpStatusCode.BadRequest) return $"Server menjawab {(int)response.StatusCode}.";
+            return (await response.Content.ReadFromJsonAsync<Error>())?.Message ?? "Permintaan ditolak.";
+        }
+    }
+
+    private sealed record Error(string Message);
 }
