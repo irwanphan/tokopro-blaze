@@ -5,7 +5,8 @@ namespace TokoProBlaze.Infrastructure;
 public sealed record OpeningStockLine(string Kode, decimal Qty1, decimal Qty2, decimal Qty3, decimal Qty4, decimal HargaSatuan, string KodePajak);
 public sealed record OpeningStockRow(
     string Kode, string Nama, string Satuan1, string Satuan2, string Satuan3, string Satuan4,
-    decimal Qty1, decimal Qty2, decimal Qty3, decimal Qty4, decimal HargaSatuan, string KodePajak, decimal JumlahHarga);
+    decimal Qty1, decimal Qty2, decimal Qty3, decimal Qty4, decimal HargaSatuan, string KodePajak, decimal JumlahHarga,
+    string IsiSatuan, string Rak, decimal HargaPpn, bool HargaKosong, string AkunInventori, bool NonAktif);
 public sealed record OpeningStockList(
     List<CashAccount> Gudang, List<string> Pajak, List<OpeningStockRow> Rows, decimal TotalGudang, string Terkunci);
 
@@ -31,14 +32,19 @@ public sealed class LegacyMySqlOpeningStockWriter(string connectionString)
         var rows = warehouse == "" ? [] : (await work.Rows($"""
             SELECT b.Kode, b.Nama, b.Satuan1, b.Satuan2, b.Satuan3, b.Satuan4, q.Init_Qty1, q.Init_Qty2, q.Init_Qty3, q.Init_Qty4,
               IF(q.Init_HargaSatuan=0, fDiskon(b.HargaBeli_I,b.Diskon_Beli)-b.DiskonRp_Beli, q.HPPK*IF(b.QtyBagi1=0,1,b.QtyBagi1)) Harga,
-              q.KodePajak, q.Init_JumlahHarga
+              q.KodePajak, q.Init_JumlahHarga, b.RumusanSatuan, q.Rak, b.bNonAktif,
+              IF(q.Init_HargaSatuan=0, fDiskon(b.HargaBeli_I,b.Diskon_Beli)-b.DiskonRp_Beli, q.AvgHargaBeliK*IF(b.QtyBagi1=0,1,b.QtyBagi1)) HargaPpn,
+              IF(q.Init_HargaSatuan=0,1,0) Kosong, CONCAT(a.Kode,' - ',a.Nama) Akun
             FROM tbbarang b LEFT JOIN tbqty q ON b.Kode=q.KodeBarang AND q.KodeGudang=@gudang
+              LEFT JOIN tbakun a ON b.KodeAkunInventori=a.Kode
             WHERE b.bNonAktif<>'999' AND b.KodeTipeBarang='BRG' AND {filter} ORDER BY b.Kode LIMIT 200
             """, new() { ["gudang"] = warehouse, ["cari"] = $"%{search}%" }))
             .Select(r => new OpeningStockRow(Text(r["Kode"]), Text(r["Nama"]),
                 Text(r["Satuan1"]), Text(r["Satuan2"]), Text(r["Satuan3"]), Text(r["Satuan4"]),
                 Number(r["Init_Qty1"]), Number(r["Init_Qty2"]), Number(r["Init_Qty3"]), Number(r["Init_Qty4"]),
-                Number(r["Harga"]), Text(r["KodePajak"]), Number(r["Init_JumlahHarga"])))
+                Number(r["Harga"]), Text(r["KodePajak"]), Number(r["Init_JumlahHarga"]),
+                Text(r["RumusanSatuan"]), Text(r["Rak"]), Number(r["HargaPpn"]), Number(r["Kosong"]) == 1,
+                Text(r["Akun"]), Text(r["bNonAktif"]) == "1"))
             .ToList();
         var total = Number((await work.Row("SELECT IFNULL(SUM(Init_JumlahHargaIDR),0) N FROM tbqty WHERE KodeGudang=@gudang",
             new() { ["gudang"] = warehouse }))!["N"]);
