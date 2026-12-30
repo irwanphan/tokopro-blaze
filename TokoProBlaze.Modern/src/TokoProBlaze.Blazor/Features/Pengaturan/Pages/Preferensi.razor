@@ -10,7 +10,7 @@
     <p class="text-sm text-slate-600">Tab lain masih diatur dari TokoPro desktop.</p>
 
     <div class="flex gap-2 text-sm">
-        @foreach (var name in new[] { "Setting Default", "Posting GL" })
+        @foreach (var name in new[] { "Fitur", "Setting Default", "Posting GL", "Kontrol & Lainnya" })
         {
             <button type="button" class="@(tab == name ? "rounded-md bg-sky-700 px-3 py-1.5 text-white" : "rounded-md px-3 py-1.5 text-slate-700")"
                     @onclick="() => tab = name">@name</button>
@@ -23,7 +23,11 @@
     }
     else
     {
-        <PreferensiDefault />
+        @if (tab == "Fitur")
+        {
+            <p class="text-sm text-slate-600">Hanya lihat. Fitur dan modul diaktifkan dari TokoPro desktop.</p>
+        }
+        <PreferensiIsian @key="tab" Halaman="@(tab == "Fitur" ? "features" : tab == "Setting Default" ? "defaults" : "controls")" />
     }
 </section>
 
