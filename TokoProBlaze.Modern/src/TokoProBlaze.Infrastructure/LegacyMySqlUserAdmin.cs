@@ -18,10 +18,10 @@ public sealed record UserDraft(string IdUser, string Nama, string Tingkat, strin
 public sealed record StoredUser(UserDraft Draft, string? Halangan, string Versi);
 
 /// <summary>
-/// User &amp; Hak Akses, meniru frmPengguna.vb, lihat docs/user-hak-akses.md. Password disimpan sebagai MD5 saja
-/// (kolom Passwd dikosongkan); TokoPro lama menerima salah satu dari keduanya saat login.
+/// User &amp; Hak Akses, meniru frmPengguna.vb, lihat docs/user-hak-akses.md. Tanpa kunci enkripsi, password disimpan
+/// sebagai MD5 saja (kolom Passwd dikosongkan); TokoPro lama menerima salah satu dari keduanya saat login.
 /// </summary>
-public sealed class LegacyMySqlUserAdmin(string connectionString)
+public sealed class LegacyMySqlUserAdmin(string connectionString, LegacyPasswordCipher? cipher = null)
 {
     private const string ChangedByOther = "User sudah diubah atau dihapus user lain. Buka ulang.";
     private static readonly string[] Columns = ["HakAkses", "HakBaru", "HakUbah", "HakHapus", "HakCetak"];
@@ -108,13 +108,14 @@ public sealed class LegacyMySqlUserAdmin(string connectionString)
             ["id"] = draft.IdUser, ["nama"] = draft.Nama, ["tingkat"] = draft.Tingkat, ["akses"] = rights[0], ["baru"] = rights[1],
             ["ubah"] = rights[2], ["hapus"] = rights[3], ["cetak"] = rights[4], ["nonaktif"] = draft.NonAktif ? "1" : "0",
             ["max"] = draft.MaxCetak, ["catatan"] = "{" + draft.Divisi + "}", ["pc"] = draft.NamaPc,
-            ["md5"] = draft.Password.Length == 0 ? "" : Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(draft.Password))),
+            ["md5"] = draft.Password.Length == 0 ? "" : Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(draft.Password))),
+            ["sandi"] = draft.Password.Length == 0 ? "" : cipher?.Encrypt(draft.Password) ?? "",
         };
 
         try
         {
             if (existing is null) await work.Run("INSERT INTO tbuser (IDUser, bNonAktif, Catatan) VALUES (@id,'0','')", values);
-            var password = draft.Password.Length == 0 ? "" : " Passwd='', PasswdMD5=@md5,";
+            var password = draft.Password.Length == 0 ? "" : " Passwd=@sandi, PasswdMD5=@md5,";
             await work.Run($"""
                 UPDATE tbuser SET Nama=@nama,{password} Tingkat=@tingkat, HakAkses=@akses, HakBaru=@baru, HakUbah=@ubah, HakHapus=@hapus,
                   HakCetak=@cetak, HakPOS=IFNULL(HakPOS,''), bNonAktif=@nonaktif, MaxCetakTransaksi=@max, Catatan=@catatan, NamaPC=@pc
