@@ -28,6 +28,35 @@ public sealed class LegacyMySqlUserAdmin(string connectionString, LegacyPassword
     private static readonly string[] Levels = ["admin", "user", "kasir"];
     private static readonly (List<HakNode> Akses, List<HakNode> Data) Tree = LoadTree();
 
+    /// <summary>Ganti password sendiri, meniru frmUbahPasswd.vb. Tidak perlu hak khusus.</summary>
+    public async Task ChangeOwnPasswordAsync(string userId, string oldPassword, string newPassword, string confirmation,
+        string workstation, CancellationToken cancellationToken = default)
+    {
+        // Seperti desktop, ketiganya di-trim.
+        (oldPassword, newPassword, confirmation) = (oldPassword.Trim(), newPassword.Trim(), confirmation.Trim());
+        await using var work = await Work.OpenAsync(connectionString, userId, cancellationToken);
+        var row = await work.Row("SELECT IDUser, Passwd, PasswdMD5 FROM tbuser WHERE IDUser=@cari FOR UPDATE", new() { ["cari"] = userId });
+        Require(row is not null, "User tidak ditemukan.");
+
+        var stored = Text(row!["Passwd"]);
+        var oldMatches = Text(row["PasswdMD5"]).Trim().Equals(Hash(oldPassword), StringComparison.OrdinalIgnoreCase)
+            || (stored.Length > 0 && cipher?.Encrypt(oldPassword) == stored);
+        Require(oldPassword.Length > 0 && oldMatches, "Password Lama salah.");
+        Require(newPassword.Length > 0, "Password Baru belum diisi.");
+        Require(newPassword.Length <= 255, "Password Baru terlalu panjang.");
+        Require(newPassword == confirmation, "Konfirmasi salah.");
+
+        await work.Run("UPDATE tbuser SET Passwd=@sandi, PasswdMD5=@md5 WHERE IDUser=@cari",
+            new() { ["sandi"] = cipher?.Encrypt(newPassword) ?? "", ["md5"] = Hash(newPassword), ["cari"] = userId });
+        await work.Run("""
+            INSERT INTO tblog (IDUser, Workstation, TipeForm, NoForm, TipeLog, TglLog, WktLog, Awal, Akhir)
+            VALUES (@user, @komputer, 'Ubah Password', @user, 'PASSWORD', CURDATE(), CURTIME(), '', '')
+            """, new() { ["user"] = Text(row["IDUser"]), ["komputer"] = workstation });
+        await work.CommitAsync();
+    }
+
+    private static string Hash(string password) => Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(password)));
+
     public async Task<UserAdminOptions> OptionsAsync(string actorId, CancellationToken cancellationToken = default)
     {
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
@@ -108,7 +137,7 @@ public sealed class LegacyMySqlUserAdmin(string connectionString, LegacyPassword
             ["id"] = draft.IdUser, ["nama"] = draft.Nama, ["tingkat"] = draft.Tingkat, ["akses"] = rights[0], ["baru"] = rights[1],
             ["ubah"] = rights[2], ["hapus"] = rights[3], ["cetak"] = rights[4], ["nonaktif"] = draft.NonAktif ? "1" : "0",
             ["max"] = draft.MaxCetak, ["catatan"] = "{" + draft.Divisi + "}", ["pc"] = draft.NamaPc,
-            ["md5"] = draft.Password.Length == 0 ? "" : Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(draft.Password))),
+            ["md5"] = draft.Password.Length == 0 ? "" : Hash(draft.Password),
             ["sandi"] = draft.Password.Length == 0 ? "" : cipher?.Encrypt(draft.Password) ?? "",
         };
 
