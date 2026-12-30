@@ -24,6 +24,17 @@ Belum didukung (ditolak atau tidak ada isiannya): ubah, pajak dan faktur pajak, 
 
 Posting tahunan belum dibandingkan dengan desktop (tidak ada contohnya di data).
 
+## Pelepasan Aset
+
+`/aset/pelepasan`: status Dijual, Rusak, Hilang, Kadaluarsa, atau Jatuh Tempo. Menyimpan kolom `K_` pada aset, memotong jadwal penyusutan di tanggal pelepasan (`fDEPR`), menulis jurnal `KA/kode` (`clsKSP` "KA") dan log. Hapus mengembalikan jadwal penuh.
+
+Di data belum ada contoh pelepasan buatan desktop, jadi **belum dibandingkan dengan desktop**. Yang sudah diuji pada `dbnjalocal_baru`:
+- Dijual dan Rusak pada 0002, 062, 0060, TEST ASSET: jurnal seimbang, tidak ada jurnal susut setelah tanggal pelepasan.
+- Setelah dihapus, jadwal dan jurnal kembali sama dengan sebelumnya. Kolom `K_` yang di data awal `NULL` menjadi kosong dan kurs 1, sama seperti hapus di desktop.
+- Simpan dan hapus lewat form di browser.
+
+Belum didukung: ubah (hapus lalu simpan ulang), giro/DP/overpay, kartu EDC, kembalian, mata uang asing, cabang, cetak.
+
 ## Belum ada
 
-Pelepasan Aset, Aset Awal, cetak daftar.
+Aset Awal, cetak daftar.
