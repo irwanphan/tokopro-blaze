@@ -2,6 +2,7 @@
 @page "/akuntansi/jurnal/ubah"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject JournalApiClient Journal
+@inject TokoProBlaze.Blazor.Features.Pajak.Services.TaxApiClient Tax
 @inject NavigationManager Nav
 
 <PageTitle>@Heading</PageTitle>
@@ -130,6 +131,9 @@
 
     [SupplyParameterFromQuery] private string? No { get; set; }
 
+    // Masa pajak "yyyy-MM" dari halaman Bayar Pajak.
+    [SupplyParameterFromQuery] private string? Pajak { get; set; }
+
     private bool Editing => Nav.Uri.Contains("/ubah", StringComparison.OrdinalIgnoreCase);
     private string Heading => !Editing ? "Jurnal Umum Baru" : automatic ? $"Jurnal {No}" : $"Ubah Jurnal {No}";
     private decimal Debit => lines.Where(l => l.Account != "").Sum(l => l.Debit);
@@ -172,6 +176,18 @@
             else
             {
                 noForm = suggested = await Journal.NextNumberAsync(date);
+                if (DateTime.TryParseExact(Pajak, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var masa))
+                {
+                    var (draft, error) = await Tax.PaymentAsync(masa.Year, masa.Month);
+                    if (draft is null)
+                    {
+                        loadError = error;
+                        return;
+                    }
+
+                    remark = draft.Catatan;
+                    lines = draft.Items.Select(i => new Line { Account = i.KodeAkun, Note = i.Keterangan, Debit = i.Debet, Credit = i.Kredit }).ToList();
+                }
             }
 
             accounts = loaded;
