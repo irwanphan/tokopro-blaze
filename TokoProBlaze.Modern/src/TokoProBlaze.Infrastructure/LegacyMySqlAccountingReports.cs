@@ -22,6 +22,8 @@ public sealed record ProfitLoss(List<ProfitRow> Rows);
 public sealed record PeriodicRow(string KodeLR, string NamaLR, string Label, string LabelUrut, string Kode, string Nama, bool Hpp,
     decimal JumlahHpp, decimal Jumlah, decimal JumlahHidden, decimal JumlahTot);
 public sealed record PeriodicProfit(List<PeriodicRow> Rows);
+public sealed record RecapRow(string Kelompok, string Nama, List<int> Jumlah, List<decimal> Total);
+public sealed record Recap(List<string> MataUang, List<RecapRow> Rows);
 public sealed record WorksheetRow(string Kode, string Nama, bool Induk, decimal[] Nilai);
 public sealed record Worksheet(List<WorksheetRow> Rows, decimal[] Total, decimal Laba);
 
@@ -188,6 +190,88 @@ public sealed class LegacyMySqlAccountingReports(string connectionString)
             // Kolom berawalan garis bawah bernilai nol pada akun induk, supaya total tidak dobel.
             columns.Select(c => rows.Sum(r => Number(r["_" + c]))).ToArray(),
             rows.Sum(r => Number(r["LR"])));
+    }
+
+    private sealed record RecapSource(string Kelompok, string Nama, string Tabel, string? Total, string? Saring, string? MataUang);
+
+    // Daftar dan saringan per jenis transaksi mengikuti frmRekapan; MataUang null = hanya dihitung di mata uang utama.
+    private static readonly RecapSource[] RecapSources =
+    [
+        new("Penjualan", "Pesanan Penjualan", "tbpesanjual", "TotalNET", null, "KodeMU"),
+        new("Penjualan", "Faktur Penjualan", "tbfakturjual", "TotalNET", "TipeForm='FJ'", "KodeMU"),
+        new("Penjualan", "Pengiriman Barang", "tbkirimbarang", null, null, "KodeMU"),
+        new("Penjualan", "Retur Penjualan", "tbreturjual", "TotalNET", null, "KodeMU"),
+        new("Penjualan", "Sampel Produk", "tbsampelproduk", "TotalBiaya", null, null),
+        new("Penjualan", "Surat Jalan", "tbsj", null, null, null),
+        new("Penjualan", "Daftar Penagihan", "tbtagihjual", null, null, null),
+        new("Penjualan", "Penukaran Poin", "tbtukarpoin", null, null, null),
+        new("Pembelian", "Pesanan Pembelian", "tbpesanbeli", "TotalNET", null, "KodeMU"),
+        new("Pembelian", "Faktur Pembelian", "tbfakturbeli", "TotalNET", "TipeForm='FB'", "KodeMU"),
+        new("Pembelian", "Penerimaan Barang", "tbterimabarang", null, null, "KodeMU"),
+        new("Pembelian", "Retur Pembelian", "tbreturbeli", "TotalNET", null, "KodeMU"),
+        new("Keuangan", "Transfer Rekening", "tbtransferrek t JOIN tbakun a ON a.Kode=t.KodeAkunDari", "JumlahTransfer", null, "a.Init_KodeMU"),
+        new("Keuangan", "Pelunasan Piutang", "tblunasjual", "TotalNET", null, "KodeMU"),
+        new("Keuangan", "Pelunasan Hutang", "tblunasbeli", "TotalNET", null, "KodeMU"),
+        new("Keuangan", "Penerimaan Lainnya", "tbkasmasuk", "TotalNET", null, "KodeMU"),
+        new("Keuangan", "Pengeluaran Lainnya", "tbkaskeluar", "TotalNET", null, "KodeMU"),
+        new("Keuangan", "Down Payment", "tbdp", "Jumlah", null, "KodeMU"),
+        new("Keuangan", "Debet Note", "tbfakturbeli", "TotalNET", "TipeForm='DN'", "KodeMU"),
+        new("Keuangan", "Credit Note", "tbfakturjual", "TotalNET", "TipeForm='CN'", "KodeMU"),
+        new("Akuntansi", "Jurnal Umum", "tbju", "TotalDebetIDR", "bAuto='0'", null),
+        new("Inventori", "Mutasi antar Gudang", "tbmutasigudang", null, null, null),
+        new("Inventori", "Koreksi Stok", "tbkoreksistok", null, null, null),
+        new("Inventori", "Assembling", "tbrepacking", "TotalBiaya", null, null),
+        new("Inventori", "Item Used", "tbitemused", "TotalBiaya", "NoFormSVJ IS NULL AND NoFormSVB IS NULL", null),
+        new("Inventori", "Penukaran Barang", "tbtukarbarang", "TotalBiaya", null, null),
+        new("Inventori", "Konsinyasi", "tbkonsinyasi", "TotalNET", null, "KodeMU"),
+        new("Inventori", "Retur Konsinyasi", "tbreturkonsinyasi", null, null, null),
+        new("Servis", "Pesanan Servis dari Pelanggan", "tbservispelanggan", "TotalBiaya", null, null),
+        new("Servis", "Pesanan Servis ke Pemasok", "tbservispemasok", "TotalBiaya", null, null),
+        new("Servis", "Selesai Servis dari Pemasok", "tbservispemasok", "TotalBiaya", "StatusServis='S'", null),
+        new("Servis", "Selesai Servis ke Pelanggan", "tbservispelanggan", "TotalBiaya", "StatusServis='S'", null),
+        new("Servis", "Batal Servis ke Pemasok", "tbservispemasok", "TotalBiaya", "StatusServis='B'", null),
+        new("Servis", "Batal Servis dari Pelanggan", "tbservispelanggan", "TotalBiaya", "StatusServis='B'", null),
+        new("Servis", "Item Used (Servis)", "tbitemused", "TotalBiaya", "CONCAT(IFNULL(NoFormSVJ,''), IFNULL(NoFormSVB,''))<>''", null),
+    ];
+
+    public async Task<Recap> RecapAsync(DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        var company = await work.Row("SELECT IFNULL(KodeMU,'') Kode, dtStartingPeriod FROM tbumum LIMIT 1");
+        var main = Text(company!["Kode"]);
+        // Desktop menggeser tanggal yang lebih lama dari awal pembukuan.
+        var start = Convert.ToDateTime(company["dtStartingPeriod"], CultureInfo.InvariantCulture).Date;
+        var (first, last) = (from.Date < start ? start : from.Date, to.Date < start ? start : to.Date);
+        var currencies = (await work.Rows("SELECT Kode FROM tbmu WHERE Kode=@utama UNION SELECT Kode FROM tbmu", new() { ["utama"] = main }))
+            .Select(r => Text(r["Kode"])).ToList();
+
+        var rows = new List<RecapRow>();
+        foreach (var source in RecapSources)
+        {
+            var row = new RecapRow(source.Kelompok, source.Nama, [], []);
+            foreach (var currency in currencies)
+            {
+                if (source.MataUang is null && !currency.Equals(main, StringComparison.OrdinalIgnoreCase))
+                {
+                    row.Jumlah.Add(0);
+                    row.Total.Add(0);
+                    continue;
+                }
+
+                var result = await work.Row($"""
+                    SELECT COUNT(NoForm) Jumlah, {(source.Total is null ? "0" : $"IFNULL(SUM({source.Total}),0)")} Total
+                    FROM {source.Tabel}
+                    WHERE TglForm>=@dari AND TglForm<=@sampai
+                    {(source.MataUang is null ? "" : $"AND {source.MataUang}=@mu")} {(source.Saring is null ? "" : $"AND {source.Saring}")}
+                    """, new() { ["dari"] = first, ["sampai"] = last, ["mu"] = currency });
+                row.Jumlah.Add(Convert.ToInt32(result!["Jumlah"], CultureInfo.InvariantCulture));
+                row.Total.Add(Convert.ToDecimal(result["Total"], CultureInfo.InvariantCulture));
+            }
+
+            rows.Add(row);
+        }
+
+        return new Recap(currencies, rows);
     }
 
     public async Task<Ledger> LedgerAsync(DateTime from, DateTime to, string first, string last, CancellationToken cancellationToken = default)
