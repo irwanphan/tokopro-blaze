@@ -11,7 +11,7 @@
     <div>
         <a href="penjualan/retur" class="text-sm text-sky-700">← Daftar retur</a>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Retur atas satu faktur penjualan, tanpa uang tunai: nilainya dipotong di Pelunasan Piutang. Harga, satuan dan pajak mengikuti fakturnya. Retur tanpa faktur, retur Kirim Barang, barang paket, promo diskon baris kedua dan nomor seri masih lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Retur atas satu faktur penjualan, tanpa uang tunai: nilainya dipotong di Pelunasan Piutang. Harga, satuan dan pajak mengikuti fakturnya. Retur tanpa faktur, retur Kirim Barang, barang paket, promo dengan diskon jumlah dan nomor seri masih lewat TokoPro lama.</p>
     </div>
 
     @if (saved is not null)
@@ -105,6 +105,10 @@
                             <th>Satuan</th>
                             <th class="text-right">Harga</th>
                             <th class="pl-3 text-right">Qty retur</th>
+                            @if (ShowAmount)
+                            {
+                                <th class="pl-3 text-right">Diskon Jumlah</th>
+                            }
                             <th class="text-right">Jumlah</th>
                             @if (expiry)
                             {
@@ -135,6 +139,14 @@
                                            value="@(row.Qty == 0 ? "" : row.Qty.ToString("0.########", Invariant))" disabled="@locked"
                                            @onchange="e => Change(() => row.Qty = Amount(e))" />
                                 </td>
+                                @if (ShowAmount)
+                                {
+                                    <td class="pl-3 text-right">
+                                        <input type="number" min="0" step="any" aria-label="Diskon Jumlah @line.NamaBarang" class="@Field w-28 text-right"
+                                               value="@(row.DiskonJumlah == 0 ? "" : row.DiskonJumlah.ToString("0.##", Invariant))" disabled="@locked"
+                                               @onchange="e => Change(() => row.DiskonJumlah = Amount(e))" />
+                                    </td>
+                                }
                                 <td class="text-right tabular-nums">@Money(row.Qty * (line.HargaSatuan - line.DiskonRp))</td>
                                 @if (expiry)
                                 {
@@ -199,6 +211,8 @@
     {
         public ReturnableLine Line { get; } = line;
         public decimal Qty { get; set; }
+        // Disalin utuh dari faktur seperti TokoPro lama.
+        public decimal DiskonJumlah { get; set; } = line.DiskonJumlah;
         public DateTime? TglExpired { get; set; }
     }
 
@@ -218,13 +232,15 @@
     private string? problem, loadError, saved;
     private int version;
 
+    private bool ShowAmount => rows?.Any(r => r.Line.DiskonJumlah != 0 || r.DiskonJumlah != 0) == true;
+
     private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
     private static string Money(decimal value) => value.ToString("#,##0.##", Indonesian);
     private static decimal Amount(ChangeEventArgs e) =>
         decimal.TryParse(Text(e), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
 
     private SalesReturnDraft Draft() => new(noForm, date, customer, invoice, warehouse, salesman, discount, remark,
-        rows?.Where(r => r.Qty != 0).Select(r => new SalesReturnItem(r.Line.NoItem, r.Qty, r.TglExpired)).ToList() ?? []);
+        rows?.Where(r => r.Qty != 0).Select(r => new SalesReturnItem(r.Line.NoItem, r.Qty, r.TglExpired, r.DiskonJumlah)).ToList() ?? []);
 
     protected override async Task OnInitializedAsync()
     {
@@ -265,8 +281,9 @@
         salesman = draft.KodeSalesman;
         if (salesman != "" && !loaded.Salesmen.Contains(salesman)) loaded.Salesmen.Add(salesman);
         var typed = draft.Items.ToDictionary(i => i.NoItem, i => i.Qty);
+        var amounts = draft.Items.ToDictionary(i => i.NoItem, i => i.DiskonJumlah ?? 0);
         var expired = draft.Items.ToDictionary(i => i.NoItem, i => i.TglExpired);
-        rows = stored.Detail.Lines.Select(l => new Row(l) { Qty = typed.GetValueOrDefault(l.NoItem), TglExpired = expired.GetValueOrDefault(l.NoItem) }).ToList();
+        rows = stored.Detail.Lines.Select(l => new Row(l) { Qty = typed.GetValueOrDefault(l.NoItem), DiskonJumlah = amounts.TryGetValue(l.NoItem, out var amount) ? amount : l.DiskonJumlah, TglExpired = expired.GetValueOrDefault(l.NoItem) }).ToList();
         versi = stored.Versi;
         options = loaded;
         await Recalculate();
