@@ -22,4 +22,5 @@ Tidak menyentuh stok maupun jurnal.
 - Rekap dibandingkan dengan 429 surat jalan impor lama: qty sama pada 428 (satu beda nama satuan, DUS menjadi BOX);
   nama dan qty sama pada 242. Selisih nama yang diperiksa (tiga) berupa nama barang yang berubah sejak itu.
 - Simpan, ubah, hapus, penolakan, dan dari browser termasuk pratinjau cetak.
-- **Belum dibandingkan dengan simpan desktop.**
+- Dibandingkan dengan simpan desktop (31/12/2026, pelanggan LK/108, faktur FJ/26/12/000101, Impor Item): `tbsj`, barang,
+  faktur terhubung, `tbmru`, dan log identik. Ubah dan hapus belum dibandingkan.
