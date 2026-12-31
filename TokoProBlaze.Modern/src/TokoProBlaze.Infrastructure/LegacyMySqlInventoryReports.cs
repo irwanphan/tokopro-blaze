@@ -12,6 +12,10 @@ public sealed record StockMovementRow(
 
 public sealed record BestSellerRow(string Grup, string Kode, string Nama, string IsiSatuan, string QtyLaku, decimal Qty);
 
+public sealed record ExpiringRow(
+    string Kode, string Nama, string Gudang, string Rak, DateTime TglExpired, string Batch, string QtySisa, decimal Qty, string Tipe,
+    string Divisi, string Merk, string Grup, string IsiSatuan, string Ukuran, string KodePemasok, string Pemasok);
+
 public sealed record UnsoldRow(
     string Kode, string Nama, string IsiSatuan, DateTime? TerakhirBeli, string FakturBeli, string NotaPemasok, string QtyBeli,
     string QtyTotal, string QtyReady, int? HariPasif, string TerakhirJual);
@@ -167,6 +171,21 @@ public sealed class LegacyMySqlInventoryReports(string connectionString)
                 r["TglForm"] is DateTime bought ? bought : null, Text(r["NoForm"]), Text(r["NotaPemasok"]), Text(r["QtyBeli"]),
                 Text(r["QtyTotal"]), Text(r["QtyReady"]), r["HariPasif"] is DBNull ? null : Convert.ToInt32(r["HariPasif"], CultureInfo.InvariantCulture),
                 Text(r["TerakhirJual"])))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Barang Expired seperti frmBarangExpired.vb: satu baris per barang, gudang dan batch, dengan tanggal terjauh dari
+    /// barang masuknya. Qty sisa dijumlah dari transaksi, bukan dari tbqty, jadi stok awal tanpa batch tidak ikut.
+    /// </summary>
+    public async Task<List<ExpiringRow>> ExpiringAsync(int days, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        return (await work.Rows(ExpiringSql, new() { ["hari"] = Math.Clamp(days, -36500, 36500) }))
+            .Select(r => new ExpiringRow(Text(r["KodeBarang"]), Text(r["NamaBarang"]), Text(r["KodeGudang"]), Text(r["Rak"]),
+                Convert.ToDateTime(r["TglExpired"], CultureInfo.InvariantCulture), Text(r["CatatanItem"]), Text(r["QtySisa"]), Number(r["QtySisaK"]),
+                Text(r["KodeTipeBarang"]), Text(r["KodeDivisi"]), Text(r["KodeMerk"]), Text(r["KodeGrup"]), Text(r["RumusanSatuan"]),
+                Text(r["Ukuran"]), Text(r["KodePemasok"]), Text(r["NamaPemasok"])))
             .ToList();
     }
 
@@ -435,5 +454,35 @@ public sealed class LegacyMySqlInventoryReports(string connectionString)
         UNION ALL (SELECT 4 urut, 'U' TipeForm, t.NoForm, t.TglForm, tbitem.NoItem NoItem, t.NoForm NoTransaksi, tbitem.CatatanItem, NULL TglExpired, '' Masuk, CONCAT(REPLACE(tbitem.Qty+'','.',','),' ',tbitem.Satuan) Keluar, tbitem.QtyR QtyR, tbitem.QtyT QtyT, CONCAT('Item Used',IF(tbitem.KodePaket IS NOT NULL,CONCAT(' *Paket ',tbitem.KodePaket),'')) Keterangan FROM tbitemused t JOIN tbitemused_item tbitem ON t.NoForm=tbitem.NoForm  WHERE t.TglForm>=@from AND t.TglForm<=@to AND tbitem.KodeBarang=@item AND (@wh='' OR tbitem.KodeGudang=@wh) )
         UNION ALL (SELECT 4 urut, 'R' TipeForm, t.NoForm, t.TglForm, tbitem.NoItem NoItem, t.NoForm NoTransaksi, tbitem.CatatanItem, NULL TglExpired, '' Masuk, CONCAT(REPLACE(tbitem.QtyOUT+'','.',','),' ',tbitem.SatuanOUT) Keluar, tbitem.QtyR QtyR, tbitem.QtyT QtyT, 'Assembling' Keterangan FROM tbrepacking t JOIN tbrepacking_item tbitem ON t.NoForm=tbitem.NoForm  WHERE t.TglForm>=@from AND t.TglForm<=@to AND tbitem.KodeBarang=@item AND (@wh='' OR tbitem.KodeGudang=@wh) AND tbitem.QtyR<0)
         UNION ALL (SELECT 4 urut, 'TP' TipeForm, t.NoForm, t.TglForm, 0 NoItem, t.NoForm NoTransaksi, t.Catatan CatatanItem, NULL TglExpired, '' Masuk, CONCAT(REPLACE(t.Qty+'','.',','),' ',t.Satuan) Keluar, t.QtyR, t.QtyT, 'Penukaran Poin' Keterangan FROM tbtukarpoin t WHERE t.TglForm>=@from AND t.TglForm<=@to AND t.KodeBarang=@item AND (@wh='' OR t.KodeGudang=@wh))
+        """;
+
+    private const string ExpiringSql = """
+        SELECT ttt.KodeGudang, tbqty.Rak, ttt.KodeBarang, tbbarang.Nama NamaBarang, MAX(ttt.KodePemasok) KodePemasok, CatatanItem,
+          CAST(MAX(IF(ttt.TglExpired='9999-12-31',NULL,ttt.TglExpired)) AS DATE) TglExpired,
+          QTY_FORMAT(ttt.KodeBarang,IFNULL(SUM(QtyR),0),NULL,' ',',') QtySisa, IFNULL(SUM(QtyR),0) QtySisaK,
+          KodeTipeBarang, KodeDivisi, KodeGrup, KodeMerk, RumusanSatuan, Ukuran,
+          (SELECT Nama FROM tbpemasok WHERE Kode=MAX(ttt.KodePemasok)) NamaPemasok
+        FROM (
+        SELECT KodeBarang, KodeGudang, NoBatch CatatanItem, TglExpired, QtyK QtyR, '' KodePemasok FROM tbbatchawal
+        UNION ALL SELECT i.KodeBarang, i.KodeGudang, i.CatatanItem, i.TglExpired, i.QtyR, h.KodePemasok FROM tbfakturbeli h JOIN tbfakturbeli_item i ON i.NoForm=h.NoForm WHERE h.TipeForm='FB' AND i.CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT i.KodeBarang, i.KodeGudang, i.CatatanItem, NULL, i.QtyR, '' FROM tbfakturjual h JOIN tbfakturjual_item i ON i.NoForm=h.NoForm WHERE h.TipeForm='FJ' AND i.CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, NULL TglExpired, QtyR QtyR, '' KodePemasok FROM tbitemused_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, NULL TglExpired, QtyR QtyR, '' KodePemasok FROM tbkirimbarang_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, IF(QtyR>0,TglExpired,NULL) TglExpired, QtyR QtyR, '' KodePemasok FROM tbkonsinyasi_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT i.KodeBarang, h.KodeGudang, i.CatatanItem, IF(i.QtyR>0,i.TglExpired,NULL), i.QtyR, '' FROM tbkoreksistok h JOIN tbkoreksistok_item i ON i.NoForm=h.NoForm WHERE i.CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT i.KodeBarang, h.KodeGudangTuju, i.CatatanItem, NULL, i.QtyR, '' FROM tbmutasigudang h JOIN tbmutasigudang_item i ON i.NoForm=h.NoForm WHERE i.CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT i.KodeBarang, h.KodeGudangDari, i.CatatanItem, NULL, -i.QtyR, '' FROM tbmutasigudang h JOIN tbmutasigudang_item i ON i.NoForm=h.NoForm WHERE i.CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, IF(QtyR>0,TglExpired,NULL) TglExpired, QtyR QtyR, '' KodePemasok FROM tbrepacking_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, NULL TglExpired, QtyR QtyR, '' KodePemasok FROM tbreturbeli_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, IF(QtyR>0,TglExpired,NULL) TglExpired, QtyR QtyR, '' KodePemasok FROM tbreturjual_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, NULL TglExpired, QtyR QtyR, '' KodePemasok FROM tbreturkonsinyasi_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, NULL TglExpired, Qty QtyR, '' KodePemasok FROM tbsampelproduk_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, TglExpired TglExpired, QtyR QtyR, '' KodePemasok FROM tbterimabarang_item WHERE CatatanItem<>'~~~@@@~~~'
+        UNION ALL SELECT KodeBarang, KodeGudang KodeGudang, CatatanItem, IF(QtyR>0,TglExpired,NULL) TglExpired, QtyR QtyR, '' KodePemasok FROM tbtukarbarang_item WHERE CatatanItem<>'~~~@@@~~~'
+        ) ttt, tbbarang, tbqty
+        WHERE ttt.KodeBarang=tbbarang.Kode AND ttt.KodeGudang=tbqty.KodeGudang AND ttt.KodeBarang=tbqty.KodeBarang
+        GROUP BY ttt.KodeBarang, ttt.KodeGudang, ttt.CatatanItem
+        HAVING QtySisaK>0 AND NOW() + INTERVAL @hari DAY >= TglExpired
+        ORDER BY TglExpired, ttt.KodeBarang
         """;
 }
