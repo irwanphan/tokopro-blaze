@@ -325,6 +325,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
         Require(await work.Row("SELECT ThnBln FROM tbtutupbuku WHERE TingkatTutup='1' AND ThnBln>=@bulan LIMIT 1",
                 new() { ["bulan"] = date.ToString("yyyyMM", CultureInfo.InvariantCulture) }) is null,
             "Periode tanggal faktur sudah tutup buku.");
+        await TransactionPeriod.RequireAsync(work, date);
     }
 
     /// <summary>Membatalkan baris faktur: stok kembali dan pesanannya dihitung ulang.</summary>
