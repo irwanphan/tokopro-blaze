@@ -25,3 +25,6 @@ public sealed record AdjustmentDetailRow(
 public sealed record ReportItem(string Kode, string Nama);
 
 public sealed record ReportWarehouse(string Kode, string Nama);
+public sealed record ExpiringRow(
+    string Kode, string Nama, string Gudang, string Rak, DateTime TglExpired, string Batch, string QtySisa, decimal Qty, string Tipe,
+    string Divisi, string Merk, string Grup, string IsiSatuan, string Ukuran, string KodePemasok, string Pemasok);
