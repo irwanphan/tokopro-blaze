@@ -1,0 +1,285 @@
+@page "/inventori/retur-konsinyasi/baru"
+@page "/inventori/retur-konsinyasi/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject ConsignmentReturnApiClient Returns
+@inject NavigationManager Nav
+
+@inject ConsignmentApiClient Consignments
+<PageTitle>@Heading</PageTitle>
+
+<div class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-bold">@Heading</h1>
+        <p class="text-sm text-slate-500">Dari pelanggan: barang titipan kembali ke stok siap jual. Ke pemasok: barang titipan keluar dari stok.</p>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@loadError</div>
+        <a class="text-sm text-blue-700 underline" href="inventori/retur-konsinyasi">Kembali ke daftar retur</a>
+    }
+    else if (options is null)
+    {
+        <p class="text-sm text-slate-500">Memuat...</p>
+    }
+    else
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-3">
+            <label class="flex flex-col gap-1">No. Form
+                <input class="@Field" value="@noForm" disabled="@Editing" @onchange="e => noForm = Text(e)" />
+            </label>
+            <label class="flex flex-col gap-1">Tanggal
+                <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+            </label>
+            <label class="flex flex-col gap-1">Retur
+                <select class="@Field" value="@(fromSupplier ? "S" : "C")" disabled="@Editing" @onchange="ChangeKind">
+                    <option value="C">Dari Pelanggan</option>
+                    <option value="S">Ke Pemasok</option>
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">@(fromSupplier ? "Pemasok" : "Pelanggan")
+                <select @key="fromSupplier" class="@Field" value="@party" disabled="@Editing" @onchange="ChangeParty">
+                    <option value="">(pilih)</option>
+                    @foreach (var item in Parties)
+                    {
+                        <option value="@item.Kode">@item.Nama (@item.Kode)</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1">Gudang
+                <select class="@Field" value="@warehouse" disabled="@options.PerItem" @onchange="e => warehouse = Text(e)">
+                    @foreach (var kode in options.Warehouses)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1 md:col-span-3">Catatan
+                <input class="@Field" value="@remark" @onchange="e => remark = Text(e)" />
+            </label>
+        </div>
+
+        <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
+            @if (party.Length == 0)
+            {
+                <p class="text-sm text-slate-500">Pilih @(fromSupplier ? "pemasok" : "pelanggan") dulu.</p>
+            }
+            else if (lines.Count == 0)
+            {
+                <p class="text-sm text-slate-500">Tidak ada konsinyasi yang masih bersisa.</p>
+            }
+            else
+            {
+                <table class="w-full text-sm [&_td]:pr-2 [&_th]:pr-2">
+                    <thead>
+                        <tr class="text-left text-slate-500">
+                            <th class="py-1">Konsinyasi</th>
+                            <th>Barang</th>
+                            @if (options.PerItem)
+                            {
+                                <th>Gudang</th>
+                            }
+                            <th class="text-right">Titip</th>
+                            <th class="text-right">Terjual</th>
+                            <th class="text-right">Teretur</th>
+                            <th class="text-right">Sisa</th>
+                            <th>Qty retur</th>
+                            <th>Satuan</th>
+                            <th>Catatan item</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in lines)
+                        {
+                            <tr @key="line" class="border-t border-slate-100 align-middle">
+                                <td class="py-1 whitespace-nowrap">@line.Source.NoForm</td>
+                                <td>@line.Source.KodeBarang - @line.Source.Nama</td>
+                                @if (options.PerItem)
+                                {
+                                    <td>@line.Source.Gudang</td>
+                                }
+                                <td class="text-right tabular-nums">@Plain(line.Source.Titip)</td>
+                                <td class="text-right tabular-nums">@Plain(line.Source.Terjual)</td>
+                                <td class="text-right tabular-nums">@Plain(line.Source.Teretur)</td>
+                                <td class="text-right tabular-nums">@Plain(line.Source.Sisa)</td>
+                                <td><input type="number" min="0" step="any" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-right" aria-label="Qty retur"
+                                           value="@Plain(line.Qty)" @onchange="e => line.Qty = Parse(e)" /></td>
+                                <td>@line.Source.Satuan</td>
+                                <td><input class="@Field w-full" aria-label="Catatan item" value="@line.Note" @onchange="e => line.Note = Text(e)" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@problem</div>
+        }
+
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            <a class="rounded-lg border border-slate-300 px-4 py-2" href="inventori/retur-konsinyasi">Batal</a>
+            @if (Editing)
+            {
+                @if (confirmDelete)
+                {
+                    <span class="ml-4">Hapus retur ini? Stok akan dikembalikan.</span>
+                    <button type="button" class="rounded-lg bg-rose-600 px-4 py-2 font-semibold text-white disabled:opacity-50" disabled="@saving" @onclick="Delete">Ya, hapus</button>
+                    <button type="button" class="rounded-lg border border-slate-300 px-4 py-2" @onclick="() => confirmDelete = false">Tidak</button>
+                }
+                else
+                {
+                    <button type="button" class="ml-4 rounded-lg border border-rose-300 px-4 py-2 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    private sealed class Line
+    {
+        public required ConsignmentOutstanding Source { get; init; }
+        public decimal Qty { get; set; }
+        public string Note { get; set; } = "";
+    }
+
+    [SupplyParameterFromQuery] public string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/retur-konsinyasi/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Retur Konsinyasi {noForm}" : "Retur Konsinyasi Baru";
+
+    private ConsignmentOptions? options;
+    private List<Line> lines = [];
+    private int? versi;
+    private DateTime date = DateTime.Today;
+    private string noForm = "", suggested = "", party = "", warehouse = "", remark = "";
+    private bool fromSupplier, saving, confirmDelete;
+    private string? problem, loadError;
+
+    private List<ConsignmentParty> Parties => fromSupplier ? options!.Suppliers : options!.Customers;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Consignments.OptionsAsync();
+            warehouse = loaded.Warehouse;
+            if (!Editing)
+            {
+                noForm = suggested = await Returns.NextNumberAsync(date);
+                options = loaded;
+                return;
+            }
+
+            var (stored, error) = await Returns.LoadAsync(No ?? "");
+            if (stored is null)
+            {
+                loadError = error;
+                return;
+            }
+
+            var draft = stored.Draft;
+            versi = stored.Versi;
+            (noForm, date, fromSupplier, party, warehouse, remark) =
+                (draft.NoForm, draft.TglForm, draft.DariPemasok, draft.KodePihak, draft.KodeGudang, draft.Catatan);
+            options = loaded;
+            await LoadLines();
+            foreach (var item in draft.Items)
+            {
+                if (lines.FirstOrDefault(l => l.Source.NoForm == item.Konsinyasi && l.Source.NoItem == item.KonsinyasiItem) is not { } line)
+                {
+                    (options, loadError) = (null, $"Konsinyasi {item.Konsinyasi} memakai fitur yang belum didukung; ubah lewat TokoPro lama.");
+                    return;
+                }
+
+                (line.Qty, line.Note) = (item.Qty, item.Catatan);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task LoadLines()
+    {
+        var (code, supplier) = (party, fromSupplier);
+        lines = [];
+        if (code.Length == 0) return;
+        try
+        {
+            var found = await Returns.OutstandingAsync(code, supplier, Editing ? noForm : "");
+            if (party == code && fromSupplier == supplier) lines = found.Select(l => new Line { Source = l }).ToList();
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Daftar konsinyasi tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+    private static decimal Parse(ChangeEventArgs e) => decimal.TryParse(Text(e), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+    private static string Plain(decimal value) => value.ToString("0.##", Invariant);
+
+    private Task ChangeKind(ChangeEventArgs e)
+    {
+        fromSupplier = Text(e) == "S";
+        (party, problem) = ("", null);
+        return LoadLines();
+    }
+
+    private Task ChangeParty(ChangeEventArgs e)
+    {
+        (party, problem) = (Text(e), null);
+        return LoadLines();
+    }
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(Text(e), Invariant, out var value)) return;
+        date = value;
+        if (Editing) return;
+
+        var next = await Returns.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+        problem = null;
+        try
+        {
+            var items = lines.Where(l => l.Qty > 0)
+                .Select(l => new ConsignmentReturnItem(l.Source.NoForm, l.Source.NoItem, l.Source.KodeBarang, l.Source.Satuan, l.Qty, l.Note)).ToList();
+            var error = await Returns.SaveAsync(new ConsignmentReturnDraft(noForm, date, fromSupplier, party, warehouse, remark, items), versi);
+            if (error is null) Nav.NavigateTo("inventori/retur-konsinyasi");
+            else problem = error;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Gagal menyimpan: {ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task Delete()
+    {
+        saving = true;
+        var error = await Returns.DeleteAsync(noForm, versi!.Value);
+        saving = false;
+        if (error is null) Nav.NavigateTo("inventori/retur-konsinyasi");
+        else (problem, confirmDelete) = (error, false);
+    }
+}
