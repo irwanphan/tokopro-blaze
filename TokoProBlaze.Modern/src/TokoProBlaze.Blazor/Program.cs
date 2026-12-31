@@ -42,6 +42,7 @@ AddApiClient(builder.Services, http => new PurchaseOrderApiClient(http));
 AddApiClient(builder.Services, http => new GoodsReceiptApiClient(http));
 AddApiClient(builder.Services, http => new DeliveryApiClient(http));
 AddApiClient(builder.Services, http => new WaybillApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjualan.Services.PromoApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjualan.Services.SampleApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjualan.Services.SalesDetailApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.PostingCheckApiClient(http));
