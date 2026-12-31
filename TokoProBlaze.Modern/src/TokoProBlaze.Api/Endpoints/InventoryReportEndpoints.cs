@@ -43,6 +43,8 @@ public static class InventoryReportEndpoints
                 return Results.BadRequest(new { message = ex.Message });
             }
         });
+        api.MapGet("/inventory-reports/expiring", async (int days, LegacyMySqlInventoryReports reports, CancellationToken cancellationToken) =>
+            Results.Ok(await reports.ExpiringAsync(days, cancellationToken)));
         api.MapGet("/inventory-reports/unsold", async (DateTime from, DateTime to, LegacyMySqlInventoryReports reports, CancellationToken cancellationToken) =>
         {
             try
