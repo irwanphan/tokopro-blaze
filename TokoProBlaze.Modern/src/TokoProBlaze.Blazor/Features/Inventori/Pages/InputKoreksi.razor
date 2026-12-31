@@ -4,6 +4,7 @@
 @inject AdjustmentApiClient Adjustments
 @inject OpnameApiClient Opnames
 @inject NavigationManager Nav
+@inject TokoProBlaze.Blazor.Features.Pengaturan.Services.ExtraApiClient Extras
 
 <PageTitle>@Heading</PageTitle>
 
@@ -65,6 +66,10 @@
                         <th class="w-2/5 py-1">Barang</th>
                         <th>Qty</th>
                         <th>Satuan</th>
+                        @if (expiry)
+                        {
+                            <th>Tgl kadaluarsa</th>
+                        }
                         <th>Catatan item</th>
                         <th class="text-right">Stok sekarang</th>
                         <th></th>
@@ -90,6 +95,10 @@
                                     }
                                 </select>
                             </td>
+                            @if (expiry)
+                            {
+                                <td class="pr-2"><input type="date" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Tgl kadaluarsa" value="@IsoDay(line.TglExpired)" @onchange="e => line.TglExpired = Day(e)" /></td>
+                            }
                             <td class="pr-2"><input class="@Field w-full" aria-label="Catatan item" @bind="line.Catatan" /></td>
                             <td class="text-right whitespace-nowrap">@(line.Item is null ? "" : Stock(line, warehouse))</td>
                             <td class="text-right"><button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Remove(line)">×</button></td>
@@ -126,6 +135,10 @@
 </section>
 
 @code {
+    private bool expiry;
+    private static string? IsoDay(DateTime? value) => value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static DateTime? Day(ChangeEventArgs e) =>
+        DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
     private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
     private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
 
@@ -148,6 +161,7 @@
     {
         try
         {
+            expiry = await Extras.ExpiryEnabledAsync();
             var loaded = await Adjustments.OptionsAsync();
             accounts = await Adjustments.AccountsAsync();
             if (Editing)
@@ -199,7 +213,7 @@
             lines.Add(new TransferLine
             {
                 Item = found.FirstOrDefault(o => o.Kode == item.KodeBarang), Qty = item.Qty, Satuan = item.Satuan,
-                Catatan = item.Catatan, Stock = await Adjustments.StockAsync(item.KodeBarang),
+                Catatan = item.Catatan, TglExpired = item.TglExpired, Stock = await Adjustments.StockAsync(item.KodeBarang),
             });
         }
     }
@@ -243,7 +257,7 @@
     {
         if (saving) return;
         saving = true;
-        var items = lines.Where(l => l.Item is not null).Select(l => new AdjustmentDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Catatan)).ToList();
+        var items = lines.Where(l => l.Item is not null).Select(l => new AdjustmentDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Catatan, l.TglExpired)).ToList();
         try
         {
             problem = await Adjustments.SaveAsync(new AdjustmentDraft(noForm, date, warehouse, remark, items, account == "" ? null : account, opname), versi);
