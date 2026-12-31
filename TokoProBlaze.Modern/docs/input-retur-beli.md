@@ -56,4 +56,4 @@ atau dihapus di sini.
 
 Diskon per satuan mengikuti faktur. Diskon Jumlah diisi bawaan sebesar potongan baris fakturnya secara utuh, seperti TokoPro lama, dan boleh diganti di layar (mis. saat retur sebagian). Tidak boleh melebihi jumlah baris retur. Diuji 31/12/2026 di database salinan: retur penuh sama dengan fakturnya; belum dibandingkan dengan retur buatan TokoPro lama.
 
-Dibandingkan 01/01/2027 dengan RB/27/01/000001 buatan TokoPro lama (satu baris ber-Diskon Harga, diskon faktur 10.000): header, baris, versi, dan log sama. Dibandingkan juga dengan RB/27/01/000002 (dua baris ber-Diskon Jumlah, qty penuh): sama. Di layar TokoPro lama retur beli sebagian juga mengisi Diskon Jumlah utuh; hitungan web untuk isian yang sama cocok dengan layar (total 310.932).
+Dibandingkan 01/01/2027 dengan RB/27/01/000001 buatan TokoPro lama (satu baris ber-Diskon Harga, diskon faktur 10.000): header, baris, versi, dan log sama. Dibandingkan juga dengan RB/27/01/000002 (dua baris ber-Diskon Jumlah, qty penuh): sama. Retur sebagian RB/27/01/000001 (5 dari 10, 6 dari 10, 2 dari 5) juga sama: TokoPro lama mengisi Diskon Jumlah utuh.
