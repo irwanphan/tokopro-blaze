@@ -50,6 +50,8 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengatur
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.LogApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.PeriodApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.BackupApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.ExtraApiClient(http));
+builder.Services.AddSingleton<TokoProBlaze.Blazor.Features.Pengaturan.Services.ImportedItems>();
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.TransferApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AdjustmentApiClient(http));
 AddApiClient(builder.Services, http => new CashApiClient(http));
