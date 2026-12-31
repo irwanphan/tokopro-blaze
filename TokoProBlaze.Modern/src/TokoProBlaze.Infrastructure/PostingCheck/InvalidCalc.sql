@@ -108,39 +108,39 @@ UNION ALL
 
 (SELECT CONCAT('FB',tbt.NoForm) AS TNoForm, 'FB' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbfakturbeli tbt 
- WHERE tbt.TipeForm='FB' AND tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbfakturbeli_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TipeForm='FB' AND tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbfakturbeli_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('FJ',tbt.NoForm) AS TNoForm, 'FJ' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbfakturjual tbt 
- WHERE tbt.TipeForm='FJ' AND tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbfakturjual_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TipeForm='FJ' AND tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbfakturjual_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('RB',tbt.NoForm) AS TNoForm, 'RB' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbreturbeli tbt 
- WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbreturbeli_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbreturbeli_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('RJ',tbt.NoForm) AS TNoForm, 'RJ' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbreturjual tbt 
- WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbreturjual_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbreturjual_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('TB',tbt.NoForm) AS TNoForm, 'TB' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbterimabarang tbt 
- WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbterimabarang_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbterimabarang_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('KB',tbt.NoForm) AS TNoForm, 'KB' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbkirimbarang tbt 
- WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbkirimbarang_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbkirimbarang_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('KN',tbt.NoForm) AS TNoForm, 'KN' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbkonsinyasi tbt 
- WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbkonsinyasi_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbkonsinyasi_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('DN',tbt.NoForm) AS TNoForm, 'DN' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbfakturbeli tbt 
- WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.TipeForm='DN' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbfakturbeli_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.TipeForm='DN' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbfakturbeli_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 UNION ALL
 (SELECT CONCAT('CN',tbt.NoForm) AS TNoForm, 'CN' AS TipeForm, tbt.NoForm, tbt.TglForm, 'JumlahHarga <> SubTotal' AS sKet 
  FROM tbfakturjual tbt 
- WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.TipeForm='CN' AND tbt.SubTotal<>(SELECT SUM(tbitem.JumlahHarga-tbitem.DiskonRp2) FROM tbfakturjual_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
+ WHERE tbt.TglForm>='#TGLDARI#' AND tbt.TglForm<='#TGLSAMPAI#' AND tbt.TipeForm='CN' AND ROUND(tbt.SubTotal)<>(SELECT ROUND(IFNULL(SUM(tbitem.JumlahHarga-tbitem.DiskonRp2),0)) FROM tbfakturjual_item tbitem WHERE tbitem.NoForm=tbt.NoForm))
 
 
 
