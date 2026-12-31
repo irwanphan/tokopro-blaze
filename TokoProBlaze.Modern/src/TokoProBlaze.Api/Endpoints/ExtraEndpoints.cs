@@ -20,6 +20,9 @@ public static class ExtraEndpoints
 
     public static void MapExtras(this RouteGroupBuilder api)
     {
+        api.MapGet("/expiry-enabled", async (LegacyMySqlExpiry expiry, CancellationToken cancellationToken) =>
+            Results.Ok(await expiry.EnabledAsync(cancellationToken)));
+
         var pin = api.MapGroup("/pin");
         pin.MapGet("", (HttpContext http, LegacyMySqlPins pins, CancellationToken cancellationToken) =>
             Guarded(async () => await pins.ReadAsync(http.UserId(), cancellationToken)));
