@@ -26,6 +26,7 @@ public sealed class ExtraApiClient(HttpClient http)
 {
     private sealed record Failure(string Message);
 
+    public Task<bool> ItemWarehouseEnabledAsync() => http.GetFromJsonAsync<bool>("api/item-warehouse-enabled");
     public Task<bool> ExpiryEnabledAsync() => http.GetFromJsonAsync<bool>("api/expiry-enabled");
 
     public async Task<List<string>> PinsAsync() => await http.GetFromJsonAsync<List<string>>("api/pin") ?? [];
