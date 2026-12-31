@@ -70,6 +70,8 @@ public static class AccountingEndpoints
                 : Results.BadRequest(new { message = "Periode tidak sah." }));
         accounting.MapGet("/balance-sheet", async (DateTime date, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.BalanceSheetAsync(date, cancellationToken)));
+        accounting.MapGet("/profit-loss-periodic", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
+            Results.Ok(await reports.PeriodicProfitAsync(from, to, cancellationToken)));
         accounting.MapGet("/profit-loss", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.ProfitLossAsync(from, to, cancellationToken)));
         accounting.MapGet("/cash-flow", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
