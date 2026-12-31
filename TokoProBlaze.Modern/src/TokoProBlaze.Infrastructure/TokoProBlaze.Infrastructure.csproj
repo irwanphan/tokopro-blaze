@@ -21,4 +21,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="PostingCheck\*.sql" LogicalName="PostingCheck.%(Filename).sql" />
+  </ItemGroup>
+
 </Project>
