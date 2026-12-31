@@ -22,4 +22,5 @@ Menu Pajak. Mengikuti `fKursPajak`, `fBayarPajak`, dan `frmJurnalUmum.BayarPajak
 - Isi jurnal diperiksa di `_baru` dengan menandai tutup buku sementara: masa 11/2026 debet = kredit
   10.126.503.901, cocok dengan saldo akun 2009 dan 1099. Tutup buku sudah dipulihkan.
 - Kurs Pajak diuji di `_baru` dengan mata uang uji, lalu dihapus.
-- Belum dibandingkan dengan layar desktop.
+- Desktop (31/12/2026, masa November 2026) menolak dengan pesan yang sama: "ada Faktur/Retur belum posting".
+- Isi jurnal dan layar Kurs Pajak belum dibandingkan dengan desktop.
