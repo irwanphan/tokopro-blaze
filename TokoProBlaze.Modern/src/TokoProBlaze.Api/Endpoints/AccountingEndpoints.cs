@@ -74,6 +74,8 @@ public static class AccountingEndpoints
             Results.Ok(await reports.PeriodicProfitAsync(from, to, cancellationToken)));
         accounting.MapGet("/worksheet", async (int year, int month, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.WorksheetAsync(year, month, cancellationToken)));
+        accounting.MapGet("/recap", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
+            Results.Ok(await reports.RecapAsync(from, to, cancellationToken)));
         accounting.MapGet("/profit-loss", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
             Results.Ok(await reports.ProfitLossAsync(from, to, cancellationToken)));
         accounting.MapGet("/cash-flow", async (DateTime from, DateTime to, LegacyMySqlAccountingReports reports, CancellationToken cancellationToken) =>
