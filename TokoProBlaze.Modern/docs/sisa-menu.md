@@ -8,7 +8,7 @@ Dipetakan 30/12/2026 dari menu web, `zMENU.Designer.vb` (lebih tua dari build de
 | Penjualan | Sampel (fitur aktif), Promo Penjualan |
 | Daftar | Detail Pesanan Penjualan, Detail Pengiriman, Detail Retur Penjualan, Detail Penagihan |
 | Laporan | Aset Tetap, Laba Rugi Periodik, Neraca Lajur, Rekapan |
-| Posting & perbaikan | Rekalkulasi HPP, Invalid Posting (menunggu query klien) |
+| Posting & perbaikan | Invalid Posting (query memakai tabel `tbhpp` yang tidak ada di database ini) |
 | Pajak | Kurs Pajak, Bayar Pajak |
 | Cetak | Barcode, Label Harga, Alamat Kirim, Kwitansi |
 
