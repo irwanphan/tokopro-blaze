@@ -3,6 +3,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject SalesApiClient Sales
 @inject NavigationManager Nav
+@inject TokoProBlaze.Blazor.Features.Pengaturan.Services.ExtraApiClient Extras
 
 <PageTitle>@Heading</PageTitle>
 
@@ -28,14 +29,17 @@
             <label class="flex flex-col gap-1">Tanggal
                 <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
             </label>
-            <label class="flex flex-col gap-1">Gudang
-                <select class="@Field disabled:bg-slate-100" value="@warehouse" disabled="@FromDelivery" @onchange="e => Change(() => warehouse = Text(e))">
-                    @foreach (var kode in options.Warehouses)
-                    {
-                        <option value="@kode">@kode</option>
-                    }
-                </select>
-            </label>
+            @if (!perItem)
+            {
+                <label class="flex flex-col gap-1">Gudang
+                    <select class="@Field disabled:bg-slate-100" value="@warehouse" disabled="@FromDelivery" @onchange="e => Change(() => warehouse = Text(e))">
+                        @foreach (var kode in options.Warehouses)
+                        {
+                            <option value="@kode">@kode</option>
+                        }
+                    </select>
+                </label>
+            }
             <label class="flex flex-col gap-1">Pelanggan
                 <select class="@Field" value="@customer?.Kode" @onchange="ChangeCustomer">
                     <option value="">(pilih pelanggan)</option>
@@ -124,10 +128,14 @@
                         </select>
                     </label>
                 }
-                <table class="w-full text-sm">
+                <table class="w-full text-sm [&_th]:pr-2">
                     <thead>
                         <tr class="text-left text-slate-500">
                             <th class="w-2/5 py-1">Barang</th>
+                            @if (perItem)
+                            {
+                                <th>Gudang</th>
+                            }
                             <th>Qty</th>
                             <th>Satuan</th>
                             <th>Harga</th>
@@ -157,6 +165,17 @@
                                         <div class="text-xs text-slate-500">dari @line.Pengiriman</div>
                                     }
                                 </td>
+                                @if (perItem)
+                                {
+                                    <td class="pr-2">
+                                        <select class="@Field disabled:bg-slate-100" aria-label="Gudang" value="@(line.Gudang ?? warehouse)" disabled="@(line.Pengiriman is not null)" @onchange="e => Change(() => line.Gudang = Text(e))">
+                                            @foreach (var kode in Warehouses(line))
+                                            {
+                                                <option value="@kode">@kode</option>
+                                            }
+                                        </select>
+                                    </td>
+                                }
                                 <td class="pr-2"><input type="number" min="0" step="any" class="@Number read-only:bg-slate-100" readonly="@(line.Pengiriman is not null)" value="@Plain(line.Qty)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
                                 <td class="pr-2">
                                     <select class="@Field disabled:bg-slate-100" value="@line.Satuan" disabled="@(line.Pengiriman is not null)" @onchange="e => ChooseUnit(line, Text(e))">
@@ -292,12 +311,16 @@
     // Faktur dari pengiriman tidak dicampur barang lain, dan semuanya harus dari gudang yang sama.
     private IEnumerable<SalesDelivery> AvailableDeliveries => lines.Any(l => l.Item is not null && l.Pengiriman is null)
         ? []
-        : deliveries.Where(d => lines.All(l => l.Pengiriman != d.NoForm) && (!FromDelivery || d.Gudang == warehouse));
+        : deliveries.Where(d => lines.All(l => l.Pengiriman != d.NoForm) && (perItem || !FromDelivery || d.Gudang == warehouse));
     private readonly List<SalesLine> lines = [new()];
     private DateTime date = DateTime.Today;
     private string noForm = "", suggested = "", warehouse = "", salesman = "", courier = "", term = "", tax = "", remark = "", password = "";
     private decimal discount;
-    private bool promo, later;
+    private bool promo, later, perItem;
+
+    // Gudang tersimpan yang sekarang nonaktif tetap bisa terpilih.
+    private IEnumerable<string> Warehouses(SalesLine line) =>
+        line.Gudang is { } own && !options!.Warehouses.Contains(own) ? options.Warehouses.Append(own) : options!.Warehouses;
     private SalesTotals? totals;
     private string? problem, loadError;
     private bool saving;
@@ -307,6 +330,7 @@
     {
         try
         {
+            perItem = await Extras.ItemWarehouseEnabledAsync();
             var loaded = await Sales.OptionsAsync();
             warehouse = loaded.Warehouse;
             if (Editing)
@@ -367,6 +391,7 @@
             PesananItem = i.PesananItem,
             Pengiriman = i.Pengiriman,
             PengirimanItem = i.PengirimanItem,
+            Gudang = i.KodeGudang,
         }));
         if (!FromDelivery) lines.Add(new());
         options = loaded;
@@ -501,6 +526,7 @@
             Pajak = l.Pajak,
             Pengiriman = delivery.NoForm,
             PengirimanItem = l.NoItem,
+            Gudang = l.Gudang,
         }));
     }
 
@@ -538,7 +564,7 @@
         lines.Where(l => l.Item is not null)
             .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak,
                 l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem,
-                l.Pengiriman, l.Pengiriman is null ? 0 : l.PengirimanItem))
+                l.Pengiriman, l.Pengiriman is null ? 0 : l.PengirimanItem, perItem ? l.Gudang ?? warehouse : null))
             .ToList(), promo, KirimNanti: later && !FromDelivery);
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
