@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="HakAkses.json" />
+    <EmbeddedResource Include="PromoList.sql" LogicalName="PromoList.sql" />
   </ItemGroup>
 
   <PropertyGroup>
