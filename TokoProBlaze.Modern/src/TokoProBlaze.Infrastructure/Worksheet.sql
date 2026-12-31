@@ -1,4 +1,5 @@
 -- Query desktop Lap_NeracaLajur.qry tanpa pemisahan cabang; nilai dalam ribuan seperti aslinya.
+-- Beda dari desktop: jurnal dijumlah per akun sebelum digabung (hasil sama, jauh lebih cepat).
 SET @KodeLaba:=(SELECT IFNULL(KodeAkunLabaBerjalan,'') FROM tbumum LIMIT 1);
 SET @AkunPrive:=IFNULL((SELECT IF(INSTR(Kode,'.')>0,MID(Kode,1,INSTR(Kode,'.')-1),Kode) FROM tbakun WHERE KodeTipeAkun='05' AND UCASE(Nama) LIKE 'PRIVE%' LIMIT 0,1),'-----');
 SET @JumPrive:=(SELECT IFNULL(SUM(tbju_item.KreditIDR-tbju_item.DebetIDR),0.00)
@@ -74,7 +75,7 @@ FROM tbakun
 
       	    ), 0.00
 	       ) AS AwalKredit 
-     FROM tbakun LEFT JOIN (SELECT tbju_item.* FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@awal) ttt ON tbakun.Kode=ttt.KodeAkun 
+     FROM tbakun LEFT JOIN (SELECT tbju_item.KodeAkun, SUM(tbju_item.DebetIDR) DebetIDR, SUM(tbju_item.KreditIDR) KreditIDR FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@awal GROUP BY tbju_item.KodeAkun) ttt ON tbakun.Kode=ttt.KodeAkun 
 	 WHERE tbakun.bMaster='0'
 	   AND tbakun.KodeTipeAkun<'06'	
 	 GROUP BY KodeAkunII) tbSaldoAwal 
@@ -124,7 +125,7 @@ FROM tbakun
 
       	    ), 0.00
 	       ) AS ModalKredit 
-     FROM tbakun LEFT JOIN (SELECT tbju_item.* FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@akhir) ttt ON tbakun.Kode=ttt.KodeAkun 
+     FROM tbakun LEFT JOIN (SELECT tbju_item.KodeAkun, SUM(tbju_item.DebetIDR) DebetIDR, SUM(tbju_item.KreditIDR) KreditIDR FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@akhir GROUP BY tbju_item.KodeAkun) ttt ON tbakun.Kode=ttt.KodeAkun 
 	 WHERE tbakun.bMaster='0' 
 	   AND tbakun.KodeTipeAkun='05'	
 	 GROUP BY KodeAkunII) tbModal 
@@ -215,7 +216,7 @@ FROM tbakun
 
       	    ), 0.00
 	       ) AS AwalKredit 
-     FROM tbakun LEFT JOIN (SELECT tbju_item.* FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@awal) ttt ON ttt.KodeAkun LIKE CONCAT(tbakun.Kode,'.%')
+     FROM tbakun LEFT JOIN (SELECT tbju_item.KodeAkun, SUM(tbju_item.DebetIDR) DebetIDR, SUM(tbju_item.KreditIDR) KreditIDR FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@awal GROUP BY tbju_item.KodeAkun) ttt ON ttt.KodeAkun LIKE CONCAT(tbakun.Kode,'.%')
 	 WHERE tbakun.bMaster='1'
 	   AND tbakun.KodeTipeAkun<'06'	
 	 GROUP BY KodeAkunII) tbSaldoAwal 
@@ -265,7 +266,7 @@ FROM tbakun
 
       	    ), 0.00
 	       ) AS ModalKredit 
-     FROM tbakun LEFT JOIN (SELECT tbju_item.* FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@akhir) ttt ON ttt.KodeAkun LIKE CONCAT(tbakun.Kode,'.%')
+     FROM tbakun LEFT JOIN (SELECT tbju_item.KodeAkun, SUM(tbju_item.DebetIDR) DebetIDR, SUM(tbju_item.KreditIDR) KreditIDR FROM tbju, tbju_item WHERE tbju.NoForm=tbju_item.NoForm AND tbju.TglForm<=@akhir GROUP BY tbju_item.KodeAkun) ttt ON ttt.KodeAkun LIKE CONCAT(tbakun.Kode,'.%')
 	 WHERE tbakun.bMaster='0' 
 	   AND tbakun.KodeTipeAkun='05'	
 	 GROUP BY KodeAkunII) tbModal 
