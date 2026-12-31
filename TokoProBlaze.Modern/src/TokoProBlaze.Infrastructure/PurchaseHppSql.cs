@@ -11,6 +11,7 @@ internal static class PurchaseHppSql
     /// <summary>Tabel transaksi yang sedang disimpan: tbfakturbeli atau tbterimabarang.</summary>
     private const string Invoice = "tbfakturbeli";
     private const string Assembling = "tbrepacking";
+    private const string Consignment = "tbkonsinyasi";
 
     private static string ItemCodes(string table) => $"(SELECT KodeBarang FROM {table}_item WHERE NoForm=@noForm)";
 
@@ -54,7 +55,7 @@ internal static class PurchaseHppSql
                 UNION ALL
                 (SELECT 'KN' TipeForm, CONCAT('6',t1.NoForm) NoForm, t1.TglForm, t2.KodeBarang, t2.JumlahHargaNET, 0 JumlahFBK, t2.HPPK, t2.FBKK, t2.AvgHargaBeliK, t1.KodeMU, t1.KursMU, t2.QtyK, t2.Satuan, t2.HargaSatuan, t2.Diskon, t2.DiskonRp
                  FROM tbkonsinyasi t1, tbkonsinyasi_item t2 {From}
-                 WHERE t1.NoForm=t2.NoForm {date} AND t1.TipeKonsinyasi='S' {Match})
+                 WHERE t1.NoForm=t2.NoForm {date} AND t1.TipeKonsinyasi='S' {(table == Consignment ? exclude : "")} {Match})
                 {priceDrop}
               ) hpp0 ORDER BY TglForm DESC, NoForm DESC) hpp1 GROUP BY KodeBarang) hpp2
               LEFT JOIN (SELECT * FROM (SELECT tbPD.NoForm PD_NoForm, tbPD.TglForm PD_TglForm, itemPD.KodeBarang, itemPD.QtyK PD_QtyK, itemPD.JumlahHargaNET PD_JumlahHargaNET, itemPD.JumlahFBK PD_JumlahFBK
@@ -188,7 +189,7 @@ internal static class PurchaseHppSql
           tbbarang
         SET tbqty.Init_KodeMU=tbbarang.KodeMUHargaBeli,
             tbqty.Init_HargaSatuan=tbbarang.HargaBeli_I,
-            tbqty.HPPK=fDiskon((fDiskon(tbbarang.HargaBeli_I, tbbarang.Diskon_Beli)-tbbarang.DiskonRp_Beli)/IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1),TRUNCATE((SELECT TotalDiskon2/SubTotal*100 FROM {(table == Assembling ? Invoice : table)} WHERE NoForm=@noForm),6)),
+            tbqty.HPPK=fDiskon((fDiskon(tbbarang.HargaBeli_I, tbbarang.Diskon_Beli)-tbbarang.DiskonRp_Beli)/IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1),TRUNCATE((SELECT TotalDiskon2/SubTotal*100 FROM {(table == Assembling || table == Consignment ? Invoice : table)} WHERE NoForm=@noForm),6)),
             tbqty.FBKK=0,
             {(table == Assembling ? "" : $"tbqty.KodePajak=(SELECT KodePajak FROM {table} WHERE NoForm=@noForm), tbqty.PersenPajak=(SELECT PersenPajak FROM {table} WHERE NoForm=@noForm),")}
             tbqty.AvgHargaBeliK=tbbarang.HargaBeli_NET/IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1)
