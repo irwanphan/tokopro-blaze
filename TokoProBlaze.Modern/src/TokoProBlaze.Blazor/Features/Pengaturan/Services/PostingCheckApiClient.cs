@@ -22,6 +22,17 @@ public sealed class PostingCheckApiClient(HttpClient httpClient)
         return response.IsSuccessStatusCode ? null : await ErrorAsync(response);
     }
 
+    public async Task<RecalculationStatus> RecalculationAsync() =>
+        (await httpClient.GetFromJsonAsync<RecalculationStatus>($"{Base}/recalculate-cost"))!;
+
+    /// <summary>action: "" (mulai), "pause", "resume", atau "stop".</summary>
+    public async Task<RecalculationStatus> RecalculationActionAsync(string action = "")
+    {
+        using var response = await httpClient.PostAsync($"{Base}/recalculate-cost{(action == "" ? "" : "/" + action)}", null);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<RecalculationStatus>())!;
+    }
+
     private static async Task<string> ErrorAsync(HttpResponseMessage response)
     {
         if (response.StatusCode != System.Net.HttpStatusCode.BadRequest) response.EnsureSuccessStatusCode();
