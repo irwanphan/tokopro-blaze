@@ -33,7 +33,8 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
 
     private sealed record Line(
         DeliveryDraftItem Draft, string KodeBarang, string Name, string Satuan, bool Stock, decimal QtyK, decimal Factor,
-        decimal Harga, string Diskon, decimal DiskonRp, bool Taxed, Dictionary<string, object> Order);
+        decimal Harga, string Diskon, decimal DiskonRp, bool Taxed, Dictionary<string, object> Order,
+        decimal DiskonJumlah = 0);
 
     /// <summary>Usulan nomor "KJ/yy/MM/000001" seperti TokoPro desktop; TipeForm di tabel lain tetap 'KB'.</summary>
     public async Task<string> NextNumberAsync(DateTime date, CancellationToken cancellationToken = default)
@@ -188,7 +189,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
         Require(plain && await work.Row("""
             SELECT NoItem FROM tbkirimbarang_item WHERE NoForm=@noForm AND ((PJ_Terproses IS NULL)<>(SELECT IFNULL(TipePilih,'')<>'PJ' FROM tbkirimbarang WHERE NoForm=@noForm)
               OR (FJ_Terproses IS NULL)<>(SELECT IFNULL(TipePilih,'')<>'FJ' FROM tbkirimbarang WHERE NoForm=@noForm)
-              OR KodePaket IS NOT NULL OR IFNULL(CatatanItem,'')<>'' OR IFNULL(NoPacking,'')<>'' OR IFNULL(DiskonRp2,0)<>0
+              OR KodePaket IS NOT NULL OR IFNULL(CatatanItem,'')<>'' OR IFNULL(NoPacking,'')<>''
               OR KodeGudang<>(SELECT KodeGudang FROM tbkirimbarang WHERE NoForm=@noForm)) LIMIT 1
             """) is null,
             "Pengiriman ini memakai fitur yang belum didukung; ubah atau hapus lewat TokoPro lama.");
@@ -246,8 +247,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             Require(Text(row["KodePelanggan"]) == draft.KodePelanggan, $"Pesanan '{item.Pesanan}' milik pelanggan lain.");
             // Saat ubah, pesanan yang tertutup oleh pengiriman ini masih boleh dipakai.
             Require(Text(row["Status"]) is "A" or "U" or "P" && (edit || !Flag(row["bClosed"])), $"Pesanan '{item.Pesanan}' sudah ditutup.");
-            Require(!Flag(row["bInclusive"]) && Text(row["KodeMU"]) == Text(company["KodeMU"]) && Number(row["TotalDiskon2"]) == 0
-                && Number(row["DiskonRp2"]) == 0,
+            Require(!Flag(row["bInclusive"]) && Text(row["KodeMU"]) == Text(company["KodeMU"]) && Number(row["TotalDiskon2"]) == 0,
                 $"Pesanan '{item.Pesanan}' memakai harga termasuk pajak atau diskon pesanan; kirim lewat TokoPro lama.");
             Require(type is "BRG" or "NON" or "JAS", $"Tipe barang '{type}' belum didukung.");
             Require(!Flag(row["bSerialNumber"]), $"'{name}' memakai nomor seri; belum didukung.");
@@ -255,7 +255,12 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             var factor = Number(row["QtyK"]) / Number(row["Qty"]);
             var discount = Number(row["DiskonRp"]);
             lines.Add(new Line(item, Text(row["KodeBarang"]), name, Text(row["Satuan"]), type == "BRG", item.Qty * factor, factor,
-                Number(row["HargaSatuan"]), Text(row["Diskon"]), discount, Flag(row["bPajak"]), row));
+                Number(row["HargaSatuan"]), Text(row["Diskon"]), discount, Flag(row["bPajak"]), row, Number(row["DiskonRp2"])));
+        }
+
+        foreach (var line in lines)
+        {
+            Require(line.DiskonJumlah >= 0 && line.DiskonJumlah <= line.Draft.Qty * (line.Harga - line.DiskonRp), $"Diskon jumlah '{line.Name}' melebihi jumlah barisnya.");
         }
 
         // Kepala pengiriman mengikuti pesanan pertama (tanpa pesanan: isian layar).
@@ -291,7 +296,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             Require(group.Sum(l => l.QtyK) <= available, $"Stok '{group.First().Name}' tidak cukup (tersedia {available:0.##}).");
         }
 
-        var subTotal = lines.Sum(l => l.Draft.Qty * (l.Harga - l.DiskonRp));
+        var subTotal = lines.Sum(l => l.Draft.Qty * (l.Harga - l.DiskonRp) - l.DiskonJumlah);
         var taxed = lines[0].Taxed && kodePajak is not null;
         var dpp = kodePajak is null ? 0 : taxed ? Math.Round(subTotal * factorTax) : Math.Round(subTotal);
         var taxTotal = taxed ? Money(subTotal * percent * factorTax / 100) : 0;
@@ -363,19 +368,20 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
         {
             var line = lines[i];
             var gross = line.Draft.Qty * (line.Harga - line.DiskonRp);
-            var net = Money(line.Taxed ? gross * (100 + percent * factorTax) / 100 : gross);
+            var afterAmount = gross - line.DiskonJumlah;
+            var net = Money(line.Taxed ? afterAmount * (100 + percent * factorTax) / 100 : afterAmount);
             await work.Run("""
                 INSERT INTO tbkirimbarang_item (NoForm, NoItem, NoPacking, KodeGudang, KodeBarang, KodeInput, NamaBarang, Qty, Satuan,
                   HargaSatuan, Diskon, DiskonRp, bPajak, JumlahHarga, DiskonRp2, JumlahHargaNET, NETDiskonItem, NETDiskonFaktur,
                   QtyK, QtyReturK, HargaSatuanK, PJ_Terproses, PJ_NoItem, FJ_Terproses, FJ_NoItem, CatatanItem, KodePaket, QtyR, QtyT, KodeAset)
                 VALUES (@noForm, @no, '', @gudang, @barang, @barang, @nama, @qty, @satuan, @harga, @diskon, @diskonRp, @kena,
-                  @jumlah, 0, @net, 0, 0, @qtyK, 0, @hargaK, @pesanan, @baris, @faktur, @barisFaktur, '', NULL, @gerakPesan, @gerak, NULL)
+                  @jumlah, @diskonJumlah, @net, 0, 0, @qtyK, 0, @hargaK, @pesanan, @baris, @faktur, @barisFaktur, '', NULL, @gerakPesan, @gerak, NULL)
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["gudang"] = draft.KodeGudang, ["barang"] = line.KodeBarang, ["nama"] = line.Name,
                     ["qty"] = line.Draft.Qty, ["satuan"] = line.Satuan, ["harga"] = line.Harga, ["diskon"] = line.Diskon,
-                    ["diskonRp"] = line.DiskonRp, ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = gross, ["net"] = net, ["qtyK"] = line.QtyK,
+                    ["diskonRp"] = line.DiskonRp, ["diskonJumlah"] = line.DiskonJumlah, ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = gross, ["net"] = net, ["qtyK"] = line.QtyK,
                     ["hargaK"] = line.Harga / line.Factor, ["pesanan"] = manual || invoiced ? null : line.Draft.Pesanan, ["baris"] = manual || invoiced ? 0 : line.Draft.PesananItem,
                     ["faktur"] = line.Draft.Faktur, ["barisFaktur"] = line.Draft.Faktur is null ? 0 : line.Draft.FakturItem,
                     // Stok faktur "kirim nanti" sudah dipesan (QtyReady), jadi hanya fisiknya yang berkurang.
@@ -452,7 +458,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             ["KodeJasaKirim"] = draft.KodeJasaKirim ?? "", ["AlamatTujuan"] = "", ["NoPO"] = "",
         };
         var stored = edit
-            ? await work.Rows("SELECT KodeBarang, Satuan, HargaSatuan, IFNULL(Diskon,'') Diskon, IFNULL(DiskonRp,0) DiskonRp, bPajak FROM tbkirimbarang_item WHERE NoForm=@noForm")
+            ? await work.Rows("SELECT KodeBarang, Satuan, HargaSatuan, IFNULL(Diskon,'') Diskon, IFNULL(DiskonRp,0) DiskonRp, bPajak, IFNULL(DiskonRp2,0) DiskonRp2 FROM tbkirimbarang_item WHERE NoForm=@noForm")
             : [];
 
         var lines = new List<Line>();
@@ -473,13 +479,14 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             decimal[] factors = [Number(row["QtyBagi1"]), Number(row["QtyBagi2"]), Number(row["QtyBagi3"]), 1];
             var factor = factors[unit] == 0 ? 1 : factors[unit];
 
-            decimal price = 0, discountAmount = 0;
+            decimal price = 0, discountAmount = 0, lineDiscount = 0;
             var discount = "";
             var taxed = Flag(row["bPajakJual"]);
             var old = stored.FirstOrDefault(o => Text(o["KodeBarang"]) == item.KodeBarang && Text(o["Satuan"]).Equals(units[unit], StringComparison.OrdinalIgnoreCase));
             if (old is not null)
             {
                 (price, discount, discountAmount, taxed) = (Number(old["HargaSatuan"]), Text(old["Diskon"]), Number(old["DiskonRp"]), Flag(old["bPajak"]));
+                lineDiscount = Number(old["DiskonRp2"]);
             }
             else if (await work.Row(
                 $"SELECT HargaSatuan{unit + 1} Harga, DiskonSatuan{unit + 1} Diskon, DiskonRp_Jual{unit + 1} DiskonRp FROM tbhargajual WHERE KodeBarang=@barang AND KodeHargaJual=@harga",
@@ -491,7 +498,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             }
 
             lines.Add(new Line(item, item.KodeBarang!, name, units[unit], type == "BRG", item.Qty * factor, factor,
-                price, discount, discountAmount, taxed && draft.KodePajak is not null, head));
+                price, discount, discountAmount, taxed && draft.KodePajak is not null, head, lineDiscount));
         }
 
         return lines;
@@ -504,7 +511,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
         foreach (var item in draft.Items)
         {
             var row = await work.Row("""
-                SELECT i.KodeBarang, i.HargaSatuan, IFNULL(i.DiskonRp,0) DiskonRp, IFNULL(i.Diskon,'') Diskon, IFNULL(i.DiscPromo,'') DiscPromo,
+                SELECT i.KodeBarang, i.HargaSatuan, IFNULL(i.DiskonRp,0) DiskonRp, IFNULL(i.Diskon,'') Diskon, IFNULL(i.DiscPromo,'') DiscPromo, IFNULL(i.DiskonRp2,0) DiskonRp2,
                   i.Satuan, i.Qty, i.QtyK, i.bPajak, f.KodePelanggan, i.KodeGudang, f.TglForm, f.KodePajak, f.TipeKirim, f.bInclusive,
                   f.Diskon2, f.TotalDiskon2, f.KodeSalesman, f.KodeJasaKirim, f.KodeSB, f.AlamatTujuan, b.Nama, b.KodeTipeBarang, b.bSerialNumber,
                   i.QtyK-i.QtyTerkirimK+(SELECT IFNULL(SUM(t.QtyK),0) FROM tbkirimbarang_item t
@@ -527,7 +534,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             Require(item.Qty * factor <= Number(row["SisaK"]), $"Qty '{name}' melebihi sisa faktur {item.Faktur}.");
             lines.Add(new Line(item, Text(row["KodeBarang"]), name, Text(row["Satuan"]), type == "BRG", item.Qty * factor, factor,
                 Number(row["HargaSatuan"]), LegacySalesPromo.Strip(Text(row["Diskon"]), Text(row["DiscPromo"])), Number(row["DiskonRp"]),
-                Flag(row["bPajak"]), row));
+                Flag(row["bPajak"]), row, Number(row["DiskonRp2"])));
         }
 
         return lines;
