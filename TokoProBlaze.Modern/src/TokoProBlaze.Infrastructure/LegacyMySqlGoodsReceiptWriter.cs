@@ -5,7 +5,7 @@ namespace TokoProBlaze.Infrastructure;
 
 /// <summary>Baris dari pesanan, dari faktur "terima nanti" (<c>Faktur</c>), atau tanpa pesanan: <c>Pesanan</c> kosong, barang dan satuannya diisi.</summary>
 public sealed record GoodsReceiptDraftItem(string Pesanan, int PesananItem, decimal Qty, string? KodeBarang = null, string? Satuan = null,
-    string? Faktur = null, int FakturItem = 0);
+    string? Faktur = null, int FakturItem = 0, DateTime? TglExpired = null);
 
 /// <summary>
 /// Penerimaan barang. Dari pesanan, harga, diskon dan pajak mengikuti baris pesanannya. Tanpa pesanan, jasa kirim dan pajak
@@ -20,7 +20,7 @@ public sealed record GoodsReceiptRow(string NoForm, DateTime TglForm, string Pem
 
 /// <summary>Baris pesanan yang masih bisa diterima.</summary>
 public sealed record GoodsReceiptOrderLine(
-    string Pesanan, DateTime TglPesanan, int PesananItem, string KodeBarang, string Nama, decimal Dipesan, decimal Sisa, string Satuan);
+    string Pesanan, DateTime TglPesanan, int PesananItem, string KodeBarang, string Nama, decimal Dipesan, decimal Sisa, string Satuan, DateTime? TglExpired = null);
 
 /// <summary>
 /// Menyimpan penerimaan barang ke database legacy, meniru <c>SIMPAN</c> di frmTerimaBarang.vb,
@@ -84,7 +84,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var rows = await work.Rows("""
             SELECT * FROM (
-              SELECT f.NoForm, f.TglForm, i.NoItem, i.KodeBarang, i.NamaBarang, i.Qty, i.Satuan,
+              SELECT f.NoForm, f.TglForm, i.NoItem, i.KodeBarang, i.NamaBarang, i.Qty, i.Satuan, i.TglExpired,
                 (i.QtyK-i.QtyTerimaK+(SELECT IFNULL(SUM(t.QtyK),0) FROM tbterimabarang_item t
                    WHERE t.NoForm=@noForm AND t.FB_Terproses=i.NoForm AND t.FB_NoItem=i.NoItem))*i.Qty/i.QtyK Sisa
               FROM tbfakturbeli f JOIN tbfakturbeli_item i ON i.NoForm=f.NoForm
@@ -94,7 +94,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
             WHERE Sisa>0 ORDER BY TglForm DESC, NoForm DESC, NoItem
             """, new() { ["pemasok"] = supplier, ["noForm"] = noForm });
         return rows.Select(r => new GoodsReceiptOrderLine(Text(r["NoForm"]), Date(r["TglForm"]), (int)Number(r["NoItem"]),
-            Text(r["KodeBarang"]), Text(r["NamaBarang"]), Number(r["Qty"]), Number(r["Sisa"]), Text(r["Satuan"]))).ToList();
+            Text(r["KodeBarang"]), Text(r["NamaBarang"]), Number(r["Qty"]), Number(r["Sisa"]), Text(r["Satuan"]), LegacyMySqlExpiry.FromDb(r["TglExpired"]))).ToList();
     }
 
     /// <summary>Membaca penerimaan untuk diubah atau dihapus; ditolak kalau tidak boleh.</summary>
@@ -102,13 +102,14 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
     {
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
-        var items = await work.Rows("SELECT PB_Terproses, PB_NoItem, Qty, KodeBarang, Satuan, FB_Terproses, FB_NoItem FROM tbterimabarang_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var items = await work.Rows("SELECT PB_Terproses, PB_NoItem, Qty, KodeBarang, Satuan, FB_Terproses, FB_NoItem, TglExpired FROM tbterimabarang_item WHERE NoForm=@noForm ORDER BY NoItem");
         return new StoredGoodsReceipt(new GoodsReceiptDraft(
             noForm, Date(header["TglForm"]), Text(header["KodePemasok"]), Text(header["KodeGudang"]), Text(header["NotaPemasok"]),
             Text(header["Catatan"]),
             items.Select(i => new GoodsReceiptDraftItem(Text(i["PB_Terproses"]), (int)Number(i["PB_NoItem"]), Number(i["Qty"]),
                 Text(i["KodeBarang"]), Text(i["Satuan"]),
-                Text(i["FB_Terproses"]) is { Length: > 0 } faktur ? faktur : null, (int)Number(i["FB_NoItem"]))).ToList(),
+                Text(i["FB_Terproses"]) is { Length: > 0 } faktur ? faktur : null, (int)Number(i["FB_NoItem"]),
+                LegacyMySqlExpiry.FromDb(i["TglExpired"]))).ToList(),
             Text(header["KodeJasaKirim"]) is { Length: > 0 } jasa ? jasa : null,
             Text(header["KodePajak"]) is { Length: > 0 } pajak ? pajak : null), versi);
     }
@@ -191,7 +192,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
         Require(plain && await work.Row("""
             SELECT NoItem FROM tbterimabarang_item WHERE NoForm=@noForm AND ((PB_Terproses IS NULL)<>(SELECT IFNULL(TipePilih,'')<>'PB' FROM tbterimabarang WHERE NoForm=@noForm)
               OR (FB_Terproses IS NULL)<>(SELECT IFNULL(TipePilih,'')<>'FB' FROM tbterimabarang WHERE NoForm=@noForm)
-              OR IFNULL(CatatanItem,'')<>'' OR IFNULL(TglExpired,'9999-12-31')<>'9999-12-31' OR IFNULL(JumlahFBK,0)<>0
+              OR IFNULL(CatatanItem,'')<>'' OR IFNULL(JumlahFBK,0)<>0
               OR KodeGudang<>(SELECT KodeGudang FROM tbterimabarang WHERE NoForm=@noForm)) LIMIT 1
             """) is null,
             "Penerimaan ini memakai fitur yang belum didukung; ubah atau hapus lewat TokoPro lama.");
@@ -366,13 +367,13 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
                   HargaSatuanK, PB_Terproses, PB_NoItem, FB_Terproses, FB_NoItem, CatatanItem, QtyR, QtyT, HPPK, FBKK, AvgHargaBeliK,
                   KodeAset, Kubikasi, TglPemasok)
                 VALUES (@noForm, @no, @gudang2, @barang, @barang, @nama, @qty, @satuan, @harga, '', @diskonRp, @kena, @jumlah, 0, @harga, '',
-                  @diskonRp, @jumlah, 0, @net, @jumlah, 0, 0, '9999-12-31', 0, 0, @qtyK, 0, @hargaK, @pesanan, @baris, @faktur, @barisFaktur, '', @gerak,
+                  @diskonRp, @jumlah, 0, @net, @jumlah, 0, 0, @expired, 0, 0, @qtyK, 0, @hargaK, @pesanan, @baris, @faktur, @barisFaktur, '', @gerak,
                   @gerak, 0, 0, 0, NULL, 0, @tglPemasok)
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["gudang2"] = draft.KodeGudang, ["barang"] = line.KodeBarang, ["nama"] = line.Name,
-                    ["qty"] = line.Draft.Qty, ["satuan"] = line.Satuan, ["harga"] = line.Harga, ["diskonRp"] = line.DiskonRp,
+                    ["qty"] = line.Draft.Qty, ["satuan"] = line.Satuan, ["harga"] = line.Harga, ["diskonRp"] = line.DiskonRp, ["expired"] = LegacyMySqlExpiry.ToDb(line.Draft.TglExpired),
                     ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = gross, ["net"] = net, ["qtyK"] = line.QtyK,
                     ["hargaK"] = line.Harga / line.Factor, ["pesanan"] = manual || invoiced ? null : line.Draft.Pesanan, ["baris"] = manual || invoiced ? 0 : line.Draft.PesananItem,
                     ["faktur"] = line.Draft.Faktur, ["barisFaktur"] = line.Draft.Faktur is null ? 0 : line.Draft.FakturItem,
