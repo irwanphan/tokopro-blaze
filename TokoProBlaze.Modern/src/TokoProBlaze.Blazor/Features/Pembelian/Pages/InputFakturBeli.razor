@@ -3,6 +3,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject PurchaseApiClient Purchases
 @inject NavigationManager Nav
+@inject TokoProBlaze.Blazor.Features.Pengaturan.Services.ExtraApiClient Extras
 
 <PageTitle>@Heading</PageTitle>
 
@@ -115,6 +116,10 @@
                         <th>Harga</th>
                         <th>Diskon/satuan</th>
                         <th class="text-center">Pajak</th>
+                        @if (expiry)
+                        {
+                            <th class="pl-3">Tgl kadaluarsa</th>
+                        }
                         <th class="text-right">Jumlah</th>
                         <th></th>
                     </tr>
@@ -151,6 +156,10 @@
                             <td class="text-center">
                                 <input type="checkbox" checked="@line.Pajak" disabled="@(tax == "")" @onchange="e => Change(() => line.Pajak = e.Value is true)" />
                             </td>
+                            @if (expiry)
+                            {
+                                <td class="pl-3 pr-2"><input type="date" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Tgl kadaluarsa" value="@IsoDay(line.TglExpired)" @onchange="e => line.TglExpired = Day(e)" /></td>
+                            }
                             <td class="text-right tabular-nums">@Money(line.Item is null ? 0 : line.Qty * (line.Harga - line.DiskonRp))</td>
                             <td class="text-right">
                                 <button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Change(() => Remove(line))">×</button>
@@ -193,6 +202,10 @@
 </section>
 
 @code {
+    private bool expiry;
+    private static string? IsoDay(DateTime? value) => value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static DateTime? Day(ChangeEventArgs e) =>
+        DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
     private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
     private const string Number = "w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-right";
     private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
@@ -230,6 +243,7 @@
     {
         try
         {
+            expiry = await Extras.ExpiryEnabledAsync();
             var loaded = await Purchases.OptionsAsync();
             if (Editing)
             {
@@ -307,6 +321,7 @@
             PesananItem = i.PesananItem,
             Penerimaan = i.Penerimaan,
             PenerimaanItem = i.PenerimaanItem,
+            TglExpired = i.TglExpired,
         }));
         if (!FromReceipt) lines.Add(new());
         options = loaded;
@@ -411,6 +426,7 @@
             Pajak = l.Pajak,
             Penerimaan = receipt.NoForm,
             PenerimaanItem = l.NoItem,
+            TglExpired = l.TglExpired,
         }));
         warehouse = receipt.KodeGudang;
         if (receipt.KodePajak is not null) tax = receipt.KodePajak;
@@ -443,7 +459,7 @@
         noForm, date, supplier?.Kode ?? "", warehouse, term == "" ? null : term, tax == "" ? null : tax, discount, supplierNote, remark,
         lines.Where(l => l.Item is not null)
             .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak,
-                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem, l.Penerimaan, l.Penerimaan is null ? 0 : l.PenerimaanItem))
+                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem, l.Penerimaan, l.Penerimaan is null ? 0 : l.PenerimaanItem, l.TglExpired))
             .ToList(),
         taxNumber, later && !FromReceipt);
 
