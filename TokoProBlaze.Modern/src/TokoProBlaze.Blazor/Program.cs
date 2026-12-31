@@ -21,6 +21,7 @@ builder.Services.AddRazorComponents()
     // Layout laporan dikirim dari browser ke server; batas bawaan 32 KB terlalu kecil.
     .AddHubOptions(options => options.MaximumReceiveMessageSize = 2 * 1024 * 1024);
 builder.Services.AddSingleton<ReportLayoutStore>();
+builder.Services.AddScoped<TokoProBlaze.Blazor.Features.Cetak.Services.PrintLayouts>();
 builder.Services.AddSingleton<GridLayoutStore>();
 builder.Services.AddHttpClient("api", (serviceProvider, client) =>
 {
