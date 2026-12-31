@@ -8,7 +8,7 @@ Penerimaan dari pesanan beli, boleh dari beberapa pesanan satu pemasok dan sebag
 mengikuti baris pesanannya.
 
 Belum didukung (pakai TokoPro lama): pesanan dengan
-harga termasuk pajak, mata uang asing, diskon pesanan atau diskon persen, barang bernomor seri, pengaturan `TBStatus`,
+harga termasuk pajak, mata uang asing, diskon pesanan, barang bernomor seri, pengaturan `TBStatus`,
 dan campuran pajak.
 
 ## Yang ditulis
@@ -60,3 +60,5 @@ Diuji pada salinan: simpan, ubah, hapus (stok kembali), penolakan campur dan sat
 `TB/26/12/000002` (BB001 10 PCS) dibuat di TokoPro lama, lalu ditiru mesin baru: semua tabel
 sama persis, termasuk harga beli barang, kecuali jam di log. Penghapusannya juga dibandingkan dan sama, sesudah
 isi log hapus diperbaiki (TokoPro tidak menulis nomor dan tanggal di depannya). Ubah **belum dibandingkan**.
+
+Diskon %, Diskon Harga, dan Diskon Jumlah per baris ikut dari pesanan atau faktur sumbernya (lihat "Diskon per baris" di input-faktur-beli.md / input-faktur-jual.md).
