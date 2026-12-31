@@ -301,7 +301,7 @@ public sealed class LegacyMySqlSalesWriter(string connectionString)
             Require(!perItem || stored.All(row => chosen.All(i => i.PengirimanItem != (int)Number(row["NoItem"]) || i.KodeGudang == Text(row["KodeGudang"]))),
                 $"Gudang barang harus sama dengan pengiriman '{number}'. Ambil ulang barangnya.");
             Require(stored.Count == chosen.Count && stored.All(row =>
-                    Text(row["KodePaket"]) == "" && Number(row["DiskonRp2"]) == 0 && chosen.Any(i => i.PengirimanItem == (int)Number(row["NoItem"])
+                    Text(row["KodePaket"]) == "" && chosen.Any(i => i.PengirimanItem == (int)Number(row["NoItem"])
                         && i.KodeBarang == Text(row["KodeBarang"]) && i.Satuan == Text(row["Satuan"]) && i.Qty == Number(row["Sisa"]))),
                 $"Barang pengiriman '{number}' harus difaktur semuanya dengan qty utuh. Ambil ulang barangnya.");
         }
