@@ -1,0 +1,206 @@
+@page "/pengaturan/log"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+@inject LogApiClient Log
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Log Events</PageTitle>
+
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Log Events</h1>
+            <p class="text-sm text-slate-600">Klik baris untuk melihat isi lengkapnya. Untuk faktur penjualan yang dihapus, barangnya ikut ditampilkan.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" @bind:after="() => confirming = false" /></label>
+            <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" @bind:after="() => confirming = false" /></label>
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+            <button class="rounded-lg border border-rose-600 px-3 py-1.5 text-rose-700" @onclick="() => confirming = true">Hapus Log</button>
+        </div>
+    </div>
+
+    @if (confirming)
+    {
+        <div class="flex flex-wrap items-center gap-3 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800">
+            <span>Hapus log tanggal @from?.ToString("dd/MM/yyyy") sampai @to?.ToString("dd/MM/yyyy")? Semua log di rentang itu dihapus, tidak hanya yang tampil, dan tidak bisa dikembalikan.</span>
+            <button class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+            <button class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-700" @onclick="() => confirming = false">Batal</button>
+        </div>
+    }
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (selected is not null)
+    {
+        <div class="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <div class="flex justify-between gap-3">
+                <b>[@selected.TipeLog] @selected.TipeForm @selected.NoForm, @selected.TglLog.ToString("dd/MM/yyyy") @selected.WktLog oleh @selected.IdUser</b>
+                <button class="text-sky-700" @onclick="() => selected = null">Tutup</button>
+            </div>
+            @if (selected.Awal != "")
+            {
+                <div><span class="text-slate-500">Awal:</span> <span class="whitespace-pre-wrap break-all">@selected.Awal</span></div>
+            }
+            @if (selected.Akhir != "")
+            {
+                <div><span class="text-slate-500">Akhir:</span> <span class="whitespace-pre-wrap break-all">@selected.Akhir</span></div>
+            }
+            @if (items.Count > 0)
+            {
+                <table class="border-collapse">
+                    <thead><tr class="text-left text-slate-500"><th class="pr-4">Kode</th><th class="pr-4">Nama Barang</th><th class="pr-4 text-right">Qty</th><th>Satuan</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in items)
+                        {
+                            <tr class="border-t border-slate-100"><td class="pr-4">@item.Kode</td><td class="pr-4">@item.Nama</td><td class="pr-4 text-right">@item.Qty</td><td>@item.Satuan</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+
+    <MudDataGrid @ref="grid" T="LogEntry" Items="rows" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="true"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 RowClick="Open" FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 22rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@rows.Count baris@(rows.Count >= 5000 ? " terbaru (dibatasi, persempit tanggalnya)" : "")</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.TglLog" Title="Tanggal Log" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglLog")' HiddenChanged='v => layout.SetHidden("TglLog", v)'
+                            Grouping='layout.IsGrouped("TglLog")' GroupingChanged='v => layout.SetGrouped("TglLog", v)' />
+            <PropertyColumn Property="x => x.WktLog" Title="Waktu Log" Hidden='layout.IsHidden("WktLog")' HiddenChanged='v => layout.SetHidden("WktLog", v)'
+                            Grouping='layout.IsGrouped("WktLog")' GroupingChanged='v => layout.SetGrouped("WktLog", v)' />
+            <PropertyColumn Property="x => x.TipeLog" Title="Tipe Log" Hidden='layout.IsHidden("TipeLog")' HiddenChanged='v => layout.SetHidden("TipeLog", v)'
+                            Grouping='layout.IsGrouped("TipeLog")' GroupingChanged='v => layout.SetGrouped("TipeLog", v)' />
+            <PropertyColumn Property="x => x.Workstation" Title="Workstation" Hidden='layout.IsHidden("Workstation")' HiddenChanged='v => layout.SetHidden("Workstation", v)'
+                            Grouping='layout.IsGrouped("Workstation")' GroupingChanged='v => layout.SetGrouped("Workstation", v)' />
+            <PropertyColumn Property="x => x.IdUser" Title="ID User" Hidden='layout.IsHidden("IdUser")' HiddenChanged='v => layout.SetHidden("IdUser", v)'
+                            Grouping='layout.IsGrouped("IdUser")' GroupingChanged='v => layout.SetGrouped("IdUser", v)' />
+            <PropertyColumn Property="x => x.TipeForm" Title="Tipe Form" Hidden='layout.IsHidden("TipeForm")' HiddenChanged='v => layout.SetHidden("TipeForm", v)'
+                            Grouping='layout.IsGrouped("TipeForm")' GroupingChanged='v => layout.SetGrouped("TipeForm", v)' />
+            <PropertyColumn Property="x => x.NoForm" Title="No Form" Hidden='layout.IsHidden("NoForm")' HiddenChanged='v => layout.SetHidden("NoForm", v)'
+                            Grouping='layout.IsGrouped("NoForm")' GroupingChanged='v => layout.SetGrouped("NoForm", v)' />
+            <PropertyColumn Property="x => x.TglForm" Title="Tgl Form" Hidden='layout.IsHidden("TglForm")' HiddenChanged='v => layout.SetHidden("TglForm", v)'
+                            Grouping='layout.IsGrouped("TglForm")' GroupingChanged='v => layout.SetGrouped("TglForm", v)' />
+            <PropertyColumn Property="x => x.Awal" Title="Awal" CellStyle="max-width:22rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" Hidden='layout.IsHidden("Awal")' HiddenChanged='v => layout.SetHidden("Awal", v)'
+                            Grouping='layout.IsGrouped("Awal")' GroupingChanged='v => layout.SetGrouped("Awal", v)' />
+            <PropertyColumn Property="x => x.Akhir" Title="Akhir" CellStyle="max-width:18rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" Hidden='layout.IsHidden("Akhir")' HiddenChanged='v => layout.SetHidden("Akhir", v)'
+                            Grouping='layout.IsGrouped("Akhir")' GroupingChanged='v => layout.SetGrouped("Akhir", v)' />
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="LogEntry" PageSizeOptions="new[] { 100, 500, 1000 }" />
+        </PagerContent>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string GridName = "log-events";
+    private MudDataGrid<LogEntry>? grid;
+    private List<LogEntry> rows = [];
+    private List<LogItem> items = [];
+    private LogEntry? selected;
+    private DateTime? from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? to = DateTime.Today;
+    private bool loading, confirming;
+    private string? error, notice;
+    private GridLayoutState layout = new();
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+
+    private async Task Load()
+    {
+        (loading, confirming, error, selected) = (true, false, null, null);
+        try
+        {
+            rows = await Log.ListAsync(from ?? DateTime.Today, to ?? DateTime.Today);
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    private async Task Open(DataGridRowClickEventArgs<LogEntry> args)
+    {
+        selected = args.Item;
+        items = [];
+        if (args.Item.TipeLog == "HAPUS" && args.Item.TipeForm == "Faktur Penjualan")
+        {
+            try
+            {
+                items = await Log.ItemsAsync(args.Item.Awal);
+            }
+            catch (HttpRequestException ex)
+            {
+                error = $"Barang tidak bisa diambil: {ex.Message}";
+            }
+        }
+    }
+
+    private async Task Delete()
+    {
+        confirming = false;
+        try
+        {
+            var count = await Log.DeleteAsync(from ?? DateTime.Today, to ?? DateTime.Today);
+            await Load();
+            notice = $"{count} log dihapus.";
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Log tidak bisa dihapus: {ex.Message}";
+        }
+    }
+}
