@@ -100,7 +100,7 @@
                                 <td>@s.NoForm</td>
                                 <td>@s.TglForm.ToString("dd/MM/yyyy")</td>
                                 <td>@s.Pelanggan</td>
-                                <td>@s.TotalJenis</td>
+                                <td>@s.TotalQty</td>
                             </tr>
                         }
                         @if (sources.Count == 0)
@@ -116,7 +116,7 @@
             <table class="w-full">
                 <thead>
                     <tr class="text-left text-slate-600">
-                        <th class="w-10">No.</th><th>Nama Barang</th><th class="w-48">Qty</th><th class="w-64">Keterangan</th><th class="w-10"></th>
+                        <th class="w-10">No.</th><th class="w-48">Banyaknya</th><th>Nama Barang</th><th class="w-64">Keterangan</th><th class="w-10"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -126,8 +126,8 @@
                         var index = i;
                         <tr @key="line">
                             <td>@(index + 1)</td>
-                            <td class="pr-1"><input class="@Box" @bind="line.NamaBarang" maxlength="255" disabled="@Locked" /></td>
                             <td class="pr-1"><input class="@Box" @bind="line.Qty" maxlength="50" disabled="@Locked" /></td>
+                            <td class="pr-1"><input class="@Box" @bind="line.NamaBarang" maxlength="255" disabled="@Locked" /></td>
                             <td class="pr-1"><input class="@Box" @bind="line.Catatan" maxlength="255" /></td>
                             <td>
                                 @if (!Locked)
