@@ -15,8 +15,33 @@ public sealed record DepreciationLine(DateTime? Tgl, string Keterangan, decimal?
 public sealed record AssetDepreciation(string Kode, string Nama, string Uraian, List<DepreciationLine> Baris);
 
 /// <summary>Daftar aset tetap dan jadwal penyusutannya, hanya baca (frmDaftarAset dan frmAsetSusut).</summary>
+public sealed record AssetCardRow(
+    DateTime TglForm, string NoForm, string TipeForm, string Keterangan, string KodeBarang, string NamaBarang, decimal? Qty, string Satuan,
+    decimal? HargaSatuan, string Diskon, string DiskonRp, bool Pajak, decimal? JumlahHarga, string KodeProyek);
+
 public sealed class LegacyMySqlAssets(string connectionString)
 {
+    /// <summary>Kartu Transaksi Aset: baris transaksi yang menunjuk satu aset.</summary>
+    public async Task<List<AssetCardRow>> CardAsync(string kode, DateTime dari, DateTime sampai, CancellationToken cancellationToken = default)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        using var stream = typeof(LegacyMySqlAssets).Assembly.GetManifestResourceStream("AssetCard.sql")!;
+        var sql = await new StreamReader(stream).ReadToEndAsync(cancellationToken);
+        // Kolom proyek hanya ada kalau modul Proyek aktif, seperti desktop.
+        var settings = await work.Row("SELECT SettingLain FROM tbumum LIMIT 1");
+        var project = Convert.ToString(settings!["SettingLain"])!.Contains("|Proyek|", StringComparison.OrdinalIgnoreCase);
+        sql = System.Text.RegularExpressions.Regex.Replace(sql, @"\[IF_ENABLED_PROYEK:([^\]]*)\]", project ? "$1" : "");
+        var rows = await work.Rows(sql, new() { ["aset"] = kode, ["dari"] = dari.Date, ["sampai"] = sampai.Date });
+
+        static string Text(Dictionary<string, object> row, string column) =>
+            row.TryGetValue(column, out var value) && value is not DBNull ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "" : "";
+        static decimal? Number(object value) => value is DBNull ? null : Convert.ToDecimal(value, System.Globalization.CultureInfo.InvariantCulture);
+        return rows.Select(r => new AssetCardRow(
+            Convert.ToDateTime(r["TglForm"]), Text(r, "NoForm"), Text(r, "TipeForm"), Text(r, "Keterangan"), Text(r, "KodeBarang"),
+            Text(r, "NamaBarang"), Number(r["Qty"]), Text(r, "Satuan"), Number(r["HargaSatuan"]), Text(r, "Diskon"), Text(r, "DiskonRp"),
+            Text(r, "bPajak") == "1", Number(r["JumlahHarga"]), Text(r, "KodeProyek"))).ToList();
+    }
+
     public async Task<List<AssetRow>> ListAsync(DateTime perTanggal, CancellationToken cancellationToken = default)
     {
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
