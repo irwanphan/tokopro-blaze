@@ -1,0 +1,148 @@
+@page "/pengaturan/cek-posting"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pengaturan.Models
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+@inject PostingCheckApiClient Checks
+
+<PageTitle>Cek Posting</PageTitle>
+
+<MudPopoverProvider />
+
+<section class="space-y-3 text-sm">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Cek Posting</h1>
+        <p class="text-slate-600">@Help</p>
+    </div>
+
+    <div class="flex flex-wrap items-end gap-2">
+        <label>Pemeriksaan
+            <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value="@check" @onchange="Pick">
+                @foreach (var c in List)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </label>
+        @if (Dated)
+        {
+            <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+            <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+        }
+        <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-40" disabled="@busy" @onclick="Run">Cek</button>
+        <span class="grow"></span>
+        <button class="rounded-lg border border-amber-600 px-3 py-1.5 text-amber-700 disabled:opacity-40" disabled="@busy" @onclick="() => confirmRepair = true">Repair Stok</button>
+    </div>
+
+    @if (confirmRepair)
+    {
+        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+            <span>Stok semua barang di semua gudang dihitung ulang dari transaksinya. Bisa beberapa menit; jangan tutup halaman ini. Lanjutkan?</span>
+            <button class="rounded bg-amber-600 px-3 py-1 text-white" disabled="@busy" @onclick="Repair">Ya, repair</button>
+            <button class="rounded border border-slate-300 bg-white px-3 py-1" @onclick="() => confirmRepair = false">Batal</button>
+        </div>
+    }
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+    @if (notice is not null)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">@notice</div>
+    }
+
+    @if (rows is not null)
+    {
+        <MudDataGrid @key="shown" T="CheckRow" Items="rows" Loading="busy" Dense="true" Hover="true" Striped="true"
+                     Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                     SortMode="SortMode.Multiple" FixedHeader="true" Height="min(520px, max(240px, calc(100dvh - 24rem)))">
+            <ToolBarContent>
+                <MudText Typo="Typo.caption">@(rows.Count == 0 ? "Tidak ada yang bermasalah." : $"{rows.Count} baris")@(rows.Count >= 5000 ? " (dibatasi)" : "")</MudText>
+            </ToolBarContent>
+            <Columns>
+            <PropertyColumn Property="x => x.C1" Title="@Title(0)" Hidden="@(titles.Count < 1)" />
+            <PropertyColumn Property="x => x.C2" Title="@Title(1)" Hidden="@(titles.Count < 2)" />
+            <PropertyColumn Property="x => x.C3" Title="@Title(2)" Hidden="@(titles.Count < 3)" />
+            <PropertyColumn Property="x => x.C4" Title="@Title(3)" Hidden="@(titles.Count < 4)" />
+            <PropertyColumn Property="x => x.C5" Title="@Title(4)" Hidden="@(titles.Count < 5)" />
+            <PropertyColumn Property="x => x.C6" Title="@Title(5)" Hidden="@(titles.Count < 6)" />
+            </Columns>
+        </MudDataGrid>
+    }
+</section>
+
+@code {
+    private static readonly (string Id, string Name, bool Dated, string Help)[] List =
+    [
+        ("invalid-calc", "Invalid Calc", true, "Transaksi yang hitungan jumlah, total, atau konversi satuannya tidak cocok."),
+        ("invalid-stok", "Invalid Stok", false, "Barang yang stoknya tidak sama dengan jumlah semua transaksinya. Diperbaiki dengan Repair Stok."),
+        ("stok-minus", "Stok Minus", true, "Stok bernilai minus per tanggal."),
+        ("invalid-posting", "Invalid Posting", false, "Transaksi yang jurnalnya belum ada atau tidak cocok."),
+        ("dobel-posting", "Dobel Posting", true, "Jurnal yang tercatat lebih dari sekali."),
+    ];
+
+    [SupplyParameterFromQuery(Name = "periksa")] public string? Periksa { get; set; }
+
+    private string check = "invalid-calc";
+    private string shown = "";
+    private DateTime from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime to = DateTime.Today;
+    private List<CheckRow>? rows;
+    private List<string> titles = [];
+    private string? error, notice, asked;
+    private bool busy, confirmRepair;
+
+    private bool Dated => List.First(c => c.Id == check).Dated;
+    private string Help => List.First(c => c.Id == check).Help;
+    private string Title(int i) => i < titles.Count ? titles[i] : "";
+
+    protected override void OnParametersSet()
+    {
+        if (asked == Periksa) return;
+        asked = Periksa;
+        if (List.Any(c => c.Id == Periksa)) Select(Periksa!);
+    }
+
+    private void Pick(ChangeEventArgs e) => Select(e.Value?.ToString() ?? check);
+
+    private void Select(string id)
+    {
+        check = id;
+        (rows, error, notice, confirmRepair) = (null, null, null, false);
+    }
+
+    private async Task Run()
+    {
+        busy = true;
+        error = notice = null;
+        try
+        {
+            var (result, message) = await Checks.RunAsync(check, from, to);
+            error = message;
+            rows = result?.Rows;
+            titles = result?.Titles ?? [];
+            shown = $"{check}-{Guid.NewGuid()}";
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        busy = false;
+    }
+
+    private async Task Repair()
+    {
+        busy = true;
+        confirmRepair = false;
+        error = notice = null;
+        try
+        {
+            error = await Checks.RepairStockAsync();
+            if (error is null) (notice, rows) = ("Repair Stok selesai.", null);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Repair Stok gagal: {ex.Message}";
+        }
+        busy = false;
+    }
+}
