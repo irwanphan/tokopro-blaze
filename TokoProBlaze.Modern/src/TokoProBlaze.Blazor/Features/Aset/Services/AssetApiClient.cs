@@ -7,6 +7,9 @@ public sealed class AssetApiClient(HttpClient http)
 {
     private const string Api = "api/assets";
 
+    public async Task<List<AssetCardRow>> CardAsync(string kode, DateTime dari, DateTime sampai) =>
+        await http.GetFromJsonAsync<List<AssetCardRow>>($"{Api}/card?kode={Uri.EscapeDataString(kode)}&dari={dari:yyyy-MM-dd}&sampai={sampai:yyyy-MM-dd}") ?? [];
+
     public async Task<List<AssetRow>> ListAsync(DateTime tgl) =>
         await http.GetFromJsonAsync<List<AssetRow>>($"{Api}?tgl={tgl:yyyy-MM-dd}") ?? [];
 
