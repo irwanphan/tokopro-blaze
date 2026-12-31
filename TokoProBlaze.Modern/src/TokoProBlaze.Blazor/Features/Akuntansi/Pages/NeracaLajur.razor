@@ -1,0 +1,136 @@
+@page "/akuntansi/neraca-lajur"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Neraca Lajur</PageTitle>
+
+<ReportShell Title="Neraca Lajur" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Periode
+            <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="month">
+                <option value="0">Per Tahun</option>
+                @for (var i = 1; i <= 12; i++)
+                {
+                    <option value="@i">@Id.DateTimeFormat.GetMonthName(i)</option>
+                }
+            </select>
+        </label>
+        <input type="number" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" aria-label="Tahun" @bind="year" />
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <p class="text-xs text-slate-500">Angka dalam ribuan, seperti TokoPro.</p>
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse whitespace-nowrap text-xs [&_td]:border [&_td]:border-slate-300 [&_td]:px-1.5 [&_td]:py-0.5 [&_th]:border [&_th]:border-slate-300 [&_th]:px-1.5 [&_th]:py-1">
+                    <thead class="bg-slate-100">
+                        <tr>
+                            <th rowspan="2">No. Perk</th>
+                            <th rowspan="2">Nama Perkiraan</th>
+                            @foreach (var group in Groups)
+                            {
+                                <th colspan="2">@group</th>
+                            }
+                        </tr>
+                        <tr>
+                            @foreach (var group in Groups)
+                            {
+                                <th>Debet</th>
+                                <th>Kredit</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in report.Rows)
+                        {
+                            <tr class="@(row.Induk ? "font-bold" : "")">
+                                <td>@row.Kode</td>
+                                <td class="@(row.Kode.Contains('.') ? "!pl-4" : "")">@row.Nama</td>
+                                @foreach (var value in row.Nilai)
+                                {
+                                    <td class="text-right tabular-nums">@Show(value)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot class="font-semibold">
+                        <tr class="border-t-2 border-slate-600">
+                            <td colspan="2"></td>
+                            @foreach (var value in report.Total)
+                            {
+                                <td class="text-right tabular-nums">@Show(value)</td>
+                            }
+                        </tr>
+                        <tr>
+                            <td colspan="8" class="text-right">Laba Bersih</td>
+                            <td class="text-right tabular-nums">@Show(report.Laba)</td>
+                            <td></td>
+                            <td></td>
+                            <td class="text-right tabular-nums">@Show(report.Laba)</td>
+                            <td colspan="2"></td>
+                        </tr>
+                        <tr>
+                            <td colspan="8" class="text-right">Modal Akhir</td>
+                            <td></td>
+                            <td></td>
+                            <td class="text-right tabular-nums">@Show(TotalModal - Round(report.Total[8]))</td>
+                            <td></td>
+                            <td colspan="2"></td>
+                        </tr>
+                        <tr>
+                            <td colspan="8"></td>
+                            <td class="text-right tabular-nums">@Show(TotalLabaRugi)</td>
+                            <td class="text-right tabular-nums">@Show(TotalLabaRugi)</td>
+                            <td class="text-right tabular-nums">@Show(TotalModal)</td>
+                            <td class="text-right tabular-nums">@Show(TotalModal)</td>
+                            <td colspan="2"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private static readonly string[] Groups = ["Saldo Awal", "Mutasi", "Neraca Saldo", "Laba Rugi", "Perubahan Modal", "Neraca"];
+    private int month = DateTime.Today.Month;
+    private int year = DateTime.Today.Year;
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private Worksheet? report;
+
+    // Total penyeimbang dijumlah dari angka yang sudah dibulatkan, seperti laporan desktop.
+    private decimal TotalLabaRugi => Round(report!.Total[6]) + Round(report.Laba);
+    private decimal TotalModal => Round(report!.Total[9]) + Round(report.Laba);
+
+    private static decimal Round(decimal value) => Math.Round(value, MidpointRounding.AwayFromZero);
+    private static string Show(decimal value) => Round(value).ToString("N0", Id);
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        if (year is < 1900 or > 9999)
+        {
+            error = "Tahun tidak benar.";
+            return;
+        }
+
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.WorksheetAsync(year, month);
+            period = month == 0 ? $"Per Tahun {year}" : $"Per {Id.DateTimeFormat.GetMonthName(month)} {year}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
