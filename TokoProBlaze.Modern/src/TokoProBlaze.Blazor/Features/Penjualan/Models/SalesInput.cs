@@ -6,19 +6,19 @@ public sealed record SalesUnit(string Satuan, decimal Harga, string Diskon, deci
 public sealed record SalesItemOption(string Kode, string Nama, bool Pajak, string Satuan, List<SalesUnit> Units);
 public sealed record SalesOptions(
     List<SalesCustomer> Customers, List<string> Salesmen, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes,
-    List<string> Couriers, string Warehouse);
+    List<string> Couriers, string Warehouse, TokoProBlaze.Blazor.Features.Pembelian.Models.DiscountColumns Kolom);
 
 public sealed record SalesDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, string Diskon, decimal DiskonRp, bool? Pajak, string? Pesanan, int PesananItem,
-    string? Pengiriman = null, int PengirimanItem = 0, string? KodeGudang = null, string? Konsinyasi = null, int KonsinyasiItem = 0);
+    string? Pengiriman = null, int PengirimanItem = 0, string? KodeGudang = null, string? Konsinyasi = null, int KonsinyasiItem = 0, decimal DiskonJumlah = 0);
 public sealed record SalesDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string KodeSalesman, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, string? KodeJasaKirim, decimal Diskon, string Catatan, List<SalesDraftItem> Items, bool Promo = false, string NoPO = "", bool KirimNanti = false);
 public sealed record SalesTotals(
     decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, string? Peringatan,
-    bool PerluPassword, List<string> DiskonBaris, List<SalesBonus> Bonus, string DiskonPromo);
+    bool PerluPassword, List<string> DiskonBaris, List<SalesBonus> Bonus, string DiskonPromo, List<decimal> Potongan);
 public sealed record SalesBonus(string KodeBarang, string Nama, decimal Qty, string Satuan, string Promo);
 
-public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak);
+public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, decimal DiskonJumlah = 0);
 public sealed record SalesOrder(
     string NoForm, DateTime TglForm, string Salesman, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
     decimal Diskon, string Catatan, List<SalesOrderLine> Lines, List<SalesItemOption> Items);
@@ -34,6 +34,7 @@ public sealed class SalesLine
     public decimal Harga { get; set; }
     public string Diskon { get; set; } = "";
     public decimal DiskonRp { get; set; }
+    public decimal DiskonJumlah { get; set; }
     public bool Pajak { get; set; }
     public string? Pesanan { get; set; }
     public int PesananItem { get; set; }
