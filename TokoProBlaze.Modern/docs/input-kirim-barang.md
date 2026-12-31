@@ -66,3 +66,5 @@ kecuali jam di log.
 
 Format nomor masih tertulis tetap di kode (`KJ/yy/MM/000000`, urutan per bulan). Itu sama dengan pengaturan perusahaan
 contoh (`t/y/M/n6`, rotasi bulanan), tetapi perusahaan dengan format lain belum terlayani.
+
+Diskon %, Diskon Harga, dan Diskon Jumlah per baris ikut dari pesanan atau faktur sumbernya (lihat "Diskon per baris" di input-faktur-beli.md / input-faktur-jual.md).
