@@ -53,17 +53,17 @@
     /// <summary>Tipe barcode pilihan; null berarti mengikuti layout.</summary>
     [Parameter] public string? Symbology { get; set; }
 
-    private static string Mm(double value) => value.ToString("0.###", CultureInfo.InvariantCulture) + "mm";
+    internal static string Mm(double value) => value.ToString("0.###", CultureInfo.InvariantCulture) + "mm";
 
-    private static string Box(PrintItem i) =>
+    internal static string Box(PrintItem i) =>
         $"position:absolute;left:{Mm(i.X)};top:{Mm(i.Y)};width:{Mm(i.Width)};height:{Mm(i.Height)};overflow:hidden";
 
-    private static string Grow(PrintItem i) =>
+    internal static string Grow(PrintItem i) =>
         $"position:absolute;left:{Mm(i.X)};top:{Mm(i.Y)};width:{Mm(i.Width)};min-height:{Mm(i.Height)}";
 
-    private static string Padding(PrintItem i) => $"box-sizing:border-box;padding:0 {Mm(i.PaddingRight)} 0 {Mm(i.PaddingLeft)}";
+    internal static string Padding(PrintItem i) => $"box-sizing:border-box;padding:0 {Mm(i.PaddingRight)} 0 {Mm(i.PaddingLeft)}";
 
-    private static string Style(PrintItem i)
+    internal static string Style(PrintItem i)
     {
         var vertical = i.Align.StartsWith("Bottom") ? "flex-end" : i.Align.StartsWith("Middle") ? "center" : "flex-start";
         var horizontal = i.Align.EndsWith("Right") ? "right" : i.Align.EndsWith("Center") ? "center" : "left";
