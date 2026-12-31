@@ -16,4 +16,6 @@ Cetak Kwitansi, Barcode, Label Harga, dan Alamat Kirim, mengikuti `frmCetak*` di
 - Cetak memakai dialog cetak browser: pilih ukuran kertas yang tertulis di layar, skala 100%, tanpa header/footer.
 - Barcode digambar dengan bwip-js (MIT, `wwwroot/lib`).
 - Kode harga dan tipe barcode terakhir disimpan di `tbumum`, seperti di desktop.
-- Hasil cetak belum dibandingkan di printer.
+- Kwitansi 9 x 28,5 (FJ/26/12/000102) sudah dibandingkan dengan preview desktop: isi dan posisi cocok.
+  Barcode, label harga, alamat kirim, dan dua ukuran kwitansi lain belum dibandingkan.
+- Hasil cetak belum dicoba di printer.

@@ -15,9 +15,9 @@
         <label class="flex flex-col">No. Faktur Jual <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="number" /></label>
         <label class="flex flex-col">Ukuran
             <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="size" @bind:after="Show">
+                <option value="CetakKwitansiK">Uk 7,5 x 21,5 (cm)</option>
                 <option value="CetakKwitansi">Uk 9 x 28,5 (cm)</option>
                 <option value="CetakKwitansiB">Uk 10 x 32 (cm)</option>
-                <option value="CetakKwitansiK">Uk 7,5 x 21,5 (cm)</option>
             </select>
         </label>
         <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Preview</button>
