@@ -22,6 +22,8 @@ public sealed record ProfitLoss(List<ProfitRow> Rows);
 public sealed record PeriodicRow(string KodeLR, string NamaLR, string Label, string LabelUrut, string Kode, string Nama, bool Hpp,
     decimal JumlahHpp, decimal Jumlah, decimal JumlahHidden, decimal JumlahTot);
 public sealed record PeriodicProfit(List<PeriodicRow> Rows);
+public sealed record WorksheetRow(string Kode, string Nama, bool Induk, decimal[] Nilai);
+public sealed record Worksheet(List<WorksheetRow> Rows, decimal[] Total, decimal Laba);
 
 public sealed record CashAmount(decimal Kas, decimal Bank, decimal Total);
 /// <param name="Rincian">Baris rincian per akun; tidak ikut dijumlahkan.</param>
@@ -162,6 +164,30 @@ public sealed class LegacyMySqlAccountingReports(string connectionString)
             // Urutan kelompok seperti laporan desktop: label lalu sub-kelompok, sisanya mengikuti kode.
             .OrderBy(r => r.LabelUrut, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.KodeLR, StringComparer.Ordinal)
             .ToList());
+    }
+
+    /// <summary>Neraca lajur per akhir bulan; bulan 0 berarti satu tahun penuh.</summary>
+    public async Task<Worksheet> WorksheetAsync(int year, int month, CancellationToken cancellationToken = default)
+    {
+        var start = new DateTime(year, month == 0 ? 1 : month, 1);
+        var settings = new MySqlConnectionStringBuilder(connectionString) { AllowUserVariables = true };
+        await using var work = await Work.OpenAsync(settings.ConnectionString, "", cancellationToken);
+        using var stream = typeof(LegacyMySqlAccountingReports).Assembly.GetManifestResourceStream("Worksheet.sql")!;
+        var rows = await work.Rows(await new StreamReader(stream).ReadToEndAsync(cancellationToken), new()
+        {
+            ["awal"] = start.AddDays(-1),
+            ["akhir"] = start.AddMonths(month == 0 ? 12 : 1).AddDays(-1),
+        });
+
+        string[] columns = ["AwalDebet", "AwalKredit", "MutasiDebet", "MutasiKredit", "AkhirDebet", "AkhirKredit",
+            "LRDebet", "LRKredit", "ModalDebet", "ModalKredit", "NeracaDebet", "NeracaKredit"];
+        static decimal Number(object value) => value is DBNull ? 0 : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+        return new Worksheet(
+            rows.Select(r => new WorksheetRow(Text(r["KodeAkun"]), Text(r["NamaAkun"]), Text(r["bMaster"]) == "1",
+                columns.Select(c => Number(r[c])).ToArray())).ToList(),
+            // Kolom berawalan garis bawah bernilai nol pada akun induk, supaya total tidak dobel.
+            columns.Select(c => rows.Sum(r => Number(r["_" + c]))).ToArray(),
+            rows.Sum(r => Number(r["LR"])));
     }
 
     public async Task<Ledger> LedgerAsync(DateTime from, DateTime to, string first, string last, CancellationToken cancellationToken = default)
