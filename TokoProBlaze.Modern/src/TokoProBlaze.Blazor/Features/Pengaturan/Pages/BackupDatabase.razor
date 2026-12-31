@@ -1,0 +1,113 @@
+@page "/pengaturan/backup"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+@inject BackupApiClient Backup
+@implements IDisposable
+
+<PageTitle>Backup Database</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Backup Database</h1>
+    <p class="text-slate-600">File backup disimpan di server, lalu bisa diunduh. Backup di hari yang sama menimpa file sebelumnya. Simpan file unduhan di tempat aman: isinya seluruh data.</p>
+
+    <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@(status is null || status.Running)" @onclick="Start">Backup sekarang</button>
+
+    @if (status is { Running: true })
+    {
+        <div role="status" class="text-sky-800">Sedang backup @status.File: @Megabytes(status.Size)</div>
+    }
+    else if (status is { Result: not "" })
+    {
+        <div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">@status.Result</div>
+    }
+    @if ((problem ?? status?.Error) is { Length: > 0 } message)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@message</div>
+    }
+    @if (status is { DesktopEncrypts: true })
+    {
+        <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">Desktop diatur mengenkripsi backup. Backup dari web belum dienkripsi.</div>
+    }
+
+    @if (status is { Files.Count: > 0 })
+    {
+        <table class="border-collapse">
+            <thead><tr class="text-left text-slate-500"><th class="pr-6">File</th><th class="pr-6">Waktu</th><th class="pr-6 text-right">Ukuran</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var file in status.Files)
+                {
+                    <tr class="border-t border-slate-100">
+                        <td class="py-1 pr-6">@file.Name</td>
+                        <td class="pr-6">@file.Time.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="pr-6 text-right">@Megabytes(file.Size)</td>
+                        <td><a class="text-sky-700" href="unduh/backup?name=@Uri.EscapeDataString(file.Name)" download data-enhance-nav="false">Unduh</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private BackupStatus? status;
+    private string? problem;
+    private readonly CancellationTokenSource leave = new();
+    private bool watching;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Refresh();
+        if (status is { Running: true }) _ = Watch();
+    }
+
+    private async Task Start()
+    {
+        problem = null;
+        try
+        {
+            problem = await Backup.StartAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = ex.Message;
+        }
+        await Refresh();
+        if (status is { Running: true }) _ = Watch();
+    }
+
+    private async Task Watch()
+    {
+        if (watching) return;
+        watching = true;
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+            while (await timer.WaitForNextTickAsync(leave.Token))
+            {
+                await Refresh();
+                await InvokeAsync(StateHasChanged);
+                if (status is not { Running: true }) break;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        watching = false;
+    }
+
+    private async Task Refresh()
+    {
+        try
+        {
+            status = await Backup.StatusAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Status backup tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Megabytes(long bytes) => $"{bytes / 1048576d:N1} MB";
+
+    public void Dispose() => leave.Cancel();
+}
