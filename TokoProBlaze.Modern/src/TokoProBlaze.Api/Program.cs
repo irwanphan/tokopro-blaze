@@ -201,6 +201,9 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlJournalWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlTaxWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTaxInvoiceWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -289,6 +292,7 @@ api.MapAccountTransfers();
 api.MapCollections();
 api.MapAccounting();
 api.MapJournal();
+api.MapTax();
 api.MapTaxInvoices();
 api.MapMaster();
 
