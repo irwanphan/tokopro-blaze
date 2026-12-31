@@ -219,6 +219,31 @@ public sealed partial class LegacyMySqlAssetWriter(string connectionString)
         }
     }
 
+    /// <summary>
+    /// Bagian aset di Setting Periode setelah Starting Period berubah: tandai ulang susut awal, lalu susun lagi
+    /// jurnal susut aset awal yang jatuh mulai tanggal itu.
+    /// </summary>
+    internal static async Task RepostDepreciationAsync(Work work, DateTime start)
+    {
+        var values = new Dictionary<string, object?> { ["mulai"] = start };
+        await work.Run("UPDATE tbasetsusut SET bSusutAwal='0'");
+        await work.Run("UPDATE tbasetsusut SET bSusutAwal='1' WHERE TglSusut<@mulai", values);
+        // Semua jurnal susut aset awal dibuang, termasuk yang seluruh susutnya kini sebelum Starting Period.
+        foreach (var asset in await work.Rows("SELECT Kode, KodeAkunBiaya, KodeAkunAkumulasi FROM tbaset WHERE bAsetAwal='1' ORDER BY Kode"))
+        {
+            var kode = Text(asset["Kode"]);
+            await DeleteScheduleJournalsAsync(work, kode);
+            var lines = await work.Rows("SELECT NoSusut, TglSusut, JumlahSusut FROM tbasetsusut WHERE KodeAset=@kode AND TglSusut>=@mulai ORDER BY NoSusut",
+                new() { ["kode"] = kode, ["mulai"] = start });
+            foreach (var line in lines)
+            {
+                var amount = Number(line["JumlahSusut"]);
+                await JournalAsync(work, $"SA/{kode}/{(int)Number(line["NoSusut"]):000}", Convert.ToDateTime(line["TglSusut"], CultureInfo.InvariantCulture),
+                    [(1, Text(asset["KodeAkunBiaya"]), amount), (2, Text(asset["KodeAkunAkumulasi"]), -amount)]);
+            }
+        }
+    }
+
     private static async Task<string> LockedAsync(Work work, Dictionary<string, object> row)
     {
         if (Text(row["bAsetAwal"]) == "1") return "Tidak dapat hapus: ini Aset Awal, harus lewat form Aset Awal.";
