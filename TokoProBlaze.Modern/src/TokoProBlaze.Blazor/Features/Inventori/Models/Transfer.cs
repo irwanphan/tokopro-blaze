@@ -15,5 +15,6 @@ public sealed class TransferLine
     public decimal Qty { get; set; } = 1;
     public string Satuan { get; set; } = "";
     public string Catatan { get; set; } = "";
+    public DateTime? TglExpired { get; set; }
     public List<TransferStock> Stock { get; set; } = [];
 }
