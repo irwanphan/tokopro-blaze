@@ -1,0 +1,296 @@
+@page "/penjualan/sampel/baru"
+@page "/penjualan/sampel/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AdjustmentApiClient Adjustments
+@using TokoProBlaze.Blazor.Features.Penjualan.Models
+@using TokoProBlaze.Blazor.Features.Penjualan.Services
+@inject SampleApiClient Uses
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi daftar pilihan butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+        <p class="text-sm text-slate-600">Barang yang diberikan ke pelanggan sebagai sampel. Stok berkurang dan biayanya dihitung dari harga pokok.</p>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (options is not null)
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-2">
+            <label class="flex flex-col gap-1">No. Sampel
+                <input class="@Field read-only:bg-slate-100" @bind="noForm" readonly="@Editing" />
+            </label>
+            <label class="flex flex-col gap-1">Tanggal
+                <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
+            </label>
+            <label class="flex flex-col gap-1">Pelanggan
+                <MudAutocomplete T="SampleCustomer" Value="customer" ValueChanged="ChooseCustomer" SearchFunc="FindCustomers"
+                                 ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"' Placeholder="Ketik kode atau nama"
+                                 Dense="true" Margin="Margin.Dense" MaxItems="30" />
+            </label>
+            <label class="flex flex-col gap-1">Gudang
+                <select class="@Field" @bind="warehouse">
+                    @foreach (var kode in options.Warehouses)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col gap-1 md:col-span-2">Alamat tujuan
+                <textarea class="@Field" rows="3" @bind="address"></textarea>
+            </label>
+            <label class="flex flex-col gap-1">Posting biaya ke akun
+                <select class="@Field" @bind="account">
+                    <option value="">-- pilih akun --</option>
+                    <option value="@Hpp">Harga Pokok Penjualan</option>
+                    @foreach (var item in choices.Accounts)
+                    {
+                        <option value="@item.Kode">@item.Kode - @item.Nama</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white p-3">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-slate-500">
+                        <th class="w-1/3 py-1">Barang</th>
+                        <th>Qty</th>
+                        <th>Satuan</th>
+                        <th>Catatan item</th>
+                        <th class="text-right">Stok sekarang</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in lines)
+                    {
+                        <tr @key="line" class="border-t border-slate-100 align-middle">
+                            <td class="py-1 pr-2">
+                                <MudAutocomplete T="TransferItemOption" Value="line.Item" ValueChanged="v => ChooseItem(line, v)"
+                                                 SearchFunc="Adjustments.ItemsAsync" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
+                                                 Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
+                                                 MaxItems="30" ResetValueOnEmptyText="true" />
+                            </td>
+                            <td class="pr-2"><input type="number" step="any" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-right" aria-label="Qty"
+                                                    value="@Plain(line.Qty)" @onchange="e => line.Qty = Parse(e)" /></td>
+                            <td class="pr-2">
+                                <select class="@Field" @bind="line.Satuan">
+                                    @foreach (var unit in line.Item?.Units ?? [])
+                                    {
+                                        <option value="@unit">@unit</option>
+                                    }
+                                </select>
+                            </td>
+                            <td class="pr-2"><input class="@Field w-full" aria-label="Catatan item" @bind="line.Catatan" /></td>
+                            <td class="text-right whitespace-nowrap">@(line.Item is null ? "" : Stock(line, warehouse))</td>
+                            <td class="text-right"><button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Remove(line)">×</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <button type="button" class="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" @onclick="() => lines.Add(new())">+ Baris</button>
+        </div>
+
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-2">
+            <label class="flex flex-col gap-1">Catatan
+                <input class="@Field" @bind="remark" />
+            </label>
+            <label class="flex flex-col gap-1">Kirim via
+                <select class="@Field" @bind="courier">
+                    <option value=""></option>
+                    @foreach (var kode in choices.Couriers)
+                    {
+                        <option value="@kode">@kode</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            <a href="penjualan/sampel" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus Sampel @noForm? Stok dikembalikan dan tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Hpp = "HPP";
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    [SupplyParameterFromQuery] private string? No { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/sampel/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Sampel {No}" : "Sampel Baru";
+
+    private TransferOptions? options;
+    private readonly List<SampleLine> lines = [new()];
+    private DateTime date = DateTime.Today;
+    private SampleChoices choices = new([], [], [], [], []);
+    private SampleCustomer? customer;
+    // Desktop menyembunyikan Salesman di form ini; nilai yang sudah tersimpan hanya diteruskan.
+    private string salesman = "";
+    private string courier = "", address = "";
+    private string noForm = "", suggested = "", warehouse = "", account = "", remark = "";
+    private int? versi;
+    private bool saving, confirmDelete;
+    private string? problem, loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Adjustments.OptionsAsync();
+            choices = await Uses.ChoicesAsync();
+            if (Editing)
+            {
+                var (use, error) = await Uses.LoadAsync(No ?? "");
+                if (use is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var draft = use.Draft;
+                versi = use.Versi;
+                (noForm, date, warehouse, account, remark) = (draft.NoForm, draft.TglForm, draft.KodeGudang, draft.KodeAkun ?? Hpp, draft.Catatan);
+                (salesman, courier, address) = (draft.KodeSalesman, draft.KodeJasaKirim, draft.Alamat);
+                customer = choices.Customers.FirstOrDefault(c => c.Kode == draft.KodePelanggan)
+                    ?? new SampleCustomer(draft.KodePelanggan, "", "", "", "");
+                var found = await Adjustments.ItemUnitsAsync(draft.Items.Select(i => i.KodeBarang).Distinct());
+                lines.Clear();
+                foreach (var item in draft.Items)
+                {
+                    lines.Add(new SampleLine
+                    {
+                        Item = found.FirstOrDefault(o => o.Kode == item.KodeBarang), Qty = item.Qty, Satuan = item.Satuan,
+                        Catatan = item.Catatan, Stock = await Adjustments.StockAsync(item.KodeBarang),
+                    });
+                }
+            }
+            else
+            {
+                warehouse = loaded.Warehouse;
+                noForm = suggested = await Uses.NextNumberAsync(date);
+            }
+
+            options = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private static string Plain(decimal value) => value.ToString("0.##", Invariant);
+    private static decimal Parse(ChangeEventArgs e) =>
+        decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
+
+    // Stok fisik dalam satuan terkecil.
+    private static string Stock(SampleLine line, string warehouse) => Plain(line.Stock.FirstOrDefault(s => s.Gudang == warehouse)?.Qty ?? 0);
+
+    private async Task ChangeDate(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), Invariant, out var value)) return;
+        date = value;
+        if (Editing) return;
+        var next = await Uses.NextNumberAsync(date);
+        // Nomor yang diketik sendiri tidak ditimpa.
+        if (noForm == suggested) noForm = next;
+        suggested = next;
+    }
+
+    private Task<IEnumerable<SampleCustomer>> FindCustomers(string? text, CancellationToken cancellationToken) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(text)
+            ? choices.Customers.Take(30)
+            : choices.Customers.Where(c => c.Kode.Contains(text, StringComparison.OrdinalIgnoreCase) || c.Nama.Contains(text, StringComparison.OrdinalIgnoreCase)));
+
+    private void ChooseCustomer(SampleCustomer? chosen)
+    {
+        customer = chosen;
+        address = chosen?.Alamat.Trim() ?? "";
+        if (chosen is null) return;
+        courier = chosen.KodeJasaKirim;
+    }
+
+    private async Task ChooseItem(SampleLine line, TransferItemOption? item)
+    {
+        problem = null;
+        line.Item = item;
+        line.Satuan = item?.Satuan ?? "";
+        line.Catatan = item is null ? "" : choices.MataUang.GetValueOrDefault(item.Kode, "");
+        line.Stock = [];
+        if (item is null) return;
+        if (lines[^1] == line) lines.Add(new());
+        line.Stock = await Adjustments.StockAsync(item.Kode);
+    }
+
+    private void Remove(SampleLine line)
+    {
+        lines.Remove(line);
+        if (lines.Count == 0) lines.Add(new());
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        // Desktop mewajibkan akun kecuali Harga Pokok Penjualan dipilih sendiri.
+        if (account == "")
+        {
+            problem = "Akun Biaya belum diisi.";
+            return;
+        }
+
+        saving = true;
+        var items = lines.Where(l => l.Item is not null).Select(l => new SampleDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Catatan)).ToList();
+        try
+        {
+            problem = await Uses.SaveAsync(new SampleDraft(noForm, date, customer?.Kode ?? "", address, salesman, warehouse, courier, remark, items, account == Hpp ? null : account), versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo("penjualan/sampel");
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftar Sampel sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Uses.DeleteAsync(noForm, versi!.Value);
+        if (problem is null) Nav.NavigateTo("penjualan/sampel");
+    }
+}
