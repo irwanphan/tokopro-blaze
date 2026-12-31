@@ -116,6 +116,18 @@
                         </select>
                     </label>
                 }
+                @if (AvailableConsignments.Any())
+                {
+                    <label class="mb-2 mr-4 inline-flex items-center gap-2 text-sm">Pilih konsinyasi
+                        <select @key="AvailableConsignments.Count()" class="@Field" value="" @onchange="e => Change(() => TakeConsignment(Text(e)))">
+                            <option value="">(pilih konsinyasi)</option>
+                            @foreach (var group in AvailableConsignments)
+                            {
+                                <option value="@group.Key">@group.Key · @group.First().TglForm.ToString("dd/MM/yyyy") · @group.Count() barang</option>
+                            }
+                        </select>
+                    </label>
+                }
                 @if (AvailableOrders.Any())
                 {
                     <label class="mb-2 flex items-center gap-2 text-sm">Ambil dari pesanan
@@ -155,7 +167,7 @@
                                     <MudAutocomplete T="SalesItemOption" Value="line.Item" ValueChanged="v => ChooseItem(line, v)"
                                                      SearchFunc="SearchItems" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
                                                      Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
-                                                     MaxItems="30" ResetValueOnEmptyText="true" Disabled="@(line.Pengiriman is not null)" />
+                                                     MaxItems="30" ResetValueOnEmptyText="true" Disabled="@(line.Pengiriman is not null || line.Konsinyasi is not null)" />
                                     @if (line.Pesanan is not null)
                                     {
                                         <div class="text-xs text-slate-500">dari @line.Pesanan</div>
@@ -164,11 +176,15 @@
                                     {
                                         <div class="text-xs text-slate-500">dari @line.Pengiriman</div>
                                     }
+                                    @if (line.Konsinyasi is not null)
+                                    {
+                                        <div class="text-xs text-slate-500">dari @line.Konsinyasi</div>
+                                    }
                                 </td>
                                 @if (perItem)
                                 {
                                     <td class="pr-2">
-                                        <select class="@Field disabled:bg-slate-100" aria-label="Gudang" value="@(line.Gudang ?? warehouse)" disabled="@(line.Pengiriman is not null)" @onchange="e => Change(() => line.Gudang = Text(e))">
+                                        <select class="@Field disabled:bg-slate-100" aria-label="Gudang" value="@(line.Gudang ?? warehouse)" disabled="@(line.Pengiriman is not null || line.Konsinyasi is not null)" @onchange="e => Change(() => line.Gudang = Text(e))">
                                             @foreach (var kode in Warehouses(line))
                                             {
                                                 <option value="@kode">@kode</option>
@@ -178,7 +194,7 @@
                                 }
                                 <td class="pr-2"><input type="number" min="0" step="any" class="@Number read-only:bg-slate-100" readonly="@(line.Pengiriman is not null)" value="@Plain(line.Qty)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
                                 <td class="pr-2">
-                                    <select class="@Field disabled:bg-slate-100" value="@line.Satuan" disabled="@(line.Pengiriman is not null)" @onchange="e => ChooseUnit(line, Text(e))">
+                                    <select class="@Field disabled:bg-slate-100" value="@line.Satuan" disabled="@(line.Pengiriman is not null || line.Konsinyasi is not null)" @onchange="e => ChooseUnit(line, Text(e))">
                                         @foreach (var unit in line.Item?.Units ?? [])
                                         {
                                             <option value="@unit.Satuan">@unit.Satuan</option>
@@ -204,7 +220,7 @@
                     </tbody>
                 </table>
                 <div class="mt-2 flex flex-wrap items-center gap-4 text-sm">
-                    @if (!FromDelivery)
+                    @if (!FromDelivery && !FromConsignment)
                     {
                         <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="() => lines.Add(new())">+ Baris</button>
                         <label class="flex items-center gap-2">
@@ -305,13 +321,20 @@
     private SalesOptions? options;
     private SalesCustomer? customer;
     private List<SalesOrder> orders = [];
-    private IEnumerable<SalesOrder> AvailableOrders => FromDelivery ? [] : orders.Where(o => lines.All(l => l.Pesanan != o.NoForm));
+    private IEnumerable<SalesOrder> AvailableOrders => FromDelivery || FromConsignment ? [] : orders.Where(o => lines.All(l => l.Pesanan != o.NoForm));
     private List<SalesDelivery> deliveries = [];
     private bool FromDelivery => lines.Any(l => l.Pengiriman is not null);
     // Faktur dari pengiriman tidak dicampur barang lain, dan semuanya harus dari gudang yang sama.
-    private IEnumerable<SalesDelivery> AvailableDeliveries => lines.Any(l => l.Item is not null && l.Pengiriman is null)
+    private IEnumerable<SalesDelivery> AvailableDeliveries => FromConsignment || lines.Any(l => l.Item is not null && l.Pengiriman is null)
         ? []
         : deliveries.Where(d => lines.All(l => l.Pengiriman != d.NoForm) && (perItem || !FromDelivery || d.Gudang == warehouse));
+    private SalesConsignments consignments = new([], []);
+    private bool FromConsignment => lines.Any(l => l.Konsinyasi is not null);
+    // Faktur dari konsinyasi tidak dicampur barang lain.
+    private IEnumerable<IGrouping<string, TokoProBlaze.Blazor.Features.Inventori.Models.ConsignmentOutstanding>> AvailableConsignments =>
+        lines.Any(l => l.Item is not null && l.Konsinyasi is null)
+            ? []
+            : consignments.Lines.Where(c => lines.All(l => l.Konsinyasi != c.NoForm)).GroupBy(c => c.NoForm);
     private readonly List<SalesLine> lines = [new()];
     private DateTime date = DateTime.Today;
     private string noForm = "", suggested = "", warehouse = "", salesman = "", courier = "", term = "", tax = "", remark = "", password = "";
@@ -391,9 +414,11 @@
             PesananItem = i.PesananItem,
             Pengiriman = i.Pengiriman,
             PengirimanItem = i.PengirimanItem,
+            Konsinyasi = i.Konsinyasi,
+            KonsinyasiItem = i.KonsinyasiItem,
             Gudang = i.KodeGudang,
         }));
-        if (!FromDelivery) lines.Add(new());
+        if (!FromDelivery && !FromConsignment) lines.Add(new());
         options = loaded;
         await LoadOrders();
         await Recalculate();
@@ -443,6 +468,7 @@
         lines.Add(new());
         orders = [];
         deliveries = [];
+        consignments = new([], []);
         await Recalculate();
         await LoadOrders();
     }
@@ -455,7 +481,8 @@
         {
             var loaded = await Sales.OpenOrdersAsync(current.Kode, current.KodeHarga);
             var sent = await Sales.OpenDeliveriesAsync(current.Kode, current.KodeHarga, Editing ? noForm : "");
-            if (customer == current) (orders, deliveries) = (loaded, sent);
+            var consigned = await Sales.OpenConsignmentsAsync(current.Kode, current.KodeHarga, Editing ? noForm : "");
+            if (customer == current) (orders, deliveries, consignments) = (loaded, sent, consigned);
         }
         catch (HttpRequestException ex)
         {
@@ -530,6 +557,35 @@
         }));
     }
 
+    // Harga, diskon, dan pajak mengikuti konsinyasi; qty bisa dikurangi atau barisnya dihapus.
+    private void TakeConsignment(string number)
+    {
+        var chosen = consignments.Lines.Where(c => c.NoForm == number).ToList();
+        if (chosen.Count == 0) return;
+        if (!FromConsignment)
+        {
+            tax = chosen[0].KodePajak ?? "";
+            if (!perItem) warehouse = chosen[0].Gudang;
+            promo = false;
+            later = false;
+        }
+
+        lines.RemoveAll(l => l.Item is null);
+        lines.AddRange(chosen.Select(c => new SalesLine
+        {
+            Item = consignments.Items.FirstOrDefault(i => i.Kode == c.KodeBarang),
+            Qty = c.Sisa,
+            Satuan = c.Satuan,
+            Harga = c.Harga,
+            Diskon = c.Diskon,
+            DiskonRp = c.DiskonRp,
+            Pajak = c.Pajak,
+            Konsinyasi = c.NoForm,
+            KonsinyasiItem = c.NoItem,
+            Gudang = c.Gudang,
+        }));
+    }
+
     private Task ChooseItem(SalesLine line, SalesItemOption? item) => Change(() =>
     {
         if (item?.Kode != line.Item?.Kode) line.Pesanan = null;
@@ -564,8 +620,9 @@
         lines.Where(l => l.Item is not null)
             .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak,
                 l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem,
-                l.Pengiriman, l.Pengiriman is null ? 0 : l.PengirimanItem, perItem ? l.Gudang ?? warehouse : null))
-            .ToList(), promo, KirimNanti: later && !FromDelivery);
+                l.Pengiriman, l.Pengiriman is null ? 0 : l.PengirimanItem, perItem ? l.Gudang ?? warehouse : null,
+                l.Konsinyasi, l.Konsinyasi is null ? 0 : l.KonsinyasiItem))
+            .ToList(), promo, KirimNanti: later && !FromDelivery && !FromConsignment);
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
     private async Task Recalculate()
