@@ -95,6 +95,10 @@
                             <th>Satuan</th>
                             <th class="text-right">Harga</th>
                             <th class="pl-3 text-right">Qty retur</th>
+                            @if (ShowAmount)
+                            {
+                                <th class="pl-3 text-right">Diskon Jumlah</th>
+                            }
                             <th class="text-right">Jumlah</th>
                         </tr>
                     </thead>
@@ -121,6 +125,14 @@
                                            value="@(row.Qty == 0 ? "" : row.Qty.ToString("0.########", Invariant))" disabled="@locked"
                                            @onchange="e => Change(() => row.Qty = Amount(e))" />
                                 </td>
+                                @if (ShowAmount)
+                                {
+                                    <td class="pl-3 text-right">
+                                        <input type="number" min="0" step="any" aria-label="Diskon Jumlah @line.NamaBarang" class="@Field w-28 text-right"
+                                               value="@(row.DiskonJumlah == 0 ? "" : row.DiskonJumlah.ToString("0.##", Invariant))" disabled="@locked"
+                                               @onchange="e => Change(() => row.DiskonJumlah = Amount(e))" />
+                                    </td>
+                                }
                                 <td class="text-right tabular-nums">@Money(row.Qty * (line.HargaSatuan - line.DiskonRp))</td>
                             </tr>
                         }
@@ -177,6 +189,8 @@
     {
         public ReturnableLine Line { get; } = line;
         public decimal Qty { get; set; }
+        // Disalin utuh dari faktur seperti TokoPro lama.
+        public decimal DiskonJumlah { get; set; } = line.DiskonJumlah;
     }
 
     [SupplyParameterFromQuery] private string? No { get; set; }
@@ -195,13 +209,15 @@
     private string? problem, loadError, saved;
     private int version;
 
+    private bool ShowAmount => rows?.Any(r => r.Line.DiskonJumlah != 0 || r.DiskonJumlah != 0) == true;
+
     private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
     private static string Money(decimal value) => value.ToString("#,##0.##", Indonesian);
     private static decimal Amount(ChangeEventArgs e) =>
         decimal.TryParse(Text(e), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
 
     private PurchaseReturnDraft Draft() => new(noForm, date, supplier, invoice, warehouse, discount, remark,
-        rows?.Where(r => r.Qty != 0).Select(r => new PurchaseReturnItem(r.Line.NoItem, r.Qty)).ToList() ?? []);
+        rows?.Where(r => r.Qty != 0).Select(r => new PurchaseReturnItem(r.Line.NoItem, r.Qty, r.DiskonJumlah)).ToList() ?? []);
 
     protected override async Task OnInitializedAsync()
     {
@@ -239,7 +255,8 @@
         if (loaded.Warehouses.All(w => w.Kode != draft.KodeGudang)) loaded.Warehouses.Add(new(draft.KodeGudang, draft.KodeGudang));
         (date, supplier, invoice, warehouse, discount, remark) = (draft.TglForm, draft.KodePemasok, draft.NoFaktur, draft.KodeGudang, draft.Diskon, draft.Catatan);
         var typed = draft.Items.ToDictionary(i => i.NoItem, i => i.Qty);
-        rows = stored.Detail.Lines.Select(l => new Row(l) { Qty = typed.GetValueOrDefault(l.NoItem) }).ToList();
+        var amounts = draft.Items.ToDictionary(i => i.NoItem, i => i.DiskonJumlah ?? 0);
+        rows = stored.Detail.Lines.Select(l => new Row(l) { Qty = typed.GetValueOrDefault(l.NoItem), DiskonJumlah = amounts.TryGetValue(l.NoItem, out var amount) ? amount : l.DiskonJumlah }).ToList();
         versi = stored.Versi;
         options = loaded;
         await Recalculate();
