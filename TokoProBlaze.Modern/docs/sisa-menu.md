@@ -5,7 +5,6 @@ Dipetakan 30/12/2026 dari menu web, `zMENU.Designer.vb` (lebih tua dari build de
 ## A. Dipakai sehari-hari atau jaring pengaman
 | Kelompok | Menu |
 |---|---|
-| Penjualan | Promo Penjualan |
 | Laporan | Aset Tetap, Laba Rugi Periodik, Neraca Lajur, Rekapan |
 | Posting & perbaikan | Invalid Posting (query memakai tabel `tbhpp` yang tidak ada di database ini) |
 | Pajak | Kurs Pajak, Bayar Pajak |
