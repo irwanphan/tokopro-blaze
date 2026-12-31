@@ -1,0 +1,191 @@
+@page "/penjualan/detail-tagihan"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject SalesDetailApiClient Details
+@using TokoProBlaze.Blazor.Features.Penjualan.Models
+@using TokoProBlaze.Blazor.Features.Penjualan.Services
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Detail Penagihan Faktur</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Detail Penagihan Faktur</h1>
+            <p class="text-sm text-slate-600">Satu baris per nota yang ditagih. Untuk total per kelompok: tombol Kolom, lalu ikon garis tiga di kolomnya.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+            <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    <MudDataGrid @ref="grid" T="CollectionLineRow" Items="rows" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="false"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 24rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@rows.Count baris. Ditagih @rows.Sum(r => r.Ditagih).ToString("N0", Id)</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.NoForm" Title="No. Form" Hidden='layout.IsHidden("NoForm")' HiddenChanged='v => layout.SetHidden("NoForm", v)'
+                            Grouping='layout.IsGrouped("NoForm")' GroupingChanged='v => layout.SetGrouped("NoForm", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.TglForm" Title="Tanggal" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglForm")' HiddenChanged='v => layout.SetHidden("TglForm", v)'
+                            Grouping='layout.IsGrouped("TglForm")' GroupingChanged='v => layout.SetGrouped("TglForm", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Status" Title="Status" Hidden='layout.IsHidden("Status")' HiddenChanged='v => layout.SetHidden("Status", v)'
+                            Grouping='layout.IsGrouped("Status")' GroupingChanged='v => layout.SetGrouped("Status", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NamaKolektor" Title="Kolektor" Hidden='layout.IsHidden("NamaKolektor")' HiddenChanged='v => layout.SetHidden("NamaKolektor", v)'
+                            Grouping='layout.IsGrouped("NamaKolektor")' GroupingChanged='v => layout.SetGrouped("NamaKolektor", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NamaSalesman" Title="Salesman" Hidden='layout.IsHidden("NamaSalesman", true)' HiddenChanged='v => layout.SetHidden("NamaSalesman", v)'
+                            Grouping='layout.IsGrouped("NamaSalesman")' GroupingChanged='v => layout.SetGrouped("NamaSalesman", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Tipe" Title="Tipe" Hidden='layout.IsHidden("Tipe")' HiddenChanged='v => layout.SetHidden("Tipe", v)'
+                            Grouping='layout.IsGrouped("Tipe")' GroupingChanged='v => layout.SetGrouped("Tipe", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NoTertagih" Title="No. Tertagih" Hidden='layout.IsHidden("NoTertagih")' HiddenChanged='v => layout.SetHidden("NoTertagih", v)'
+                            Grouping='layout.IsGrouped("NoTertagih")' GroupingChanged='v => layout.SetGrouped("NoTertagih", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.KodePelanggan" Title="Kode Pelanggan" Hidden='layout.IsHidden("KodePelanggan", true)' HiddenChanged='v => layout.SetHidden("KodePelanggan", v)'
+                            Grouping='layout.IsGrouped("KodePelanggan")' GroupingChanged='v => layout.SetGrouped("KodePelanggan", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NamaPelanggan" Title="Pelanggan" Hidden='layout.IsHidden("NamaPelanggan")' HiddenChanged='v => layout.SetHidden("NamaPelanggan", v)'
+                            Grouping='layout.IsGrouped("NamaPelanggan")' GroupingChanged='v => layout.SetGrouped("NamaPelanggan", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.NilaiNota" Title="Nilai Nota" Format="N0" Culture="Id" AggregateDefinition="sumNilaiNota" Hidden='layout.IsHidden("NilaiNota")' HiddenChanged='v => layout.SetHidden("NilaiNota", v)'
+                            Grouping='layout.IsGrouped("NilaiNota")' GroupingChanged='v => layout.SetGrouped("NilaiNota", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Ditagih" Title="Ditagih" Format="N0" Culture="Id" AggregateDefinition="sumDitagih" Hidden='layout.IsHidden("Ditagih")' HiddenChanged='v => layout.SetHidden("Ditagih", v)'
+                            Grouping='layout.IsGrouped("Ditagih")' GroupingChanged='v => layout.SetGrouped("Ditagih", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Terlunasi" Title="Terlunasi" Format="N0" Culture="Id" AggregateDefinition="sumTerlunasi" Hidden='layout.IsHidden("Terlunasi", true)' HiddenChanged='v => layout.SetHidden("Terlunasi", v)'
+                            Grouping='layout.IsGrouped("Terlunasi")' GroupingChanged='v => layout.SetGrouped("Terlunasi", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Catatan" Title="Catatan" Hidden='layout.IsHidden("Catatan", true)' HiddenChanged='v => layout.SetHidden("Catatan", v)'
+                            Grouping='layout.IsGrouped("Catatan")' GroupingChanged='v => layout.SetGrouped("Catatan", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="CollectionLineRow" PageSizeOptions="new[] { 100, 500, 1000 }" />
+        </PagerContent>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string GridName = "detail-tagihan-jual";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private MudDataGrid<CollectionLineRow>? grid;
+    private List<CollectionLineRow> rows = [];
+    private DateTime? from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? to = DateTime.Today;
+    private bool loading;
+    private string? error, notice;
+    private GridLayoutState layout = new();
+    private string userId = "";
+    private AggregateDefinition<CollectionLineRow> sumNilaiNota => Sum(r => r.NilaiNota);
+    private AggregateDefinition<CollectionLineRow> sumDitagih => Sum(r => r.Ditagih);
+    private AggregateDefinition<CollectionLineRow> sumTerlunasi => Sum(r => r.Terlunasi);
+
+    private AggregateDefinition<CollectionLineRow> Sum(Func<CollectionLineRow, decimal> value) => new()
+    {
+        Type = AggregateType.Custom,
+        CustomAggregate = shown => { var items = GridTotals.AllRows(grid, shown); return $"Σ {items.Sum(value).ToString("#,##0.##", Id)}"; },
+    };
+
+    // Grup yang tertutup sudah menunjukkan totalnya, jadi bisa dibaca sebagai rekap.
+    private RenderFragment GroupRow(GroupDefinition<CollectionLineRow> group) => builder =>
+    {
+        var items = group.Grouping.ToList();
+        var key = group.Grouping.Key switch
+        {
+            DateTime date => date.ToString("dd/MM/yyyy"),
+            decimal number => number.ToString("#,##0.##", Id),
+            var other => other?.ToString() is { Length: > 0 } text ? text : "(kosong)",
+        };
+        builder.AddContent(0, $"{group.Title}: {key} — {items.Count} baris, Ditagih {items.Sum(i => i.Ditagih).ToString("N0", Id)}");
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            (rows, error) = await Details.ListAsync<CollectionLineRow>("penagihan", from ?? DateTime.Today, to ?? DateTime.Today);
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
