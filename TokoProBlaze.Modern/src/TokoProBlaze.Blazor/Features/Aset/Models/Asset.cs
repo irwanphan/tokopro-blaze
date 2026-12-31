@@ -25,6 +25,10 @@ public sealed record OpeningAssetDraft(
 /// <param name="Terkunci">Alasan baris tidak bisa diubah atau dihapus.</param>
 public sealed record OpeningAsset(OpeningAssetDraft Draft, decimal Penyusutan, string Terkunci);
 public sealed record OpeningAssetList(DateTime AwalPeriode, List<OpeningAsset> Rows, List<CashAccount> Akun, List<CashAccount> Pemasok);
+public sealed record AssetCardRow(
+    DateTime TglForm, string NoForm, string TipeForm, string Keterangan, string KodeBarang, string NamaBarang, decimal? Qty, string Satuan,
+    decimal? HargaSatuan, string Diskon, string DiskonRp, bool Pajak, decimal? JumlahHarga, string KodeProyek);
+
 public sealed record AssetRow(
     string Kode, string Nama, string Jenis, string Merk, string Tipe, string SN, string Operator, string Kelompok,
     decimal NilaiBuku, string AkunAset, string AkunAkumulasi, string AkunBiaya, string Catatan, bool AsetAwal,
