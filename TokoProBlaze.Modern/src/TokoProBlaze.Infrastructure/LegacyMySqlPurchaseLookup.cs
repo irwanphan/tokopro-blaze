@@ -9,7 +9,7 @@ public sealed record PurchaseItemOption(string Kode, string Nama, bool Pajak, st
 public sealed record PurchaseOptions(
     List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse);
 
-public sealed record PurchaseOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, decimal DiskonRp, bool Pajak, DateTime? TglExpired = null);
+public sealed record PurchaseOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, decimal DiskonRp, bool Pajak, DateTime? TglExpired = null, string Gudang = "");
 public sealed record PurchaseOrder(
     string NoForm, DateTime TglForm, string KodeGudang, string? KodePajak, decimal Diskon,
     List<PurchaseOrderLine> Lines, List<PurchaseItemOption> Items);
@@ -90,7 +90,7 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
         var rows = await QueryAsync(
             """
             SELECT t.NoForm, t.TglForm, t.KodeGudang, t.KodePajak,
-              i.NoItem, i.KodeBarang, i.Qty, i.Satuan, i.HargaSatuan, i.DiskonRp, i.bPajak, i.TglExpired
+              i.NoItem, i.KodeBarang, i.Qty, i.Satuan, i.HargaSatuan, i.DiskonRp, i.bPajak, i.TglExpired, i.KodeGudang
             FROM tbterimabarang t JOIN tbterimabarang_item i ON i.NoForm=t.NoForm
             WHERE t.KodePemasok=@pemasok AND IFNULL(t.TipePilih,'')<>'FB' AND t.bInclusive<>'1' AND IFNULL(t.TotalDiskon2,0)=0
               AND IFNULL(i.FB_Terproses,'')='' AND (IFNULL(i.FB_Pemroses,'')='' OR i.FB_Pemroses=@faktur) AND IFNULL(i.QtyReturK,0)=0
@@ -98,7 +98,7 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
             ORDER BY t.TglForm DESC, t.NoForm DESC, i.NoItem
             """,
             r => (NoForm: Text(r, 0), Date: r.GetDateTime(1), Warehouse: Text(r, 2), Tax: Optional(r, 3),
-                Line: new PurchaseOrderLine((int)Number(r, 4), Text(r, 5), Number(r, 6), Text(r, 7), Number(r, 8), Number(r, 9), Flag(r, 10), LegacyMySqlExpiry.FromDb(r.GetValue(11)))),
+                Line: new PurchaseOrderLine((int)Number(r, 4), Text(r, 5), Number(r, 6), Text(r, 7), Number(r, 8), Number(r, 9), Flag(r, 10), LegacyMySqlExpiry.FromDb(r.GetValue(11)), Text(r, 12))),
             cancellationToken, ("pemasok", supplier), ("faktur", noForm));
 
         var receipts = new List<PurchaseOrder>();
