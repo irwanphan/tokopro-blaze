@@ -14,6 +14,8 @@ public sealed record ProfitLoss(List<ProfitRow> Rows);
 public sealed record PeriodicRow(string KodeLR, string NamaLR, string Label, string LabelUrut, string Kode, string Nama, bool Hpp,
     decimal JumlahHpp, decimal Jumlah, decimal JumlahHidden, decimal JumlahTot);
 public sealed record PeriodicProfit(List<PeriodicRow> Rows);
+public sealed record RecapRow(string Kelompok, string Nama, List<int> Jumlah, List<decimal> Total);
+public sealed record Recap(List<string> MataUang, List<RecapRow> Rows);
 public sealed record WorksheetRow(string Kode, string Nama, bool Induk, decimal[] Nilai);
 public sealed record Worksheet(List<WorksheetRow> Rows, decimal[] Total, decimal Laba);
 
