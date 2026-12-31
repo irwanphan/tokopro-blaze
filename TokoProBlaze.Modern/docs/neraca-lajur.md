@@ -13,4 +13,7 @@ Laporan desktop Akuntansi > Neraca Lajur. Web: `/akuntansi/neraca-lajur`.
 
 Di `dbnjalocal_lama`, hasil query asli dan yang dipercepat identik untuk Desember 2026, tahun 2026, dan Juni 2025.
 Saldo awal, mutasi, neraca saldo, dan neraca seimbang debet-kredit; laba sama dengan Laba Rugi.
-Belum dibandingkan dengan tampilan desktop.
+
+
+Dibandingkan dengan desktop (build 2026.12.06r06) untuk Desember 2026 di `dbnjalocal_lama`: 39 baris akun dan semua
+baris bawah sama. Nilai yang terpotong di kolom desktop hanya bisa dicocokkan sebagian.
