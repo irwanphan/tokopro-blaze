@@ -5,7 +5,7 @@ using MySqlConnector;
 
 namespace TokoProBlaze.Infrastructure;
 
-public sealed record SalesOrderTotals(decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah);
+public sealed record SalesOrderTotals(decimal SubTotal, decimal Diskon, decimal Dpp, decimal Pajak, decimal Total, List<decimal> Jumlah, List<decimal>? Potongan = null);
 public sealed record StoredSalesOrder(SalesDraft Draft, string Versi);
 public sealed record SalesOrderRow(string NoForm, DateTime TglForm, string Pelanggan, string Salesman, string NoPO, decimal Total, string Status, string Catatan);
 
@@ -45,12 +45,12 @@ public sealed class LegacyMySqlSalesOrderWriter(string connectionString)
     {
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
-        var items = await work.Rows("SELECT KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak FROM tbpesanjual_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var items = await work.Rows("SELECT KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak, DiskonRp2 FROM tbpesanjual_item WHERE NoForm=@noForm ORDER BY NoItem");
         var draft = new SalesDraft(
             noForm, Date(header["TglForm"]), Text(header["KodePelanggan"]), Text(header["KodeSalesman"]), "",
             Optional(header["KodeSB"]), Optional(header["KodePajak"]), Optional(header["KodeJasaKirim"]), Number(header["TotalDiskon2"]), Text(header["Catatan"]),
             items.Select(i => new SalesDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
-                Text(i["Diskon"]), Number(i["DiskonRp"]), Flag(i["bPajak"]))).ToList(),
+                Text(i["Diskon"]), Number(i["DiskonRp"]), Flag(i["bPajak"]), DiskonJumlah: Number(i["DiskonRp2"]))).ToList(),
             false, Text(header["NoPO"]));
         return new StoredSalesOrder(draft, versi);
     }
@@ -120,12 +120,12 @@ public sealed class LegacyMySqlSalesOrderWriter(string connectionString)
         var company = await LegacyMySqlSalesWriter.ReadCompanyAsync(work);
         Require(Text(header["KodeMU"]) == Text(company["KodeMU"]) && !Flag(header["bInclusive"]) && Text(header["Diskon2"]) == ""
             && Text(header["NoPrefix"]) == "" && await work.Row("""
-                SELECT NoItem FROM tbpesanjual_item WHERE NoForm=@noForm AND (KodePaket IS NOT NULL OR IFNULL(DiskonRp2,0)<>0
+                SELECT NoItem FROM tbpesanjual_item WHERE NoForm=@noForm AND (KodePaket IS NOT NULL
                   OR IFNULL(CatatanItem,'')<>'' OR IFNULL(bClosedByUser,'0')='1' OR IFNULL(QtyTerprosesK,0)<>0 OR IFNULL(KodeInput,KodeBarang)<>KodeBarang) LIMIT 1
                 """) is null,
             "Pesanan ini memakai fitur yang belum didukung; ubah atau hapus lewat TokoPro lama.");
 
-        var content = await work.Rows("SELECT NoItem, KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak FROM tbpesanjual_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var content = await work.Rows("SELECT NoItem, KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak, DiskonRp2 FROM tbpesanjual_item WHERE NoForm=@noForm ORDER BY NoItem");
         content.Insert(0, header);
         var text = string.Join("\n", content.Select(row => string.Join("|", row.Values.Select(Text))));
         return (header, Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(text))));
@@ -200,8 +200,10 @@ public sealed class LegacyMySqlSalesOrderWriter(string connectionString)
             var unit = Array.FindIndex(units, u => u != "" && u.Equals(item.Satuan, StringComparison.OrdinalIgnoreCase));
             Require(unit >= 0, $"Satuan salah untuk '{name}'.");
             decimal[] factors = [Number(row["QtyBagi1"]), Number(row["QtyBagi2"]), Number(row["QtyBagi3"]), 1];
-            var discount = item.Diskon.Trim() != "" ? DiscountAmount(item.HargaSatuan, item.Diskon) : item.DiskonRp;
+            var discount = item.Diskon.Trim() != "" ? LegacyMySqlSalesWriter.DiscountAmount(item.HargaSatuan, item.Diskon.Replace('.', ',')) : item.DiskonRp;
+            if (discount == 0) discount = item.DiskonRp;
             Require(discount <= item.HargaSatuan, "Diskon melebihi harga.");
+            Require(item.DiskonJumlah >= 0 && item.DiskonJumlah <= item.Qty * (item.HargaSatuan - discount), $"Diskon jumlah '{name}' melebihi jumlah barisnya.");
             var taxed = draft.KodePajak is not null && (item.Pajak ?? Flag(row["bPajakJual"]));
             lines.Add(new Line(item, name, type == "BRG", taxed, item.Qty * (factors[unit] == 0 ? 1 : factors[unit]), discount, item.Qty * (item.HargaSatuan - discount)));
         }
@@ -225,13 +227,13 @@ public sealed class LegacyMySqlSalesOrderWriter(string connectionString)
             }
         }
 
-        var subTotal = lines.Sum(l => l.Gross);
+        var subTotal = lines.Sum(l => l.Gross - l.Draft.DiskonJumlah);
         Require(draft.Diskon <= subTotal, "Total Nett tidak boleh minus.");
         var afterDiscount = subTotal - draft.Diskon;
         var anyTaxed = lines[0].Taxed;
         var dpp = draft.KodePajak is null ? 0 : anyTaxed ? Math.Round(afterDiscount * factor) : Math.Round(afterDiscount);
         var taxTotal = anyTaxed ? Money(afterDiscount * percent * factor / 100) : 0;
-        var totals = new SalesOrderTotals(subTotal, draft.Diskon, dpp, taxTotal, afterDiscount + taxTotal, lines.Select(l => l.Gross).ToList());
+        var totals = new SalesOrderTotals(subTotal, draft.Diskon, dpp, taxTotal, afterDiscount + taxTotal, lines.Select(l => l.Gross).ToList(), lines.Select(l => l.DiskonRp).ToList());
         if (!save) return totals;
 
         var phone = Text(customer["Telp"]) + Text(customer["NoHP"]) == "" ? "" : Text(customer["Telp"]) + " / " + Text(customer["NoHP"]);
@@ -258,20 +260,21 @@ public sealed class LegacyMySqlSalesOrderWriter(string connectionString)
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var cost = subTotal == 0 ? line.Gross : line.Gross - line.Gross * (draft.Diskon / subTotal);
+            var gross = line.Gross - line.Draft.DiskonJumlah;
+            var cost = subTotal == 0 ? gross : gross - gross * (draft.Diskon / subTotal);
             var net = Money(line.Taxed ? cost * (100 + percent * factor) / 100 : cost);
             await work.Run("""
                 INSERT INTO tbpesanjual_item (NoForm, NoItem, KodeBarang, KodeInput, NamaBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak,
                   JumlahHarga, DiskonRp2, JumlahHargaNET, NETDiskonItem, NETDiskonFaktur, bClosed, bClosedByUser, QtyK, HargaSatuanK,
                   QtyTerprosesK, CatatanItem, KodePaket, KodeAset)
                 VALUES (@noForm, @no, @barang, @barang, @nama, @qty, @satuan, @harga, @diskon, @diskonRp, @kena,
-                  @jumlah, 0, @net, 0, 0, '0', '0', @qtyK, @hargaK, 0, '', NULL, NULL)
+                  @jumlah, @diskonJumlah, @net, 0, 0, '0', '0', @qtyK, @hargaK, 0, '', NULL, NULL)
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["barang"] = line.Draft.KodeBarang, ["nama"] = line.Name, ["qty"] = line.Draft.Qty,
                     ["satuan"] = line.Draft.Satuan, ["harga"] = line.Draft.HargaSatuan, ["diskon"] = line.Draft.Diskon.Trim().Replace('.', ','),
-                    ["diskonRp"] = line.DiskonRp, ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net,
+                    ["diskonRp"] = line.DiskonRp, ["diskonJumlah"] = line.Draft.DiskonJumlah, ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net,
                     ["qtyK"] = line.QtyK, ["hargaK"] = Money(net / line.QtyK),
                 });
         }
@@ -319,20 +322,6 @@ public sealed class LegacyMySqlSalesOrderWriter(string connectionString)
             VALUES (@user, @komputer, 'Pesanan Penjualan', CONCAT(@noForm,' [',DATE_FORMAT(@tanggal,'%Y-%m-%d'),']'), @tipe, CURDATE(), CURTIME(), @awal, @akhir)
             """,
             new() { ["user"] = userId, ["komputer"] = workstation, ["noForm"] = work.Parameters["noForm"], ["tanggal"] = date, ["tipe"] = type, ["awal"] = before, ["akhir"] = after });
-
-    /// <summary>Potongan per satuan dari diskon bertingkat, mis. "20" atau "20+5".</summary>
-    private static decimal DiscountAmount(decimal price, string discount)
-    {
-        var net = price;
-        foreach (var part in discount.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            Require(decimal.TryParse(part.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent) && percent <= 100,
-                $"Diskon '{discount}' salah. Isi persen, mis. 20 atau 20+5.");
-            net = net * (100 - percent) / 100;
-        }
-
-        return Money(price - net);
-    }
 
     private static string Day(DateTime date) => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     private static string Text(object value) => value is DBNull ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
