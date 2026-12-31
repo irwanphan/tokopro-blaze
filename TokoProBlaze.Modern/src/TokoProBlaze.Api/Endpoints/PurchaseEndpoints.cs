@@ -45,6 +45,12 @@ public static class PurchaseEndpoints
             Results.Ok(await lookup.OpenOrdersAsync(supplier, cancellationToken)));
         input.MapGet("/receipts", async (string supplier, string? no, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
             Results.Ok(await lookup.OpenReceiptsAsync(supplier, no ?? "", cancellationToken)));
+        input.MapGet("/consignments", async (string supplier, string? no, LegacyMySqlPurchaseLookup lookup, LegacyMySqlConsignmentReturnWriter consignments, CancellationToken cancellationToken) =>
+        {
+            var lines = await consignments.OutstandingAsync(true, supplier, no ?? "", cancellationToken);
+            var items = lines.Count == 0 ? [] : await lookup.ItemsByCodeAsync(lines.Select(l => l.KodeBarang).Distinct(), cancellationToken);
+            return Results.Ok(new { Lines = lines, Items = items });
+        });
         input.MapGet("/invoice", (string no, LegacyMySqlPurchaseWriter writer, LegacyMySqlPurchaseLookup lookup, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
