@@ -56,7 +56,7 @@ menyimpan ulang dalam satu transaksi. Versi di `tbversiform` naik; hapus membuat
 Ditolak:
 
 - Faktur sudah dipakai kirim barang, penagihan, retur, pelunasan, credit note, atau lebih bayar.
-- Faktur memakai fitur di luar layar ini (paket, bayar langsung, diskon persen, dll.), supaya isinya tidak hilang.
+- Faktur memakai fitur di luar layar ini (paket, bayar langsung, dll.), supaya isinya tidak hilang.
 - Baris bonus yang tersimpan berbeda dengan hitungan promo (mis. diketik manual di TokoPro lama): tidak bisa diubah.
 - User tanpa hak ubah/hapus `FJ`, atau faktur sudah dicetak dan user tidak punya `LL_UBAHCETAK`.
 - Periode sudah tutup buku, atau faktur sudah diubah user lain.
@@ -148,3 +148,17 @@ semua tabel sama persis, kecuali jam di log. Penghapusannya juga ditiru dan sama
 - Persetujuan limit piutang dengan password (database contoh memakai mode tolak).
 - Ubah faktur berpromo dibandingkan dengan TokoPro lama, dan promo pada faktur yang diambil dari pesanan.
 - Bonus tanpa gabung, bonus satuan besar, dan bonus pada faktur tanpa pajak.
+
+## Diskon per baris
+
+Kolom mengikuti Preferensi (`bJual_` / `bBeli_PakaiDiskon`, `...Rp`, `...Rp2`, `...Faktur`); kolom yang dimatikan tetap tampil kalau barisnya sudah berisi nilai.
+
+| Kolom | Arti | Disimpan di |
+|---|---|---|
+| Diskon % | persen, boleh bertingkat (`20+5`) | `Diskon`, hasilnya di `DiskonRp` |
+| Diskon Harga | rupiah per satuan; terisi sendiri kalau Diskon % diisi | `DiskonRp` |
+| Diskon Jumlah | rupiah per baris | `DiskonRp2` |
+
+`JumlahHarga` = Qty x (Harga - Diskon Harga). Diskon Jumlah dipotong sesudahnya: sub total, pembagian diskon faktur, pajak, dan harga beli memakai nilai sesudah potongan.
+
+Diuji 31/12/2026 terhadap FJ/26/12/000104 dan FB/26/12/000104 buatan TokoPro lama: angka header dan baris sama (`HPPK` / `AvgHargaBeliK` beda di desimal ke-12). Belum diuji: satuan selain PCS. Diskon Jumlah belum bisa dipakai bersama promo, dan belum ada di pesanan, terima/kirim barang, dan retur.
