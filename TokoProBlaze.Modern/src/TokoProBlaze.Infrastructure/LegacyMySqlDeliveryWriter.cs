@@ -505,7 +505,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
         {
             var row = await work.Row("""
                 SELECT i.KodeBarang, i.HargaSatuan, IFNULL(i.DiskonRp,0) DiskonRp, IFNULL(i.Diskon,'') Diskon, IFNULL(i.DiscPromo,'') DiscPromo,
-                  i.Satuan, i.Qty, i.QtyK, i.bPajak, f.KodePelanggan, f.KodeGudang, f.TglForm, f.KodePajak, f.TipeKirim, f.bInclusive,
+                  i.Satuan, i.Qty, i.QtyK, i.bPajak, f.KodePelanggan, i.KodeGudang, f.TglForm, f.KodePajak, f.TipeKirim, f.bInclusive,
                   f.Diskon2, f.TotalDiskon2, f.KodeSalesman, f.KodeJasaKirim, f.KodeSB, f.AlamatTujuan, b.Nama, b.KodeTipeBarang, b.bSerialNumber,
                   i.QtyK-i.QtyTerkirimK+(SELECT IFNULL(SUM(t.QtyK),0) FROM tbkirimbarang_item t
                     WHERE t.NoForm=@noForm AND t.FJ_Terproses=i.NoForm AND t.FJ_NoItem=i.NoItem) SisaK
@@ -518,7 +518,7 @@ public sealed class LegacyMySqlDeliveryWriter(string connectionString)
             Require(Text(row["KodePelanggan"]) == draft.KodePelanggan, $"Faktur '{item.Faktur}' milik pelanggan lain.");
             Require(Text(row["TipeKirim"]) == "L" && !Flag(row["bInclusive"]) && Text(row["Diskon2"]) == "" && Number(row["TotalDiskon2"]) == 0,
                 $"Faktur '{item.Faktur}' tidak bisa dikirim dari layar ini.");
-            Require(Text(row["KodeGudang"]) == draft.KodeGudang, $"Gudang tidak sama dengan faktur '{item.Faktur}'.");
+            Require(Text(row["KodeGudang"]) == draft.KodeGudang, $"Barang dari faktur '{item.Faktur}' ada di {Text(row["KodeGudang"])}; kirim dari gudang itu.");
             Require(Date(row["TglForm"]) <= draft.TglForm.Date, $"Tanggal pengiriman sebelum tanggal faktur '{item.Faktur}'.");
             Require(type is "BRG" or "NON" or "JAS", $"Tipe barang '{type}' belum didukung.");
             Require(!Flag(row["bSerialNumber"]), $"'{name}' memakai nomor seri; belum didukung.");
