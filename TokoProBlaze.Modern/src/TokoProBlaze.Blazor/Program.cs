@@ -48,6 +48,7 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjuala
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjualan.Services.SalesDetailApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.PostingCheckApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.LogApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.PeriodApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.BackupApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.TransferApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AdjustmentApiClient(http));
@@ -134,7 +135,16 @@ app.Run();
 static void AddApiClient<T>(IServiceCollection services, Func<HttpClient, T> create) where T : class =>
     services.AddTransient(serviceProvider =>
     {
-        var http = serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient("api");
+        var handler = new TokoProBlaze.Blazor.Features.Pengaturan.Services.PeriodConfirmHandler(serviceProvider.GetRequiredService<Microsoft.JSInterop.IJSRuntime>())
+        {
+            InnerHandler = serviceProvider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler("api"),
+        };
+        // Handler dalam milik factory, jadi tidak ikut dibuang. Batas waktu mencakup lamanya dialog terbuka.
+        var http = new HttpClient(handler, disposeHandler: false)
+        {
+            BaseAddress = new Uri(serviceProvider.GetRequiredService<IConfiguration>()["ApiBaseUrl"] ?? "http://localhost:5001"),
+            Timeout = TimeSpan.FromMinutes(6),
+        };
         var state = serviceProvider.GetRequiredService<AuthenticationStateProvider>()
             .GetAuthenticationStateAsync().GetAwaiter().GetResult();
         if (state.User.FindFirst(UserClaims.ApiToken)?.Value is { } token)
