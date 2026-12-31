@@ -13,7 +13,7 @@
 <section class="space-y-3">
     <div>
         <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
-        <p class="text-sm text-slate-600">Pesanan tidak menggerakkan stok. Harga termasuk pajak, diskon persen dan mata uang lain masih lewat TokoPro lama.</p>
+        <p class="text-sm text-slate-600">Pesanan tidak menggerakkan stok. Harga termasuk pajak dan mata uang lain masih lewat TokoPro lama.</p>
     </div>
 
     @if (loadError is not null)
@@ -75,15 +75,28 @@
                         <th>Qty</th>
                         <th>Satuan</th>
                         <th>Harga</th>
-                        <th>Diskon/satuan</th>
+                        @if (ShowPercent)
+                        {
+                            <th>Diskon %</th>
+                        }
+                        @if (ShowPrice)
+                        {
+                            <th>Diskon Harga</th>
+                        }
+                        @if (ShowAmount)
+                        {
+                            <th>Diskon Jumlah</th>
+                        }
                         <th class="text-center">Pajak</th>
                         <th class="text-right">Jumlah</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var line in lines)
+                    @for (var n = 0; n < lines.Count; n++)
                     {
+                        var line = lines[n];
+                        var index = lines.Take(n).Count(l => l.Item is not null);
                         <tr @key="line" class="border-t border-slate-100 align-middle">
                             <td class="py-1 pr-2">
                                 <MudAutocomplete T="PurchaseItemOption" Value="line.Item" ValueChanged="v => ChooseItem(line, v)"
@@ -101,11 +114,24 @@
                                 </select>
                             </td>
                             <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.Harga)" @onchange="e => Change(() => line.Harga = Parse(e))" /></td>
-                            <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.DiskonRp)" @onchange="e => Change(() => line.DiskonRp = Parse(e))" /></td>
+                            @if (ShowPercent)
+                            {
+                                <td class="pr-2"><input class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right" aria-label="Diskon %" value="@line.Diskon" @onchange="e => Change(() => { line.Diskon = Text(e); line.DiskonRp = 0; })" /></td>
+                            }
+                            @if (ShowPrice)
+                            {
+                                var percented = line.Diskon is not ("" or "0");
+                                var computed = line.Item is not null && index < totals?.Potongan?.Count ? totals.Potongan[index] : line.DiskonRp;
+                                <td class="pr-2"><input type="number" min="0" step="any" class="@($"{Number} disabled:bg-slate-100")" aria-label="Diskon Harga" disabled="@percented" value="@Plain(percented ? computed : line.DiskonRp)" @onchange="e => Change(() => { line.DiskonRp = Parse(e); line.Diskon = string.Empty; })" /></td>
+                            }
+                            @if (ShowAmount)
+                            {
+                                <td class="pr-2"><input type="number" min="0" step="any" class="@Number" aria-label="Diskon Jumlah" value="@Plain(line.DiskonJumlah)" @onchange="e => Change(() => line.DiskonJumlah = Parse(e))" /></td>
+                            }
                             <td class="text-center">
                                 <input type="checkbox" checked="@line.Pajak" disabled="@(tax == "")" @onchange="e => Change(() => line.Pajak = e.Value is true)" />
                             </td>
-                            <td class="text-right tabular-nums">@Money(line.Item is null ? 0 : line.Qty * (line.Harga - line.DiskonRp))</td>
+                            <td class="text-right tabular-nums">@Money(line.Item is null ? 0 : index < totals?.Jumlah.Count ? totals.Jumlah[index] : line.Qty * (line.Harga - line.DiskonRp))</td>
                             <td class="text-right">
                                 <button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Change(() => Remove(line))">×</button>
                             </td>
@@ -164,6 +190,10 @@
     private string Heading => Editing ? $"Ubah Pesanan Pembelian {No}" : "Pesanan Pembelian Baru";
     private const string BackHref = "pembelian/pesanan";
 
+    // Kolom yang dimatikan di Preferensi tetap tampil kalau barisnya sudah berisi nilai.
+    private bool ShowPercent => options!.Kolom.Persen || lines.Any(l => l.Diskon is not ("" or "0"));
+    private bool ShowPrice => options!.Kolom.Harga || lines.Any(l => l.DiskonRp != 0 && l.Diskon is "" or "0");
+    private bool ShowAmount => options!.Kolom.Jumlah || lines.Any(l => l.DiskonJumlah != 0);
     private string? versi;
     private bool confirmDelete;
     private PurchaseOptions? options;
@@ -225,7 +255,9 @@
             Qty = i.Qty,
             Satuan = i.Satuan,
             Harga = i.HargaSatuan,
+            Diskon = i.Diskon,
             DiskonRp = i.DiskonRp,
+            DiskonJumlah = i.DiskonJumlah,
             Pajak = i.Pajak ?? false,
         }));
         lines.Add(new());
@@ -274,7 +306,7 @@
         line.Item = item;
         line.Satuan = item?.Satuan ?? "";
         line.Harga = item?.Units.FirstOrDefault(u => u.Satuan == line.Satuan)?.Harga ?? 0;
-        line.DiskonRp = 0;
+        (line.Diskon, line.DiskonRp, line.DiskonJumlah) = ("", 0, 0);
         line.Pajak = item?.Pajak ?? false;
         if (item is not null && lines[^1] == line) lines.Add(new());
     });
@@ -294,7 +326,7 @@
     private PurchaseDraft Draft() => new(
         noForm, date, supplier?.Kode ?? "", warehouse, null, tax == "" ? null : tax, discount, "", remark,
         lines.Where(l => l.Item is not null)
-            .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak))
+            .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak, Diskon: l.Diskon, DiskonJumlah: l.DiskonJumlah))
             .ToList());
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
