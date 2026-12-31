@@ -1,0 +1,371 @@
+@page "/penjualan/promo/baru"
+@page "/penjualan/promo/ubah"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Penjualan.Models
+@using TokoProBlaze.Blazor.Features.Penjualan.Services
+@inject PromoApiClient Promos
+@inject NavigationManager Nav
+
+<PageTitle>@Heading</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi daftar pilihan butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-slate-900">@Heading</h1>
+        <p class="text-sm text-slate-600">Aturan diskon dan bonus yang dipakai tombol Promosi di Faktur Penjualan.</p>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@loadError</div>
+    }
+    else if (choices is not null)
+    {
+        <div class="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm md:grid-cols-4">
+            <label class="flex flex-col gap-1">Kode
+                <input class="@Field" @bind="kode" />
+            </label>
+            <label class="flex flex-col gap-1">Berlaku dari
+                <input type="date" class="@Field" @bind="dari" />
+            </label>
+            <label class="flex flex-col gap-1">Sampai
+                <input type="date" class="@Field" @bind="sampai" />
+            </label>
+            <label class="flex items-center gap-2 self-end py-1.5"><input type="checkbox" @bind="otomatisHapus" /> Otomatis hapus jika lewat masa berlaku</label>
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-2">
+            @Picker("Kepada", Recipients, jenisKepada, kepada, choices.Kepada, v => { jenisKepada = v; kepada.Clear(); })
+            @Picker("Untuk penjualan", Sold, jenisTerjual, terjual, choices.Terjual, v => { jenisTerjual = v; terjual.Clear(); })
+        </div>
+
+        <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <label class="flex flex-wrap items-center gap-2">Digabungkan
+                <select class="@Field" @bind="gabung">
+                    <option value="0"></option>
+                    <option value="1">secara kolektif</option>
+                    @for (var n = 1; n <= choices.TingkatanSatuan; n++)
+                    {
+                        <option value="@(n + 1)">kolektif Satuan #@n</option>
+                    }
+                    <option value="6">kolektif Satuan Terkecil</option>
+                    <option value="7">kolektif, per item minimal</option>
+                </select>
+            </label>
+        </div>
+
+        @for (var index = 0; index < tiers.Count; index++)
+        {
+            var tier = tiers[index];
+            var number = index + 1;
+            <fieldset class="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                <legend class="px-1 font-medium text-slate-700">Tingkat @number</legend>
+                <div class="flex flex-wrap items-end gap-2">
+                    <label class="flex flex-col gap-1">Jika terjual
+                        <select class="@Field" value="@tier.SyaratJenis" @onchange="e => ChooseCondition(tier, Value(e))">
+                            <option value=""></option>
+                            <option value="JUMLAH">Jumlah Harga</option>
+                            <option value="KUANTITAS">Kuantitas</option>
+                            <option value="TOTAL NET">Total NET</option>
+                        </select>
+                    </label>
+                    @if (tier.SyaratJenis != "")
+                    {
+                        <label class="flex flex-col gap-1">Dari <input type="number" step="any" class="@Number" @bind="tier.Dari" /></label>
+                        <label class="flex flex-col gap-1">s/d <input type="number" step="any" class="@Number" @bind="tier.Sampai" /></label>
+                        <label class="flex flex-col gap-1">Kelipatan
+                            <select class="@Field" @bind="tier.Kelipatan">
+                                <option value="0"></option>
+                                <option value="1">per Kelipatan</option>
+                                @if (tier.SyaratJenis == "JUMLAH")
+                                {
+                                    <option value="2">kuantitas Minimal</option>
+                                }
+                            </select>
+                        </label>
+                        @if (tier.Kelipatan != "0")
+                        {
+                            <label class="flex flex-col gap-1">&nbsp;<input type="number" step="any" class="@Number" aria-label="Per kelipatan" @bind="tier.PerKelipatan" /></label>
+                        }
+                        @if (tier.SyaratJenis == "KUANTITAS" || tier is { SyaratJenis: "JUMLAH", Kelipatan: "2" })
+                        {
+                            <label class="flex flex-col gap-1">Satuan
+                                <select class="@Field" @bind="tier.SyaratSatuan">
+                                    <option value=""></option>
+                                    @foreach (var unit in LevelUnits)
+                                    {
+                                        <option value="@unit">@unit</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                    }
+                </div>
+                <div class="flex flex-wrap items-end gap-2">
+                    <label class="flex flex-col gap-1">Akan mendapat bonus
+                        <select class="@Field" value="@tier.BonusJenis" @onchange="e => ChooseBonus(tier, Value(e))">
+                            <option value=""></option>
+                            @foreach (var (value, text) in BonusTypes)
+                            {
+                                <option value="@value">@text</option>
+                            }
+                        </select>
+                    </label>
+                    @if (ItemType(tier.BonusJenis) is { } type)
+                    {
+                        <div class="w-80">
+                            <MudAutocomplete T="PromoItemOption" Value="BonusItem(tier)" ValueChanged="v => ChooseItem(tier, v)"
+                                             SearchFunc="(text, _) => FindItems(type, text)" ToStringFunc='v => v is null ? "" : $"{v.Kode} - {v.Nama}"'
+                                             Placeholder="Ketik kode atau nama" Label="Barang bonus" Dense="true" Margin="Margin.Dense" MaxItems="30" />
+                        </div>
+                    }
+                    @if (tier.BonusJenis != "")
+                    {
+                        <label class="flex flex-col gap-1">Sebanyak <input class="@Number" @bind="tier.BonusJumlah" /></label>
+                    }
+                    @if (BonusUnits(tier) is { Count: > 0 } units)
+                    {
+                        <label class="flex flex-col gap-1">Satuan
+                            <select class="@Field" @bind="tier.BonusSatuan">
+                                <option value=""></option>
+                                @foreach (var unit in units)
+                                {
+                                    <option value="@unit">@unit</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                </div>
+            </fieldset>
+        }
+
+        @if (tiers.Count < 5)
+        {
+            <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" @onclick="() => tiers.Add(new())">+ Tingkat</button>
+        }
+
+        @if (problem is not null)
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@problem</div>
+        }
+
+        <div class="flex flex-wrap gap-2 text-sm">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+            <a href="penjualan/promo" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Batal</a>
+            @if (Editing)
+            {
+                <button type="button" class="ml-auto rounded-lg border border-rose-300 px-3 py-1.5 text-rose-700" @onclick="() => confirmDelete = true">Hapus</button>
+            }
+        </div>
+
+        @if (confirmDelete)
+        {
+            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                Hapus promo @Kode? Tidak bisa dibatalkan.
+                <button type="button" class="rounded-lg bg-rose-700 px-3 py-1.5 text-white" @onclick="Delete">Ya, hapus</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="() => confirmDelete = false">Batal</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
+    private const string Number = "w-28 rounded-lg border border-slate-300 px-2 py-1.5 text-right";
+
+    private static readonly (string, string)[] Recipients =
+    [
+        ("KODE PELANGGAN", "Kode Pelanggan"), ("TIPE PELANGGAN", "Tipe Pelanggan"), ("AREA PELANGGAN", "Area Pelanggan"),
+        ("RUTE PELANGGAN", "Rute Pelanggan"), ("KODE SALESMAN", "Kode Salesman"), ("SYARAT BAYAR", "Syarat Bayar"),
+    ];
+
+    private static readonly (string, string)[] Sold =
+    [
+        ("KODE ITEM", "Kode Item"), ("NAMA ITEM", "Nama Item"), ("TIPE ITEM", "Tipe Item"), ("DIVISI", "Divisi"),
+        ("MERK", "Merk"), ("GRUP", "Grup"), ("PEMASOK UTAMA", "Pemasok Utama"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "kode")] private string? Kode { get; set; }
+
+    private bool Editing => Nav.Uri.Contains("/promo/ubah", StringComparison.OrdinalIgnoreCase);
+    private string Heading => Editing ? $"Ubah Promo {Kode}" : "Promo Baru";
+
+    private PromoChoices? choices;
+    private string kode = "", jenisKepada = "", jenisTerjual = "", gabung = "0";
+    private DateTime dari = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime sampai = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
+    private bool otomatisHapus, saving, confirmDelete;
+    private readonly List<string> kepada = [], terjual = [];
+    private List<PromoTier> tiers = [new()];
+    private string? versi, problem, loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Promos.ChoicesAsync();
+            if (Editing)
+            {
+                var (promo, error) = await Promos.LoadAsync(Kode ?? "");
+                if (promo is null)
+                {
+                    loadError = error;
+                    return;
+                }
+
+                var draft = promo.Draft;
+                versi = promo.Versi;
+                (kode, dari, sampai, otomatisHapus, gabung) = (draft.Kode, draft.TglDari, draft.TglSampai, draft.OtomatisHapus, draft.Gabung);
+                (jenisKepada, jenisTerjual) = (draft.JenisKepada, draft.JenisTerjual);
+                kepada.AddRange(draft.Kepada);
+                terjual.AddRange(draft.Terjual);
+                var used = draft.Tiers.FindLastIndex(t => t.BonusJenis != "" || t.SyaratJenis != "");
+                tiers = draft.Tiers.Take(Math.Max(used + 1, 1)).ToList();
+                foreach (var tier in tiers.Where(t => t.Kelipatan == ""))
+                {
+                    tier.Kelipatan = "0";
+                }
+            }
+
+            choices = loaded;
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    /// <summary>Jenis pilihan, lalu daftar centang yang bisa dicari.</summary>
+    private RenderFragment Picker(string title, (string, string)[] types, string type, List<string> chosen,
+        Dictionary<string, List<PromoOption>> options, Action<string> changeType) => __builder =>
+    {
+        var list = options.GetValueOrDefault(type) ?? [];
+        var text = search.GetValueOrDefault(title, "");
+        var shown = list.Where(o => text == "" || o.Kode.Contains(text, StringComparison.OrdinalIgnoreCase)
+            || o.Nama.Contains(text, StringComparison.OrdinalIgnoreCase)).OrderByDescending(o => chosen.Contains(o.Kode)).ToList();
+        <div class="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+            <label class="flex items-center gap-2">@title
+                <select class="@Field" value="@type" @onchange="e => changeType(Value(e))">
+                    <option value=""></option>
+                    @foreach (var (value, label) in types)
+                    {
+                        <option value="@value">@label</option>
+                    }
+                </select>
+                <span class="ml-auto text-slate-500">@chosen.Count dipilih</span>
+            </label>
+            @if (type != "")
+            {
+                <input class="@Field w-full" placeholder="Cari" value="@text" @oninput="e => search[title] = Value(e)" />
+                <div class="max-h-48 overflow-y-auto">
+                    @foreach (var option in shown.Take(100))
+                    {
+                        <label @key="option.Kode" class="flex gap-2 py-0.5">
+                            <input type="checkbox" checked="@chosen.Contains(option.Kode)" @onchange="() => Toggle(chosen, option.Kode)" />
+                            <span>@option.Kode@(option.Nama == "" ? "" : $" - {option.Nama}")</span>
+                        </label>
+                    }
+                </div>
+                @if (shown.Count > 100)
+                {
+                    <p class="text-slate-500">@(shown.Count - 100) lainnya, persempit dengan kotak cari.</p>
+                }
+            }
+        </div>
+    };
+
+    private readonly Dictionary<string, string> search = [];
+
+    private static string Value(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    private static void Toggle(List<string> chosen, string value)
+    {
+        if (!chosen.Remove(value)) chosen.Add(value);
+    }
+
+    private List<string> LevelUnits =>
+        [.. Enumerable.Range(1, choices!.TingkatanSatuan).Select(n => $"Satuan {n}"), "Satuan Terkecil"];
+
+    private IEnumerable<(string, string)> BonusTypes
+    {
+        get
+        {
+            var list = new List<(string, string)> { ("BRG", "Barang"), ("JAS", "Jasa"), ("NON", "Lainnya"), ("PKT", "Paket") };
+            // Desktop hanya menawarkan <KUANTITAS> untuk penjualan per item.
+            if (jenisTerjual is "KODE ITEM" or "NAMA ITEM") list.Add(("<KUANTITAS>", "<KUANTITAS>"));
+            foreach (var value in new[] { "<HARGA SPESIAL>", "<DISC %>", "<+ DISC>", "<DISC +>", "<DISC HARGA>", "<DISC GABUNGAN>",
+                         "<DISC JUMLAH>", "<DISC FAKTUR>", "<DISC TOTAL>" })
+            {
+                list.Add((value, value));
+            }
+
+            return list;
+        }
+    }
+
+    private static string? ItemType(string bonus) => bonus is "BRG" or "JAS" or "PKT" ? bonus : bonus is "NON" or "<DISC GABUNGAN>" ? "NON" : null;
+
+    private PromoItemOption? BonusItem(PromoTier tier) => tier.BonusValue == "" ? null
+        : choices!.Items.FirstOrDefault(i => i.Kode == tier.BonusValue) ?? new PromoItemOption(tier.BonusValue, "", "", []);
+
+    private Task<IEnumerable<PromoItemOption>> FindItems(string type, string? text) =>
+        Task.FromResult(choices!.Items.Where(i => i.Tipe == type && (string.IsNullOrWhiteSpace(text)
+            || i.Kode.Contains(text, StringComparison.OrdinalIgnoreCase) || i.Nama.Contains(text, StringComparison.OrdinalIgnoreCase))).Take(30));
+
+    private List<string> BonusUnits(PromoTier tier)
+    {
+        if (tier.BonusJenis is "<KUANTITAS>" or "<HARGA SPESIAL>" or "<DISC HARGA>") return LevelUnits;
+        if (ItemType(tier.BonusJenis) is null) return [];
+        var units = BonusItem(tier)?.Satuan ?? [];
+        return tier.BonusSatuan == "" || units.Contains(tier.BonusSatuan) ? units : [.. units, tier.BonusSatuan];
+    }
+
+    private static void ChooseCondition(PromoTier tier, string type)
+    {
+        tier.SyaratJenis = type;
+        if (type != "JUMLAH" && tier.Kelipatan == "2") tier.Kelipatan = "0";
+        if (type == "") (tier.Dari, tier.Sampai, tier.Kelipatan, tier.PerKelipatan, tier.SyaratSatuan) = (0, 0, "0", 0, "");
+    }
+
+    private static void ChooseBonus(PromoTier tier, string type)
+    {
+        tier.BonusJenis = type;
+        (tier.BonusValue, tier.BonusSatuan, tier.BonusJumlah) = ("", "", "0");
+    }
+
+    private static void ChooseItem(PromoTier tier, PromoItemOption? item)
+    {
+        tier.BonusValue = item?.Kode ?? "";
+        tier.BonusSatuan = item?.Satuan.FirstOrDefault() ?? "";
+    }
+
+    private async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        var draft = new PromoDraft(kode, dari, sampai, otomatisHapus, jenisKepada, kepada, jenisTerjual, terjual, gabung, tiers);
+        try
+        {
+            problem = await Promos.SaveAsync(draft, Kode, versi);
+            if (problem is null)
+            {
+                Nav.NavigateTo("penjualan/promo");
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}. Cek daftar Promo sebelum menyimpan lagi.";
+        }
+        saving = false;
+    }
+
+    private async Task Delete()
+    {
+        confirmDelete = false;
+        problem = await Promos.DeleteAsync(Kode!, versi!);
+        if (problem is null) Nav.NavigateTo("penjualan/promo");
+    }
+}
