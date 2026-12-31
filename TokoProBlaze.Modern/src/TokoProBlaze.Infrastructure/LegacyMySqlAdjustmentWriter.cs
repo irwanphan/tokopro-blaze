@@ -4,7 +4,7 @@ using MySqlConnector;
 namespace TokoProBlaze.Infrastructure;
 
 /// <summary>Qty positif menambah stok, negatif mengurangi.</summary>
-public sealed record AdjustmentDraftItem(string KodeBarang, decimal Qty, string Satuan, string Catatan = "");
+public sealed record AdjustmentDraftItem(string KodeBarang, decimal Qty, string Satuan, string Catatan = "", DateTime? TglExpired = null);
 
 /// <param name="KodeAkun">Kosong berarti selisihnya diposting ke Harga Pokok Penjualan.</param>
 public sealed record AdjustmentDraft(
@@ -16,7 +16,7 @@ public sealed record AdjustmentAccount(string Kode, string Nama);
 
 /// <summary>
 /// Koreksi stok. Harga satuan diambil dari HPP pada tanggal formulir seperti TokoPro lama. Jurnalnya tidak ditulis di sini:
-/// TokoPro membuatnya saat reposting, jadi tanggal reposting dimundurkan. Barang paket, nomor seri, dan tanggal kedaluwarsa
+/// TokoPro membuatnya saat reposting, jadi tanggal reposting dimundurkan. Barang paket dan nomor seri
 /// belum didukung. Koreksi boleh berasal dari satu stok opname.
 /// </summary>
 public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
@@ -53,10 +53,10 @@ public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
     {
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
-        var items = await work.Rows("SELECT KodeBarang, Qty, Satuan, IFNULL(CatatanItem,'') CatatanItem FROM tbkoreksistok_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var items = await work.Rows("SELECT KodeBarang, Qty, Satuan, IFNULL(CatatanItem,'') CatatanItem, TglExpired FROM tbkoreksistok_item WHERE NoForm=@noForm ORDER BY NoItem");
         return new StoredAdjustment(new AdjustmentDraft(
             noForm, Date(header["TglForm"]), Text(header["KodeGudang"]), Text(header["Catatan"]),
-            items.Select(i => new AdjustmentDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Text(i["CatatanItem"]))).ToList(),
+            items.Select(i => new AdjustmentDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Text(i["CatatanItem"]), LegacyMySqlExpiry.FromDb(i["TglExpired"]))).ToList(),
             Flag(header["bCentangHPP"]) || Text(header["KodeAkunBiaya"]) == "" ? null : Text(header["KodeAkunBiaya"]), Text(header["O_NoForm"])), versi);
     }
 
@@ -199,12 +199,12 @@ public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
             await work.Run("""
                 INSERT INTO tbkoreksistok_item (NoForm, NoItem, KodeBarang, KodeInput, NamaBarang, Qty, Satuan, HargaSatuan, JumlahHarga,
                   JumlahHargaNET, CatatanItem, QtyK, HargaSatuanK, KodePaket, QtyR, QtyT, TglExpired)
-                VALUES (@noForm, @no, @barang, @barang, @nama, @qty, @satuan, 0, 0, 0, @catatan, @qtyK, 0, NULL, @qtyK, @qtyK, '9999-12-31')
+                VALUES (@noForm, @no, @barang, @barang, @nama, @qty, @satuan, 0, 0, 0, @catatan, @qtyK, 0, NULL, @qtyK, @qtyK, @expired)
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["barang"] = code, ["nama"] = name, ["qty"] = item.Qty,
-                    ["satuan"] = units[unit], ["qtyK"] = qtyK, ["catatan"] = item.Catatan,
+                    ["satuan"] = units[unit], ["qtyK"] = qtyK, ["catatan"] = item.Catatan, ["expired"] = LegacyMySqlExpiry.ToDb(item.TglExpired),
                 });
         }
 
@@ -263,7 +263,7 @@ public sealed class LegacyMySqlAdjustmentWriter(string connectionString)
             ?? throw new PurchaseRejectedException("Koreksi stok tidak ditemukan.");
         Require(Text(header["NoPrefix"]) == "" && await work.Row("""
             SELECT NoItem FROM tbkoreksistok_item WHERE NoForm=@noForm
-              AND (KodePaket IS NOT NULL OR IFNULL(TglExpired,'9999-12-31')<>'9999-12-31') LIMIT 1
+              AND KodePaket IS NOT NULL LIMIT 1
             """) is null && await work.Row("SELECT NoForm FROM tbsn WHERE TipeForm='K' AND NoForm=@noForm LIMIT 1") is null,
             "Koreksi ini memakai fitur yang belum didukung; ubah atau hapus lewat TokoPro lama.");
 
