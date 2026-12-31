@@ -176,7 +176,7 @@
 
     private static readonly TopMenu.Item[] Settings =
     [
-        new("Backup Database", "pengaturan/backup"), new("Ubah Password", "pengaturan/password"), new("Generate PIN"),
+        new("Backup Database", "pengaturan/backup"), new("Ubah Password", "pengaturan/password"), new("Generate PIN", "pengaturan/pin"),
         new("Posting Transaksi", Heading: true, Line: true),
         new("Cek Posting", "pengaturan/cek-posting", 1),
         new("Invalid Calc", "pengaturan/cek-posting?periksa=invalid-calc", 2), new("Invalid Stok", "pengaturan/cek-posting?periksa=invalid-stok", 2),
@@ -187,6 +187,8 @@
         new("Maintenance Data", Line: true), new("Extra Tools", Heading: true, Line: true),
         new("Cetak Kwitansi", "cetak/kwitansi", 1), new("Cetak Barcode", "cetak/barcode", 1),
         new("Cetak Label Harga", "cetak/label-harga", 1), new("Cetak Alamat Kirim", "cetak/alamat-kirim", 1),
+        new("Import Master Barang", "pengaturan/import/barang", 1), new("Import Master Pelanggan", "pengaturan/import/pelanggan", 1),
+        new("Import Master Pemasok", "pengaturan/import/pemasok", 1),
         new("Log Events", "pengaturan/log", 1), new("Setting Client-side"), new("Registrasi"),
     ];
 
