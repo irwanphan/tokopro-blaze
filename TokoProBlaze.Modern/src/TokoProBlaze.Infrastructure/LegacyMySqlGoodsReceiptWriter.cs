@@ -255,7 +255,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
                 : await work.Row("""
                     SELECT i.KodeBarang, i.HargaSatuan, IFNULL(i.DiskonRp,0) DiskonRp, IFNULL(i.DiskonRp2,0) DiskonRp2, IFNULL(i.Diskon,'') Diskon,
                       i.Satuan, i.Qty, i.QtyK, i.bPajak, f.KodePemasok, f.KodePajak, f.bInclusive, f.KodeMU, f.TotalDiskon2, 'A' Status, '0' bClosed,
-                      IFNULL(f.KodeJasaKirim,'') KodeJasaKirim, b.Nama, b.KodeTipeBarang, b.bSerialNumber, f.TglForm, f.TipeKirim,
+                      IFNULL(f.KodeJasaKirim,'') KodeJasaKirim, b.Nama, b.KodeTipeBarang, b.bSerialNumber, f.TglForm, f.TipeKirim, i.KodeGudang,
                       i.QtyK-i.QtyTerimaK+(SELECT IFNULL(SUM(t.QtyK),0) FROM tbterimabarang_item t
                         WHERE t.NoForm=@noForm AND t.FB_Terproses=i.NoForm AND t.FB_NoItem=i.NoItem) SisaK
                     FROM tbfakturbeli_item i JOIN tbfakturbeli f ON f.NoForm=i.NoForm JOIN tbbarang b ON b.Kode=i.KodeBarang
@@ -265,6 +265,7 @@ public sealed class LegacyMySqlGoodsReceiptWriter(string connectionString)
             if (item.Faktur is not null)
             {
                 Require(Text(row["TipeKirim"]) == "L", $"Faktur '{source}' tidak dikirim terpisah.");
+                Require(Text(row["KodeGudang"]) == draft.KodeGudang, $"Barang dari faktur '{source}' untuk {Text(row["KodeGudang"])}; terima di gudang itu.");
                 Require(Date(row["TglForm"]) <= date, $"Tanggal penerimaan sebelum tanggal faktur '{source}'.");
                 Require(item.Qty * Number(row["QtyK"]) / Number(row["Qty"]) <= Number(row["SisaK"]),
                     $"Qty '{Text(row["Nama"])}' melebihi sisa faktur {source}.");
