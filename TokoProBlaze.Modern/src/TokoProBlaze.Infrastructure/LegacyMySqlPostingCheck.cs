@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace TokoProBlaze.Infrastructure;
 
@@ -32,7 +33,8 @@ public sealed class LegacyMySqlPostingCheck(string connectionString)
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
         var company = await work.Row("SELECT dtStartingPeriod FROM tbumum LIMIT 1");
         var start = Convert.ToDateTime(company!["dtStartingPeriod"], CultureInfo.InvariantCulture);
-        var sql = Load(definition.File).Replace("#STARTINGPERIOD#", Day(start));
+        // Tanpa filter gudang, bagian [IF_ONLY_KODE1_NOT_NULL:...] dibuang seperti di desktop.
+        var sql = Regex.Replace(Load(definition.File), @"\[IF_ONLY_KODE1_NOT_NULL:[^\]]*\]", "").Replace("#STARTINGPERIOD#", Day(start));
 
         // Query posting dari source ini memakai tabel tbhpp, yang tidak ada di semua database.
         if (sql.Contains("tbhpp", StringComparison.OrdinalIgnoreCase) && await work.Row("SHOW TABLES LIKE 'tbhpp'", []) is null)
