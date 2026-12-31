@@ -46,7 +46,7 @@ public sealed class SalesLine
     public string? Gudang { get; set; }
 }
 
-public sealed record SalesDeliveryLine(int NoItem, string KodeBarang, decimal Qty, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, string Gudang = "");
+public sealed record SalesDeliveryLine(int NoItem, string KodeBarang, decimal Qty, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, string Gudang = "", decimal DiskonJumlah = 0);
 public sealed record SalesDelivery(
     string NoForm, DateTime TglForm, string Salesman, string Gudang, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
     string Catatan, List<SalesDeliveryLine> Lines, List<SalesItemOption> Items);
