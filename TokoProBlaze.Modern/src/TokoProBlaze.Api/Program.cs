@@ -214,6 +214,9 @@ builder.Services.AddScoped(serviceProvider =>
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? "",
         PrintLayoutFolder.Resolve(serviceProvider.GetRequiredService<IConfiguration>(), builder.Environment.ContentRootPath)));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPeriodWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlLogEvents(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -260,6 +263,19 @@ app.UseHttpsRedirection();
 app.MapAuth();
 app.MapHealth();
 
+// Persetujuan melewati Periode Transaksi dikirim per permintaan. Pratinjau tidak menyimpan, jadi tidak diperiksa.
+app.Use(async (context, next) =>
+{
+    var period = TransactionPeriod.Begin(context.Request.Headers.ContainsKey("X-Lanjut-Periode")
+        || context.Request.Path.Value?.EndsWith("/preview", StringComparison.Ordinal) == true);
+    context.Response.OnStarting(() =>
+    {
+        if (period.Blocked) context.Response.Headers["X-Periode-Ditolak"] = "1";
+        return Task.CompletedTask;
+    });
+    await next();
+});
+
 var api = app.MapGroup("/api").RequireToken();
 api.MapDocument();
 api.MapPurchase();
@@ -281,6 +297,7 @@ api.MapWaybills();
 api.MapPostingChecks();
 api.MapLogEvents();
 api.MapBackup();
+api.MapPeriod();
 api.MapSalesDetails();
 api.MapSamples();
 api.MapPromos();
