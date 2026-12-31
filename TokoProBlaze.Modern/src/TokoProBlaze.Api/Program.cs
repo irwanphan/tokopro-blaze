@@ -162,6 +162,12 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesDetails(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPurchaseDetails(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlFinanceDetails(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSampleWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -324,6 +330,8 @@ api.MapExtras();
 api.MapBackup();
 api.MapPeriod();
 api.MapSalesDetails();
+api.MapPurchaseDetails();
+api.MapFinanceDetails();
 api.MapSamples();
 api.MapPromos();
 api.MapTransfers();
