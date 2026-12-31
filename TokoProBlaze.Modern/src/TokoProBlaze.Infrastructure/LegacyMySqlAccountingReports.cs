@@ -1,3 +1,4 @@
+using MySqlConnector;
 using System.Globalization;
 
 namespace TokoProBlaze.Infrastructure;
@@ -18,6 +19,9 @@ public sealed record BalanceSheet(List<BalanceRow> Rows, decimal TotalAktiva, de
 /// <param name="Jumlah">Kredit dikurangi debet: pendapatan positif, biaya negatif.</param>
 public sealed record ProfitRow(string KodeLR, string NamaLR, string Label, string Kode, string Nama, decimal Jumlah);
 public sealed record ProfitLoss(List<ProfitRow> Rows);
+public sealed record PeriodicRow(string KodeLR, string NamaLR, string Label, string LabelUrut, string Kode, string Nama, bool Hpp,
+    decimal JumlahHpp, decimal Jumlah, decimal JumlahHidden, decimal JumlahTot);
+public sealed record PeriodicProfit(List<PeriodicRow> Rows);
 
 public sealed record CashAmount(decimal Kas, decimal Bank, decimal Total);
 /// <param name="Rincian">Baris rincian per akun; tidak ikut dijumlahkan.</param>
@@ -135,6 +139,28 @@ public sealed class LegacyMySqlAccountingReports(string connectionString)
             .Where(r => Math.Round(r.Jumlah) != 0)
             // Akun tanpa kelompok laba rugi ditaruh paling bawah.
             .OrderBy(r => r.KodeLR == "" ? "99" : r.KodeLR, StringComparer.Ordinal).ThenBy(r => r.Kode, StringComparer.OrdinalIgnoreCase)
+            .ToList());
+    }
+
+    /// <summary>Laba rugi dengan harga pokok periodik (persediaan awal + pembelian - persediaan akhir).</summary>
+    public async Task<PeriodicProfit> PeriodicProfitAsync(DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        // Query desktop memakai variabel MySQL (@KodeAkunHPP dan lainnya).
+        var settings = new MySqlConnectionStringBuilder(connectionString) { AllowUserVariables = true };
+        await using var work = await Work.OpenAsync(settings.ConnectionString, "", cancellationToken);
+        var company = await work.Row("SELECT dtStartingPeriod FROM tbumum LIMIT 1");
+        using var stream = typeof(LegacyMySqlAccountingReports).Assembly.GetManifestResourceStream("PeriodicProfit.sql")!;
+        var rows = await work.Rows(await new StreamReader(stream).ReadToEndAsync(cancellationToken),
+            new() { ["dari"] = from.Date, ["sampai"] = to.Date, ["awalbuku"] = Convert.ToDateTime(company!["dtStartingPeriod"], CultureInfo.InvariantCulture).Date });
+
+        static decimal Number(object value) => value is DBNull ? 0 : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+        static string Word(object value) => value is byte[] bytes ? System.Text.Encoding.UTF8.GetString(bytes) : Text(value);
+        return new PeriodicProfit(rows
+            .Select(r => new PeriodicRow(Word(r["KodeTipeLR"]), Word(r["NamaTipeLR"]), Word(r["LabelTipeLR"]), Word(r["LabelUrut"]),
+                Word(r["Kode"]), Word(r["Nama"]), Word(r["TipeKode"]) == "HPP",
+                Number(r["JumlahHPP"]), Number(r["Jumlah"]), Number(r["JumlahHidden"]), Number(r["JumlahTOT"])))
+            // Urutan kelompok seperti laporan desktop: label lalu sub-kelompok, sisanya mengikuti kode.
+            .OrderBy(r => r.LabelUrut, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.KodeLR, StringComparer.Ordinal)
             .ToList());
     }
 
