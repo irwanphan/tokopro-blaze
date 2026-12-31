@@ -199,6 +199,9 @@
     private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
 
     [SupplyParameterFromQuery] private string? No { get; set; }
+    /// <summary>Kunci daftar barang dari Import Master Barang.</summary>
+    [SupplyParameterFromQuery] private Guid? Impor { get; set; }
+    [Inject] private TokoProBlaze.Blazor.Features.Pengaturan.Services.ImportedItems Imported { get; set; } = default!;
 
     private bool later;
     private bool Editing => Nav.Uri.Contains("/faktur/ubah", StringComparison.OrdinalIgnoreCase);
@@ -237,6 +240,7 @@
             warehouse = loaded.Warehouse;
             noForm = suggested = await Purchases.NextNumberAsync(date);
             options = loaded;
+            if (Impor is { } key) await TakeImported(Imported.Take(key));
         }
         catch (HttpRequestException ex)
         {
@@ -244,6 +248,28 @@
                 ? "Anda tidak punya hak melihat harga beli, jadi tidak bisa input faktur beli."
                 : $"Data tidak bisa diambil: {ex.Message}";
         }
+    }
+
+    private async Task TakeImported(List<string> codes)
+    {
+        var skipped = new List<string>();
+        foreach (var code in codes)
+        {
+            var found = (await Purchases.ItemsAsync(code, default)).FirstOrDefault(i => i.Kode.Equals(code, StringComparison.OrdinalIgnoreCase));
+            if (found is null)
+            {
+                skipped.Add(code);
+                continue;
+            }
+            var line = lines[^1];
+            line.Item = found;
+            line.Satuan = found.Satuan;
+            line.Harga = found.Units.FirstOrDefault(u => u.Satuan == found.Satuan)?.Harga ?? 0;
+            line.Pajak = found.Pajak;
+            lines.Add(new());
+        }
+        await Recalculate();
+        if (skipped.Count > 0) problem = $"Tidak dimasukkan karena barangnya nonaktif: {string.Join(", ", skipped)}.";
     }
 
     private async Task LoadInvoice(PurchaseOptions loaded)
