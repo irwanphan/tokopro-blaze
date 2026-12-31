@@ -8,7 +8,7 @@ Dipetakan 30/12/2026 dari menu web, `zMENU.Designer.vb` (lebih tua dari build de
 | Posting & perbaikan | Invalid Posting (query memakai tabel `tbhpp` yang tidak ada di database ini) |
 
 ## B. Pengelolaan sistem
-Setting Periode, Berkas Perusahaan, Database (backup/restore), Maintenance Data, Lock Transaction, Generate PIN,
+Setting Periode, Berkas Perusahaan, Database (restore; backup sudah ada), Maintenance Data, Lock Transaction, Generate PIN,
 Setting Client-side, Extra Tools, Registrasi (ditunda).
 
 ## C. Fitur yang tidak aktif di klien ini
