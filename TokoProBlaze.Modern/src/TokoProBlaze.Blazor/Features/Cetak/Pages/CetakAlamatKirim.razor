@@ -5,11 +5,15 @@
 @using TokoProBlaze.Blazor.Features.Cetak.Models
 @using TokoProBlaze.Blazor.Features.Cetak.Services
 @inject PrintApiClient Printing
+@inject PrintLayouts Layouts
 
 <PageTitle>Cetak Alamat Kirim</PageTitle>
 
 <section class="space-y-3 text-sm">
-    <h1 class="text-2xl font-semibold text-slate-900">Cetak Alamat Kirim</h1>
+    <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-semibold text-slate-900">Cetak Alamat Kirim</h1>
+        <a href="cetak/rancang/CetakAlamatKirim" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Rancangan</a>
+    </div>
 
     <div class="flex flex-wrap items-end gap-2">
         <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Tipe" @bind="supplier" @bind:after="Reset">
@@ -85,7 +89,7 @@
         }
     }
 
-    protected override Task OnInitializedAsync() => Run(async () => layout = await Printing.LayoutAsync("CetakAlamatKirim"));
+    protected override Task OnInitializedAsync() => Run(async () => layout = (await Layouts.LoadAsync("CetakAlamatKirim")).Layout);
 
     private void Reset() => (partners, partner, problem) = ([], null, null);
 
