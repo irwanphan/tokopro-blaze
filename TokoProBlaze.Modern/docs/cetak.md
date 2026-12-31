@@ -9,7 +9,12 @@ Cetak Kwitansi, Barcode, Label Harga, dan Alamat Kirim, mengikuti `frmCetak*` di
 - Folder diatur lewat konfigurasi API `Rancangan:Folder`; bila kosong dicari ke atas dari folder aplikasi.
 - Yang dibaca hanya label, barcode, dan kotak. Script di dalam layout tidak dijalankan; tiga isian
   kwitansi dari script (terbilang, no. kwitansi, tanggal) dibuat ulang di web.
-- Layout belum bisa diubah dari web.
+- Tombol **Rancangan** membuka pengatur layout (`/cetak/rancang/{nama}`): geser, ubah ukuran, huruf,
+  rata, tampil/sembunyi, teks tetap, tambah teks, dan ukuran kertas. Di Barcode, perubahan bisa
+  diterapkan ke semua label sekaligus.
+- Rancangan web disimpan di `App_Data/layouts/cetak-*.json` pada server web; file `.repx` desktop tidak
+  diubah. Selama ada rancangan web, perubahan pada `.repx` tidak terbaca sampai "Kembali ke layout asli".
+- Belum bisa menambah kotak yang terisi data atau gambar.
 
 ## Catatan
 
@@ -20,6 +25,5 @@ Cetak Kwitansi, Barcode, Label Harga, dan Alamat Kirim, mengikuti `frmCetak*` di
 - Label harga (AN001, PCS) sudah dibandingkan. Isinya sama. Bedanya: di desktop, nama yang terlipat
   mendorong harga ke bawah sehingga "/PCS" terpotong; web membiarkan harga dan satuan di posisi layout.
   Layout ini memang belum diatur; di klien biasanya dirancang ulang setelah mulai dipakai.
-  Web belum punya cara mengubah layout Cetak.
   Barcode, alamat kirim, dan dua ukuran kwitansi lain belum dibandingkan.
 - Hasil cetak belum dicoba di printer.
