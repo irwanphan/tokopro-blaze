@@ -151,7 +151,18 @@
                             <th>Qty</th>
                             <th>Satuan</th>
                             <th>Harga</th>
-                            <th>Diskon %</th>
+                            @if (ShowPercent)
+                            {
+                                <th>Diskon %</th>
+                            }
+                            @if (ShowPrice)
+                            {
+                                <th>Diskon Harga</th>
+                            }
+                            @if (ShowAmount)
+                            {
+                                <th>Diskon Jumlah</th>
+                            }
                             <th class="text-center">Pajak</th>
                             <th class="text-right">Jumlah</th>
                             <th></th>
@@ -202,12 +213,25 @@
                                     </select>
                                 </td>
                                 <td class="pr-2"><input type="number" min="0" step="any" class="@Number" value="@Plain(line.Harga)" @onchange="e => Change(() => line.Harga = Parse(e))" /></td>
-                                <td class="pr-2"><input class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right" value="@line.Diskon" @onchange="e => Change(() => { line.Diskon = Text(e); line.DiskonRp = 0; })" />
+                                @if (ShowPercent)
+                                {
+                                <td class="pr-2"><input class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right" aria-label="Diskon %" value="@line.Diskon" @onchange="e => Change(() => { line.Diskon = Text(e); line.DiskonRp = 0; })" />
                                     @if (promo && line.Item is not null && index < totals?.DiskonBaris.Count && totals.DiskonBaris[index] != line.Diskon)
                                     {
                                         <div class="text-right text-xs text-emerald-700">promo: @totals.DiskonBaris[index]</div>
                                     }
                                 </td>
+                                }
+                                @if (ShowPrice)
+                                {
+                                    var percented = line.Diskon is not ("" or "0");
+                                    var computed = line.Item is not null && index < totals?.Potongan.Count ? totals.Potongan[index] : line.DiskonRp;
+                                    <td class="pr-2"><input type="number" min="0" step="any" class="@($"{Number} disabled:bg-slate-100")" aria-label="Diskon Harga" disabled="@percented" value="@Plain(percented ? computed : line.DiskonRp)" @onchange="e => Change(() => { line.DiskonRp = Parse(e); line.Diskon = string.Empty; })" /></td>
+                                }
+                                @if (ShowAmount)
+                                {
+                                    <td class="pr-2"><input type="number" min="0" step="any" class="@Number" aria-label="Diskon Jumlah" value="@Plain(line.DiskonJumlah)" @onchange="e => Change(() => line.DiskonJumlah = Parse(e))" /></td>
+                                }
                                 <td class="text-center">
                                     <input type="checkbox" checked="@line.Pajak" disabled="@(tax == "")" @onchange="e => Change(() => line.Pajak = e.Value is true)" />
                                 </td>
@@ -282,7 +306,7 @@
             </div>
             <div class="w-72 space-y-1 rounded-lg border border-slate-200 bg-white p-3 text-sm tabular-nums">
                 <div class="flex justify-between"><span>Sub Total</span><span>@Money(totals?.SubTotal)</span></div>
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between @(options.Kolom.Faktur || discount != 0 || totals?.DiskonPromo is { Length: > 0 } ? "" : "hidden")">
                     <span>Diskon Faktur</span>
                     @if (totals?.DiskonPromo is { Length: > 0 })
                     {
@@ -318,6 +342,10 @@
     private string BackHref => Editing ? $"penjualan/faktur/detail?no={Uri.EscapeDataString(noForm)}" : "penjualan/faktur";
 
     private int? versi;
+    // Kolom yang dimatikan di Preferensi tetap tampil kalau barisnya sudah berisi nilai.
+    private bool ShowPercent => options!.Kolom.Persen || lines.Any(l => l.Diskon is not ("" or "0"));
+    private bool ShowPrice => options!.Kolom.Harga || lines.Any(l => l.DiskonRp != 0 && l.Diskon is "" or "0");
+    private bool ShowAmount => options!.Kolom.Jumlah || lines.Any(l => l.DiskonJumlah != 0);
     private SalesOptions? options;
     private SalesCustomer? customer;
     private List<SalesOrder> orders = [];
@@ -409,6 +437,7 @@
             Harga = i.HargaSatuan,
             Diskon = i.Diskon,
             DiskonRp = i.DiskonRp,
+            DiskonJumlah = i.DiskonJumlah,
             Pajak = i.Pajak == true,
             Pesanan = i.Pesanan,
             PesananItem = i.PesananItem,
@@ -513,6 +542,7 @@
             Harga = l.Harga,
             Diskon = l.Diskon,
             DiskonRp = l.DiskonRp,
+            DiskonJumlah = l.DiskonJumlah,
             Pajak = l.Pajak,
             Pesanan = order.NoForm,
             PesananItem = l.NoItem,
@@ -590,6 +620,7 @@
     {
         if (item?.Kode != line.Item?.Kode) line.Pesanan = null;
         line.Item = item;
+        line.DiskonJumlah = 0;
         line.Pajak = item?.Pajak ?? false;
         SetUnit(line, item?.Satuan ?? "");
         if (item is not null && lines[^1] == line) lines.Add(new());
@@ -621,7 +652,7 @@
             .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak,
                 l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem,
                 l.Pengiriman, l.Pengiriman is null ? 0 : l.PengirimanItem, perItem ? l.Gudang ?? warehouse : null,
-                l.Konsinyasi, l.Konsinyasi is null ? 0 : l.KonsinyasiItem))
+                l.Konsinyasi, l.Konsinyasi is null ? 0 : l.KonsinyasiItem, l.DiskonJumlah))
             .ToList(), promo, KirimNanti: later && !FromDelivery && !FromConsignment);
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
