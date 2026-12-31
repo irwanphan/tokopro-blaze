@@ -1,0 +1,110 @@
+@page "/pajak/kurs"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pajak.Models
+@using TokoProBlaze.Blazor.Features.Pajak.Services
+@inject TaxApiClient Tax
+
+<PageTitle>Kurs Pajak</PageTitle>
+
+<section class="max-w-xl space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Kurs Pajak</h1>
+
+    @if (periods is not null)
+    {
+        <label class="flex items-center gap-2">Periode
+            <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value="@from.ToString("yyyy-MM-dd")" @onchange="Choose">
+                @foreach (var period in periods)
+                {
+                    <option value="@period.Dari.ToString("yyyy-MM-dd")">@period.Dari.ToString("dd/MM/yyyy") - @period.Sampai.ToString("dd/MM/yyyy")</option>
+                }
+            </select>
+        </label>
+
+        @if (rows.Count == 0)
+        {
+            <p class="text-slate-600">Belum ada mata uang asing. Tambahkan dulu di Mata Uang.</p>
+        }
+        else
+        {
+            <table class="w-full rounded-lg border border-slate-200 bg-white">
+                <thead><tr class="text-left text-slate-500"><th class="px-3 py-1">Mata Uang</th><th class="px-3 text-right">Kurs</th></tr></thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr @key="row" class="border-t border-slate-100">
+                            <td class="px-3 py-1">@row.KodeMU</td>
+                            <td class="px-3 text-right">
+                                <input type="number" min="0" step="any" class="w-40 rounded-lg border border-slate-300 px-2 py-1 text-right" aria-label="Kurs @row.KodeMU" @bind="row.Kurs" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@saving" @onclick="Save">Simpan</button>
+        }
+    }
+
+    @if (notice is not null)
+    {
+        <p class="text-emerald-700">@notice</p>
+    }
+    @if (problem is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@problem</div>
+    }
+</section>
+
+@code {
+    private sealed class Row
+    {
+        public string KodeMU = "";
+        public decimal Kurs { get; set; }
+    }
+
+    private List<TaxPeriod>? periods;
+    private List<Row> rows = [];
+    private DateTime from;
+    private bool saving;
+    private string? notice, problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            periods = await Tax.PeriodsAsync();
+            from = periods[0].Dari;
+            await Load();
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Data tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private async Task Load() =>
+        rows = (await Tax.RatesAsync(from)).Select(r => new Row { KodeMU = r.KodeMU, Kurs = r.Kurs }).ToList();
+
+    private async Task Choose(ChangeEventArgs e)
+    {
+        (notice, problem) = (null, null);
+        if (!DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var value)) return;
+        from = value;
+        await Load();
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+        (notice, problem) = (null, null);
+        try
+        {
+            problem = await Tax.SaveRatesAsync(from, rows.Select(r => new TaxRate(r.KodeMU, r.Kurs)).ToList());
+            if (problem is null) notice = "Data disimpan.";
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}";
+        }
+        saving = false;
+    }
+}
