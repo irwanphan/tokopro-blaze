@@ -30,6 +30,9 @@ public sealed class InventoryReportApiClient(HttpClient httpClient)
         await httpClient.GetFromJsonAsync<List<StockMovementRow>>(
             $"api/inventory-reports/stock-movement?warehouse={Uri.EscapeDataString(warehouse)}&from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}") ?? [];
 
+    public async Task<List<ExpiringRow>> ExpiringAsync(int days) =>
+        await httpClient.GetFromJsonAsync<List<ExpiringRow>>($"api/inventory-reports/expiring?days={days}") ?? [];
+
     public async Task<List<BestSellerRow>> BestSellersAsync(string per, DateTime from, DateTime to, bool smallest) =>
         await httpClient.GetFromJsonAsync<List<BestSellerRow>>(
             $"api/inventory-reports/best-sellers?per={Uri.EscapeDataString(per)}&from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&smallest={(smallest ? "true" : "false")}") ?? [];
