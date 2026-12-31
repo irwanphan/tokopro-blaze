@@ -1,0 +1,77 @@
+@page "/laporan/rekapan"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject AccountingApiClient Accounting
+
+<PageTitle>Rekapan</PageTitle>
+
+<ReportShell Title="Rekapan" Period="@period" Loading="loading" Error="@error" Show="Load">
+    <Filters>
+        <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+        <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+    </Filters>
+    <ChildContent>
+        @if (report is not null)
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full max-w-3xl text-sm">
+                    <thead>
+                        <tr class="border-b border-slate-400 text-left">
+                            <th class="py-1">Nama Transaksi</th>
+                            @foreach (var currency in report.MataUang)
+                            {
+                                <th class="w-24 text-right">Jumlah</th>
+                                <th class="w-40 text-right">Total @currency</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var group in report.Rows.GroupBy(r => r.Kelompok))
+                        {
+                            <tr><th colspan="@(1 + 2 * report.MataUang.Count)" class="bg-slate-100 px-2 py-1 text-left">@group.Key</th></tr>
+                            @foreach (var row in group)
+                            {
+                                <tr class="border-b border-slate-200">
+                                    <td class="py-0.5 pl-4">@row.Nama</td>
+                                    @for (var i = 0; i < report.MataUang.Count; i++)
+                                    {
+                                        <td class="text-right tabular-nums">@(row.Jumlah[i] == 0 ? "---" : row.Jumlah[i].ToString("N0", Id))</td>
+                                        <td class="text-right tabular-nums">@row.Total[i].ToString("N0", Id)</td>
+                                    }
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </ChildContent>
+</ReportShell>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private DateTime from = DateTime.Today;
+    private DateTime to = DateTime.Today;
+    private bool loading;
+    private string? error;
+    private string period = "";
+    private Recap? report;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            report = await Accounting.RecapAsync(from, to);
+            period = $"{from:dd/MM/yyyy} sampai {to:dd/MM/yyyy}";
+        }
+        catch (HttpRequestException ex)
+        {
+            report = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+    }
+}
