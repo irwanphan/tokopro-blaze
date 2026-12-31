@@ -158,6 +158,12 @@ builder.Services.AddScoped(serviceProvider =>
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlGoodsReceiptWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlSalesDetails(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlSampleWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddSingleton(serviceProvider =>
     new CostRecalculationJob(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
@@ -251,6 +257,8 @@ api.MapGoodsReceipts();
 api.MapDeliveries();
 api.MapWaybills();
 api.MapPostingChecks();
+api.MapSalesDetails();
+api.MapSamples();
 api.MapTransfers();
 api.MapAdjustments();
 api.MapOpnames();
