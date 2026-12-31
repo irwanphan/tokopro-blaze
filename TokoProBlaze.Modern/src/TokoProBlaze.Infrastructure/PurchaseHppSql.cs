@@ -10,6 +10,7 @@ internal static class PurchaseHppSql
 {
     /// <summary>Tabel transaksi yang sedang disimpan: tbfakturbeli atau tbterimabarang.</summary>
     private const string Invoice = "tbfakturbeli";
+    private const string Assembling = "tbrepacking";
 
     private static string ItemCodes(string table) => $"(SELECT KodeBarang FROM {table}_item WHERE NoForm=@noForm)";
 
@@ -49,7 +50,7 @@ internal static class PurchaseHppSql
                 UNION ALL
                 (SELECT 'R' TipeForm, CONCAT('7',t1.NoForm) NoForm, t1.TglForm, t2.KodeBarang, t2.JumlahHargaVI JumlahHargaNET, 0 JumlahFBK, t2.HPPK, t2.FBKK, t2.AvgHargaBeliK, @mataUang KodeMU, 1 KursMU, t2.QtyK, t2.SatuanIN, t2.HargaSatuan, '' Diskon, 0 DiskonRp
                  FROM tbrepacking t1, tbrepacking_item t2 {From}
-                 WHERE t1.NoForm=t2.NoForm {date} AND t2.QtyR>0 {Match})
+                 WHERE t1.NoForm=t2.NoForm {date} AND t2.QtyR>0 {(table == Assembling ? exclude : "")} {Match})
                 UNION ALL
                 (SELECT 'KN' TipeForm, CONCAT('6',t1.NoForm) NoForm, t1.TglForm, t2.KodeBarang, t2.JumlahHargaNET, 0 JumlahFBK, t2.HPPK, t2.FBKK, t2.AvgHargaBeliK, t1.KodeMU, t1.KursMU, t2.QtyK, t2.Satuan, t2.HargaSatuan, t2.Diskon, t2.DiskonRp
                  FROM tbkonsinyasi t1, tbkonsinyasi_item t2 {From}
@@ -68,11 +69,41 @@ internal static class PurchaseHppSql
     public static string LastHpp(string table) =>
         $"SELECT tHPP.KodeBarang, tHPP.HPPK FROM {LastCost(untilYesterday: true, forPrice: false, table: table)}";
 
+    /// <summary>
+    /// Harga baris assembling ("ReCalcKURNB" tipe R): barang terpakai memakai HPP, barang terbentuk
+    /// membagi rata total nilai terpakai.
+    /// </summary>
+    public static IEnumerable<string> AssemblingPrices()
+    {
+        const string Factor = "IF(tbitem.SatuanOUT=tbbarang.Satuan1,IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1),IF(tbitem.SatuanOUT=tbbarang.Satuan2,IF(tbbarang.QtyBagi2=0,1,tbbarang.QtyBagi2),IF(tbitem.SatuanOUT=tbbarang.Satuan3,IF(tbbarang.QtyBagi3=0,1,tbbarang.QtyBagi3),1)))";
+        return
+        [
+            $"""
+            UPDATE tbrepacking_item tbitem, tbbarang, {LastCost(untilYesterday: true, forPrice: false, table: Assembling)}
+            SET tbitem.HargaSatuan=TRUNCATE(tHPP.HPPK*{Factor},8), tbitem.HargaSatuanK=TRUNCATE(tHPP.AvgHargaBeliK*{Factor},8)
+            WHERE tbitem.KodeBarang=tHPP.KodeBarang AND tbitem.KodeBarang=tbbarang.Kode AND tbbarang.KodeTipeBarang='BRG'
+              AND tbitem.NoForm=@noForm AND tbitem.QtyOUT<>0
+            """,
+            "UPDATE tbrepacking_item SET JumlahHarga=-(QtyOUT*HargaSatuan), JumlahHargaNET=-(QtyOUT*HargaSatuan), JumlahHargaVI=-(QtyOUT*HargaSatuanK) WHERE NoForm=@noForm AND QtyOUT<>0",
+            "SET @TotalTerpakai:=(SELECT SUM(JumlahHargaNET) FROM tbrepacking_item WHERE NoForm=@noForm AND QtyOUT<>0 GROUP BY NoForm)",
+            "SET @TotalTerpakaiVI:=(SELECT SUM(JumlahHargaVI) FROM tbrepacking_item WHERE NoForm=@noForm AND QtyOUT<>0 GROUP BY NoForm)",
+            "SET @QtyTerbentuk:=(SELECT SUM(QtyIN) FROM tbrepacking_item WHERE NoForm=@noForm AND QtyIN<>0 GROUP BY NoForm)",
+            "SET @HPPTerbentuk:=IF(@QtyTerbentuk>0,ABS(@TotalTerpakai/@QtyTerbentuk),0)",
+            "SET @HPPTerbentukVI:=IF(@QtyTerbentuk>0,ABS(@TotalTerpakaiVI/@QtyTerbentuk),0)",
+            """
+            UPDATE tbrepacking_item tbitem, tbbarang
+            SET tbitem.HargaSatuan=@HPPTerbentuk, tbitem.JumlahHarga=tbitem.QtyIN*@HPPTerbentuk, tbitem.JumlahHargaNET=tbitem.QtyIN*@HPPTerbentuk,
+                tbitem.JumlahHargaVI=tbitem.QtyIN*@HPPTerbentukVI, tbitem.HargaSatuanK=@HPPTerbentuk/(tbitem.QtyK/tbitem.QtyIN)
+            WHERE tbitem.KodeBarang=tbbarang.Kode AND tbbarang.KodeTipeBarang='BRG' AND tbitem.NoForm=@noForm AND tbitem.QtyIN<>0
+            """,
+        ];
+    }
+
     /// <summary>HPP rata-rata bergerak per tanggal, ditulis ke item faktur.</summary>
     public static IEnumerable<string> UpdateHpp(string table = Invoice) =>
     [
         "SET @KursMU:=1",
-        $"SET @KursMU:=(SELECT KursMU FROM {table} AS tbt WHERE NoForm=@noForm)",
+        table == Assembling ? "SET @KursMU:=1" : $"SET @KursMU:=(SELECT KursMU FROM {table} AS tbt WHERE NoForm=@noForm)",
         $"""
         UPDATE {table}_item tbitem,
           (SELECT tbbarang.Kode KodeBarang,
@@ -109,7 +140,7 @@ internal static class PurchaseHppSql
            LEFT JOIN {LastCost(untilYesterday: true, forPrice: false, table: table)} ON tbbarang.Kode=tHPP.KodeBarang
           WHERE tbbarang.KodeTipeBarang='BRG' AND tbbarang.Kode IN {ItemCodes(table)}) tbtmp
         SET tbitem.HPPK=tbtmp.HPPK, tbitem.FBKK=tbtmp.FBKK, tbitem.AvgHargaBeliK=tbtmp.AvgHargaBeliK
-        WHERE tbitem.NoForm=@noForm {(table == Invoice ? "AND (tbitem.TB_Terproses IS NULL AND tbitem.KN_Terproses IS NULL)" : "")}
+        WHERE tbitem.NoForm=@noForm {(table == Invoice ? "AND (tbitem.TB_Terproses IS NULL AND tbitem.KN_Terproses IS NULL)" : table == Assembling ? "AND tbitem.QtyR>0" : "")}
           AND tbitem.KodeBarang=tbtmp.KodeBarang
         """,
     ];
@@ -157,10 +188,9 @@ internal static class PurchaseHppSql
           tbbarang
         SET tbqty.Init_KodeMU=tbbarang.KodeMUHargaBeli,
             tbqty.Init_HargaSatuan=tbbarang.HargaBeli_I,
-            tbqty.HPPK=fDiskon((fDiskon(tbbarang.HargaBeli_I, tbbarang.Diskon_Beli)-tbbarang.DiskonRp_Beli)/IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1),TRUNCATE((SELECT TotalDiskon2/SubTotal*100 FROM {table} WHERE NoForm=@noForm),6)),
+            tbqty.HPPK=fDiskon((fDiskon(tbbarang.HargaBeli_I, tbbarang.Diskon_Beli)-tbbarang.DiskonRp_Beli)/IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1),TRUNCATE((SELECT TotalDiskon2/SubTotal*100 FROM {(table == Assembling ? Invoice : table)} WHERE NoForm=@noForm),6)),
             tbqty.FBKK=0,
-            tbqty.KodePajak=(SELECT KodePajak FROM {table} WHERE NoForm=@noForm),
-            tbqty.PersenPajak=(SELECT PersenPajak FROM {table} WHERE NoForm=@noForm),
+            {(table == Assembling ? "" : $"tbqty.KodePajak=(SELECT KodePajak FROM {table} WHERE NoForm=@noForm), tbqty.PersenPajak=(SELECT PersenPajak FROM {table} WHERE NoForm=@noForm),")}
             tbqty.AvgHargaBeliK=tbbarang.HargaBeli_NET/IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1)
         WHERE tbbarang.Kode=tbqty.KodeBarang AND tbbarang.Kode IN (SELECT tItem1.KodeBarang FROM {table}_item tItem1 WHERE tItem1.NoForm=@noForm AND tItem1.KodeBarang=tbbarang.Kode)
         """,
