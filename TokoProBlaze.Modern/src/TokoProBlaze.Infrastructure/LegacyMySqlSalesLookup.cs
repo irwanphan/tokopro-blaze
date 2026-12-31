@@ -9,9 +9,9 @@ public sealed record SalesUnit(string Satuan, decimal Harga, string Diskon, deci
 public sealed record SalesItemOption(string Kode, string Nama, bool Pajak, string Satuan, List<SalesUnit> Units);
 public sealed record SalesOptions(
     List<SalesCustomer> Customers, List<string> Salesmen, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes,
-    List<string> Couriers, string Warehouse);
+    List<string> Couriers, string Warehouse, DiscountColumns Kolom);
 
-public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak);
+public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, decimal DiskonJumlah = 0);
 public sealed record SalesOrder(
     string NoForm, DateTime TglForm, string Salesman, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
     decimal Diskon, string Catatan, List<SalesOrderLine> Lines, List<SalesItemOption> Items);
@@ -39,7 +39,8 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
             await Codes("SELECT Kode FROM tbsyaratbayar ORDER BY HariJT, Kode"),
             await Codes("SELECT Kode FROM tbpajak ORDER BY Kode"),
             await Codes("SELECT Kode FROM tbjasakirim ORDER BY Kode"),
-            warehouse.FirstOrDefault() ?? "");
+            warehouse.FirstOrDefault() ?? "",
+            (await QueryAsync(DiscountColumns.Sql("bJual"), DiscountColumns.From, cancellationToken))[0]);
     }
 
     /// <summary>Usulan nomor berikutnya; user boleh menggantinya.</summary>
@@ -58,10 +59,10 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
         var rows = await QueryAsync(
             """
             SELECT p.NoForm, p.TglForm, p.KodeSalesman, p.KodeJasaKirim, p.KodeSB, p.KodePajak, p.TotalDiskon2, p.Catatan,
-              i.NoItem, i.KodeBarang, i.Qty, i.QtyK, i.QtyTerprosesK, i.Satuan, i.HargaSatuan, i.Diskon, i.DiskonRp, i.bPajak, i.bClosed
+              i.NoItem, i.KodeBarang, i.Qty, i.QtyK, i.QtyTerprosesK, i.Satuan, i.HargaSatuan, i.Diskon, i.DiskonRp, i.bPajak, i.bClosed, i.DiskonRp2
             FROM tbpesanjual p JOIN tbpesanjual_item i ON i.NoForm=p.NoForm
             WHERE p.KodePelanggan=@pelanggan AND p.Status IN ('A','U') AND p.bInclusive<>'1' AND IFNULL(p.Diskon2,'')=''
-              AND NOT EXISTS (SELECT 1 FROM tbpesanjual_item x WHERE x.NoForm=p.NoForm AND (IFNULL(x.KodePaket,'')<>'' OR x.DiskonRp2<>0))
+              AND NOT EXISTS (SELECT 1 FROM tbpesanjual_item x WHERE x.NoForm=p.NoForm AND IFNULL(x.KodePaket,'')<>'')
             ORDER BY p.TglForm DESC, p.NoForm DESC, i.NoItem
             """,
             r =>
@@ -69,7 +70,7 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
                 var factor = Number(r, 10) == 0 ? 1 : Number(r, 11) / Number(r, 10);
                 var line = new SalesOrderLine((int)Number(r, 8), Text(r, 9),
                     Flag(r, 18) ? 0 : (Number(r, 11) - Number(r, 12)) / (factor == 0 ? 1 : factor),
-                    Text(r, 13), Number(r, 14), Text(r, 15) is "0" ? "" : Text(r, 15), Number(r, 16), Flag(r, 17));
+                    Text(r, 13), Number(r, 14), Text(r, 15) is "0" ? "" : Text(r, 15), Number(r, 16), Flag(r, 17), Number(r, 19));
                 return (NoForm: Text(r, 0), Date: r.GetDateTime(1), Salesman: Text(r, 2), Courier: Optional(r, 3), Term: Optional(r, 4),
                     Tax: Optional(r, 5), Discount: Number(r, 6), Remark: Text(r, 7), Line: line);
             },
