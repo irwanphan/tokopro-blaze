@@ -1,0 +1,122 @@
+@page "/cetak/alamat-kirim"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Globalization
+@using TokoProBlaze.Blazor.Features.Cetak.Components
+@using TokoProBlaze.Blazor.Features.Cetak.Models
+@using TokoProBlaze.Blazor.Features.Cetak.Services
+@inject PrintApiClient Printing
+
+<PageTitle>Cetak Alamat Kirim</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Cetak Alamat Kirim</h1>
+
+    <div class="flex flex-wrap items-end gap-2">
+        <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Tipe" @bind="supplier" @bind:after="Reset">
+            <option value="false">Pelanggan</option>
+            <option value="true">Pemasok</option>
+        </select>
+        <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" placeholder="Kode atau nama" aria-label="Cari" @bind="keyword" />
+        <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Search">Cari</button>
+        @if (partners.Count > 0)
+        {
+            <select class="max-w-md rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Nama" value="@partner?.Kode" @onchange="Choose">
+                @foreach (var p in partners)
+                {
+                    <option value="@p.Kode">@p.Kode - @p.Nama</option>
+                }
+            </select>
+        }
+    </div>
+
+    @if (partner is not null)
+    {
+        <div class="grid max-w-2xl gap-2">
+            @if (addresses.Count > 0)
+            {
+                <label class="flex flex-col">Alamat Lain
+                    <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @onchange="e => address = (string)e.Value!">
+                        <option value="@partner.Alamat">@partner.Alamat</option>
+                        @foreach (var other in addresses)
+                        {
+                            <option value="@other">@other</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="flex flex-col">Alamat <textarea rows="2" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="address"></textarea></label>
+            <label class="flex flex-col">Kota <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="city" /></label>
+            <label class="flex flex-col">Telp <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="phone" /></label>
+        </div>
+    }
+    @if (problem is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@problem</div>
+    }
+
+    @if (partner is not null && layout is not null)
+    {
+        <PrintSheet Layout="layout" Values="Values" />
+    }
+</section>
+
+@code {
+    private bool supplier;
+    private string keyword = "", address = "", city = "", phone = "";
+    private PrintLayout? layout;
+    private List<PrintPartner> partners = [];
+    private PrintPartner? partner;
+    private List<string> addresses = [];
+    private string? problem;
+
+    private Dictionary<string, string> Values
+    {
+        get
+        {
+            var values = new Dictionary<string, string>
+            {
+                ["txtKode"] = partner!.Kode, ["txtNama"] = partner.Nama, ["txtAlamat"] = address, ["txtKota"] = city, ["txtTelp"] = phone,
+            };
+            foreach (var item in layout!.Items.Where(i => i.Tag != ""))
+            {
+                values[item.Name] = partner.Kolom.GetValueOrDefault(item.Tag, "");
+            }
+            return values;
+        }
+    }
+
+    protected override Task OnInitializedAsync() => Run(async () => layout = await Printing.LayoutAsync("CetakAlamatKirim"));
+
+    private void Reset() => (partners, partner, problem) = ([], null, null);
+
+    private Task Search() => Run(async () =>
+    {
+        Reset();
+        partners = await Printing.PartnersAsync(supplier, keyword.Trim());
+        if (partners.Count == 0) problem = "Tidak ditemukan.";
+        else await Select(partners[0]);
+    });
+
+    private Task Choose(ChangeEventArgs e) => Run(() => Select(partners.First(p => p.Kode == (string?)e.Value)));
+
+    private async Task Select(PrintPartner value)
+    {
+        partner = value;
+        (address, city, phone) = (value.Alamat, value.Kota, value.Telp);
+        // Alamat lain hanya ada untuk pelanggan.
+        addresses = supplier ? [] : await Printing.AddressesAsync(value.Kode);
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        problem = null;
+        try
+        {
+            await action();
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = ex.Message;
+        }
+    }
+}
