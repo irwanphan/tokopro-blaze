@@ -21,6 +21,10 @@ public sealed class PurchaseApiClient(HttpClient httpClient)
     public async Task<List<PurchaseOrder>> OpenOrdersAsync(string supplier) =>
         await httpClient.GetFromJsonAsync<List<PurchaseOrder>>($"/api/purchase-input/orders?supplier={Uri.EscapeDataString(supplier)}") ?? [];
 
+    public async Task<PurchaseConsignments> OpenConsignmentsAsync(string supplier, string noForm) =>
+        (await httpClient.GetFromJsonAsync<PurchaseConsignments>(
+            $"/api/purchase-input/consignments?supplier={Uri.EscapeDataString(supplier)}&no={Uri.EscapeDataString(noForm)}"))!;
+
     public async Task<List<PurchaseOrder>> OpenReceiptsAsync(string supplier, string noForm) =>
         await httpClient.GetFromJsonAsync<List<PurchaseOrder>>(
             $"/api/purchase-input/receipts?supplier={Uri.EscapeDataString(supplier)}&no={Uri.EscapeDataString(noForm)}") ?? [];
