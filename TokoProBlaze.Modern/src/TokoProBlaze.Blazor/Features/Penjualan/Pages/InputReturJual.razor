@@ -3,6 +3,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject SalesReturnApiClient Returns
 @inject NavigationManager Nav
+@inject TokoProBlaze.Blazor.Features.Pengaturan.Services.ExtraApiClient Extras
 
 <PageTitle>@Heading</PageTitle>
 
@@ -105,6 +106,10 @@
                             <th class="text-right">Harga</th>
                             <th class="pl-3 text-right">Qty retur</th>
                             <th class="text-right">Jumlah</th>
+                            @if (expiry)
+                            {
+                                <th class="pl-3">Tgl kadaluarsa</th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
@@ -131,6 +136,10 @@
                                            @onchange="e => Change(() => row.Qty = Amount(e))" />
                                 </td>
                                 <td class="text-right tabular-nums">@Money(row.Qty * (line.HargaSatuan - line.DiskonRp))</td>
+                                @if (expiry)
+                                {
+                                    <td class="pl-3"><input type="date" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Tgl kadaluarsa" value="@IsoDay(row.TglExpired)" disabled="@locked" @onchange="e => row.TglExpired = Day(e)" /></td>
+                                }
                             </tr>
                         }
                     </tbody>
@@ -178,6 +187,10 @@
 </section>
 
 @code {
+    private bool expiry;
+    private static string? IsoDay(DateTime? value) => value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static DateTime? Day(ChangeEventArgs e) =>
+        DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
     private const string Field = "rounded-md border border-slate-300 bg-white px-2 py-1.5";
     private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
     private static readonly System.Globalization.CultureInfo Indonesian = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
@@ -186,6 +199,7 @@
     {
         public ReturnableLine Line { get; } = line;
         public decimal Qty { get; set; }
+        public DateTime? TglExpired { get; set; }
     }
 
     [SupplyParameterFromQuery] private string? No { get; set; }
@@ -210,12 +224,13 @@
         decimal.TryParse(Text(e), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
 
     private SalesReturnDraft Draft() => new(noForm, date, customer, invoice, warehouse, salesman, discount, remark,
-        rows?.Where(r => r.Qty != 0).Select(r => new SalesReturnItem(r.Line.NoItem, r.Qty)).ToList() ?? []);
+        rows?.Where(r => r.Qty != 0).Select(r => new SalesReturnItem(r.Line.NoItem, r.Qty, r.TglExpired)).ToList() ?? []);
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            expiry = await Extras.ExpiryEnabledAsync();
             if (Editing)
             {
                 await LoadStored();
@@ -250,7 +265,8 @@
         salesman = draft.KodeSalesman;
         if (salesman != "" && !loaded.Salesmen.Contains(salesman)) loaded.Salesmen.Add(salesman);
         var typed = draft.Items.ToDictionary(i => i.NoItem, i => i.Qty);
-        rows = stored.Detail.Lines.Select(l => new Row(l) { Qty = typed.GetValueOrDefault(l.NoItem) }).ToList();
+        var expired = draft.Items.ToDictionary(i => i.NoItem, i => i.TglExpired);
+        rows = stored.Detail.Lines.Select(l => new Row(l) { Qty = typed.GetValueOrDefault(l.NoItem), TglExpired = expired.GetValueOrDefault(l.NoItem) }).ToList();
         versi = stored.Versi;
         options = loaded;
         await Recalculate();
