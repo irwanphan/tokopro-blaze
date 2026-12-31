@@ -6,7 +6,6 @@ Dipetakan 30/12/2026 dari menu web, `zMENU.Designer.vb` (lebih tua dari build de
 | Kelompok | Menu |
 |---|---|
 | Posting & perbaikan | Invalid Posting (query memakai tabel `tbhpp` yang tidak ada di database ini) |
-| Pajak | Kurs Pajak, Bayar Pajak |
 | Cetak | Barcode, Label Harga, Alamat Kirim, Kwitansi |
 
 ## B. Pengelolaan sistem
