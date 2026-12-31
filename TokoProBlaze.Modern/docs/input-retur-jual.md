@@ -6,7 +6,7 @@ Kode: `LegacyMySqlSalesReturnWriter`, `/api/sales-returns`, halaman `penjualan/r
 ## Cakupan
 
 Retur atas satu faktur penjualan, tanpa uang tunai (nilainya dipotong lewat Pelunasan Piutang).
-Masih lewat TokoPro lama: retur tanpa faktur, retur Kirim Barang, barang paket, diskon baris kedua/promo,
+Masih lewat TokoPro lama: retur tanpa faktur, retur Kirim Barang, barang paket, promo dengan Diskon Jumlah,
 nomor seri, PPN dibebaskan, harga termasuk pajak, faktur mata uang asing, dan perusahaan yang memakai poin pelanggan.
 
 ## Yang ditulis
@@ -36,3 +36,9 @@ nomor seri, PPN dibebaskan, harga termasuk pajak, faktur mata uang asing, dan pe
   Di TokoPro lama qty retur hanya bisa diubah lewat tombol "…" di No Faktur.
 - Hapus dibandingkan: semua tabel sama. Awalan nomor dan tanggal di log `HAPUS` sempat tertinggal, sudah diperbaiki
   (juga di Retur Beli).
+
+## Diskon Jumlah
+
+Diskon per satuan mengikuti faktur. Diskon Jumlah diisi bawaan sebesar potongan baris fakturnya secara utuh, seperti TokoPro lama, dan boleh diganti di layar (mis. saat retur sebagian). Tidak boleh melebihi jumlah baris retur. Diuji 31/12/2026 di database salinan: retur penuh sama dengan fakturnya; belum dibandingkan dengan retur buatan TokoPro lama.
+
+Dibandingkan 01/01/2027 dengan RJ/27/01/000001 buatan TokoPro lama (satu baris ber-Diskon Harga, diskon faktur 10.000): header, baris, versi, dan log sama. Retur baris ber-Diskon Jumlah belum dibandingkan.
