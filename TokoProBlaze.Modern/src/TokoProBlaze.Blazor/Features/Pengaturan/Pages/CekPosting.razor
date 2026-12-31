@@ -3,6 +3,7 @@
 @using TokoProBlaze.Blazor.Features.Pengaturan.Models
 @using TokoProBlaze.Blazor.Features.Pengaturan.Services
 @inject PostingCheckApiClient Checks
+@implements IDisposable
 
 <PageTitle>Cek Posting</PageTitle>
 
@@ -28,18 +29,55 @@
             <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
             <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
         }
-        <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-40" disabled="@busy" @onclick="Run">Cek</button>
+        <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-40" disabled="@Locked" @onclick="Run">Cek</button>
         <span class="grow"></span>
-        <button class="rounded-lg border border-amber-600 px-3 py-1.5 text-amber-700 disabled:opacity-40" disabled="@busy" @onclick="() => confirmRepair = true">Repair Stok</button>
+        <button class="rounded-lg border border-amber-600 px-3 py-1.5 text-amber-700 disabled:opacity-40" disabled="@Locked" @onclick="() => (confirmRepair, confirmRecalc) = (true, false)">Repair Stok</button>
+        <button class="rounded-lg border border-amber-600 px-3 py-1.5 text-amber-700 disabled:opacity-40" disabled="@Locked" @onclick="() => (confirmRecalc, confirmRepair) = (true, false)">Rekalkulasi HPP</button>
     </div>
 
     @if (confirmRepair)
     {
         <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
             <span>Stok semua barang di semua gudang dihitung ulang dari transaksinya. Bisa beberapa menit; jangan tutup halaman ini. Lanjutkan?</span>
-            <button class="rounded bg-amber-600 px-3 py-1 text-white" disabled="@busy" @onclick="Repair">Ya, repair</button>
+            <button class="rounded bg-amber-600 px-3 py-1 text-white" disabled="@Locked" @onclick="Repair">Ya, repair</button>
             <button class="rounded border border-slate-300 bg-white px-3 py-1" @onclick="() => confirmRepair = false">Batal</button>
         </div>
+    }
+    @if (confirmRecalc)
+    {
+        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
+            <span>HPP semua transaksi sejak awal dihitung ulang, termasuk bulan yang sudah tutup buku. Jurnal tidak diposting ulang. Bisa lama; jangan ada yang input transaksi. Lanjutkan?</span>
+            <button class="rounded bg-amber-600 px-3 py-1 text-white" disabled="@Locked" @onclick="Recalculate">Ya, hitung ulang</button>
+            <button class="rounded border border-slate-300 bg-white px-3 py-1" @onclick="() => confirmRecalc = false">Batal</button>
+        </div>
+    }
+    @if (job is { Running: true })
+    {
+        var percent = job.Total == 0 ? 0 : job.Step * 100 / job.Total;
+        <div class="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
+            <div class="font-semibold">Rekalkulasi HPP</div>
+            <div>@(job.Total == 0 ? "Menyiapkan..." : $"Langkah {job.Step} dari {job.Total}: HPP {job.Form}")@(job.Paused ? " (dijeda)" : "")</div>
+            <div class="h-5 overflow-hidden rounded border border-slate-300 bg-white">
+                <div class="h-full bg-emerald-500" style="width:@(percent)%"></div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="grow">@percent%</span>
+                <button class="rounded border border-slate-300 bg-white px-3 py-1 disabled:opacity-40" disabled="@job.Paused" @onclick='() => Control("pause")'>Jeda</button>
+                <button class="rounded border border-slate-300 bg-white px-3 py-1 disabled:opacity-40" disabled="@(!job.Paused)" @onclick='() => Control("resume")'>Lanjut</button>
+                <button class="rounded border border-slate-300 bg-white px-3 py-1" @onclick='() => Control("stop")'>Tutup</button>
+            </div>
+        </div>
+    }
+    else if (job is not null && watched)
+    {
+        @if (job.Result != "")
+        {
+            <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">@job.Result</div>
+        }
+        @if (job.Error != "")
+        {
+            <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@job.Error</div>
+        }
     }
     @if (error is not null)
     {
@@ -82,6 +120,9 @@
 
     [SupplyParameterFromQuery(Name = "periksa")] public string? Periksa { get; set; }
 
+    [SupplyParameterFromQuery(Name = "aksi")] public string? Aksi { get; set; }
+
+    private string? askedAction;
     private string check = "invalid-calc";
     private string shown = "";
     private DateTime from = new(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -89,7 +130,12 @@
     private List<CheckRow>? rows;
     private List<string> titles = [];
     private string? error, notice, asked;
-    private bool busy, confirmRepair;
+    private bool busy, confirmRepair, confirmRecalc;
+    private RecalculationStatus? job;
+    private bool watched;
+    private readonly CancellationTokenSource leaving = new();
+
+    private bool Locked => busy || job is { Running: true };
 
     private bool Dated => List.First(c => c.Id == check).Dated;
     private string Help => List.First(c => c.Id == check).Help;
@@ -97,9 +143,16 @@
 
     protected override void OnParametersSet()
     {
-        if (asked == Periksa) return;
-        asked = Periksa;
-        if (List.Any(c => c.Id == Periksa)) Select(Periksa!);
+        if (asked != Periksa)
+        {
+            asked = Periksa;
+            if (List.Any(c => c.Id == Periksa)) Select(Periksa!);
+        }
+        if (askedAction != Aksi)
+        {
+            askedAction = Aksi;
+            if (Aksi == "hpp" && !Locked) (confirmRecalc, confirmRepair) = (true, false);
+        }
     }
 
     private void Pick(ChangeEventArgs e) => Select(e.Value?.ToString() ?? check);
@@ -107,7 +160,7 @@
     private void Select(string id)
     {
         check = id;
-        (rows, error, notice, confirmRepair) = (null, null, null, false);
+        (rows, error, notice, confirmRepair, confirmRecalc) = (null, null, null, false, false);
     }
 
     private async Task Run()
@@ -128,6 +181,77 @@
         }
         busy = false;
     }
+
+    // Prosesnya berjalan di API, jadi halaman yang dibuka lagi tetap melihat progresnya.
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            job = await Checks.RecalculationAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+            return;
+        }
+
+        if (job.Running) _ = Watch();
+    }
+
+    private async Task Recalculate()
+    {
+        confirmRecalc = false;
+        error = notice = null;
+        rows = null;
+        try
+        {
+            job = await Checks.RecalculationActionAsync();
+            _ = Watch();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Rekalkulasi HPP gagal dimulai: {ex.Message}";
+        }
+    }
+
+    private async Task Control(string action)
+    {
+        try
+        {
+            job = await Checks.RecalculationActionAsync(action);
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task Watch()
+    {
+        watched = true;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (job is { Running: true } && await timer.WaitForNextTickAsync(leaving.Token))
+            {
+                try
+                {
+                    job = await Checks.RecalculationAsync();
+                }
+                catch (HttpRequestException)
+                {
+                    // Coba lagi pada detik berikutnya.
+                }
+
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose() => leaving.Cancel();
 
     private async Task Repair()
     {
