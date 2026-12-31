@@ -1,0 +1,204 @@
+@page "/cetak/barcode"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Globalization
+@using TokoProBlaze.Blazor.Features.Cetak.Components
+@using TokoProBlaze.Blazor.Features.Cetak.Models
+@using TokoProBlaze.Blazor.Features.Cetak.Services
+@inject PrintApiClient Printing
+
+<PageTitle>Cetak Barcode</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Cetak Barcode</h1>
+    <div class="flex flex-wrap items-end gap-2">
+        <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" placeholder="Kode, nama, atau barcode" aria-label="Cari barang" @bind="keyword" />
+        <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Search">Cari</button>
+        @if (products.Count > 0)
+        {
+            <select class="max-w-md rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Barang" value="@detail?.Barang.Kode" @onchange="Choose">
+                @foreach (var p in products)
+                {
+                    <option value="@p.Kode">@p.Kode - @p.Nama</option>
+                }
+            </select>
+        }
+    </div>
+
+    @if (detail is not null && settings is not null)
+    {
+        <div class="flex flex-wrap items-end gap-3">
+            <label class="flex flex-col">Kode Harga
+                <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value="@priceCode" @onchange="ChoosePriceCode">
+                    @foreach (var option in settings.DaftarHarga)
+                    {
+                        <option value="@option">@option</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col">Kode Barcode
+                <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" list="barcodes" @bind="code" @bind:after="CodeChanged" />
+                <datalist id="barcodes">
+                    @foreach (var value in Codes)
+                    {
+                        <option value="@value"></option>
+                    }
+                </datalist>
+            </label>
+            <label class="flex flex-col">Harga @Unit?.Satuan
+                <input type="number" min="0" step="any" class="w-36 rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="price" />
+            </label>
+            <label class="flex flex-col">Tipe Barcode
+                <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="type">
+                    @foreach (var item in Types)
+                    {
+                        <option value="@item">@item</option>
+                    }
+                </select>
+            </label>
+            <label class="flex flex-col">Range Cetak
+                <span><input type="number" min="1" max="40" class="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Dari label" @bind="from" />
+                    s/d <input type="number" min="1" max="40" class="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Sampai label" @bind="to" /></span>
+            </label>
+            <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Preview">Preview</button>
+        </div>
+    }
+    @if (problem is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@problem</div>
+    }
+
+    @if (shown && layout is not null)
+    {
+        <PrintSheet Layout="layout" Values="values" Hidden="hidden" Symbology="@type" />
+    }
+</section>
+
+@code {
+    private static readonly string[] Types = ["Code11", "Code128", "Code39", "Code93", "EAN128", "EAN13", "EAN8"];
+    private string keyword = "", priceCode = "", code = "", type = "Code128";
+    private PrintLayout? layout;
+    private PrintSettings? settings;
+    private List<PrintProduct> products = [];
+    private PrintProductDetail? detail;
+    private int tingkat;
+    private decimal price;
+    private string? problem;
+
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private PrintUnit? Unit => detail?.Satuan.FirstOrDefault(u => u.Tingkat == tingkat);
+    private string PriceText => price.ToString("#,##0", Id);
+
+    private Task Search() => Run(async () =>
+    {
+        products = await Printing.ProductsAsync(keyword.Trim());
+        detail = null;
+        if (products.Count == 0) problem = "Barang tidak ditemukan.";
+        else await Load(products[0].Kode);
+    });
+
+    private Task Choose(ChangeEventArgs e) => Run(() => Load(e.Value?.ToString() ?? ""));
+
+    private Task ChoosePriceCode(ChangeEventArgs e) => Run(async () =>
+    {
+        priceCode = e.Value?.ToString() ?? "";
+        if (detail is null) return;
+        var unit = tingkat;
+        await Load(detail.Barang.Kode);
+        ChooseUnit(unit);
+    });
+
+    private void ChooseUnit(int value)
+    {
+        tingkat = value;
+        // Membuang nol di belakang koma dari kolom decimal.
+        price = (Unit?.Harga ?? 0) / 1.000000000000000000000000000m;
+        UnitChanged();
+    }
+
+    private int from = 1, to = 40;
+    private bool shown;
+    private Dictionary<string, string> values = [];
+    private HashSet<string> hidden = [];
+
+    private IEnumerable<string> Codes => detail is null ? [] :
+        new[] { detail.Barang.Kode }.Concat(detail.Satuan.Select(u => u.Barcode).Where(b => b != ""));
+
+    protected override Task OnInitializedAsync() => Run(async () =>
+    {
+        layout = await Printing.LayoutAsync("CetakBarcode");
+        settings = await Printing.SettingsAsync();
+        priceCode = settings.DaftarHarga.Contains(settings.KodeHarga) ? settings.KodeHarga : settings.DaftarHarga.FirstOrDefault() ?? "";
+        if (Types.Contains(settings.TipeBarcode)) type = settings.TipeBarcode;
+    });
+
+    private async Task Load(string kode)
+    {
+        detail = await Printing.ProductAsync(kode, priceCode);
+        shown = false;
+        code = "";
+        ChooseUnit(detail.Satuan.FirstOrDefault()?.Tingkat ?? 0);
+    }
+
+    private void UnitChanged() => shown = false;
+
+    // Barcode milik barang menentukan satuan dan harganya.
+    private void CodeChanged()
+    {
+        var unit = detail?.Satuan.FirstOrDefault(u => u.Barcode == code);
+        if (unit is not null) ChooseUnit(unit.Tingkat);
+        else if (code == detail?.Barang.Kode) ChooseUnit(detail.Satuan.FirstOrDefault()?.Tingkat ?? 0);
+        shown = false;
+    }
+
+    private async Task Preview()
+    {
+        shown = false;
+        problem = code == "" ? "Kode Barcode belum diisi." : CheckEan();
+        if (problem is not null || detail is null || layout is null) return;
+
+        values = [];
+        hidden = [];
+        foreach (var item in layout.Items)
+        {
+            var name = item.Name.TrimEnd("0123456789".ToCharArray());
+            if (!int.TryParse(item.Name[name.Length..], out var number)) continue;
+            if (number < from || number > to) hidden.Add(item.Name);
+            values[item.Name] = name switch
+            {
+                "Kode" => detail.Barang.Kode,
+                "Nama" => detail.Barang.Nama,
+                "Harga" => $"{detail.Barang.MataUang} {PriceText}",
+                _ => code,
+            };
+        }
+        shown = true;
+        await Run(() => Printing.SaveSettingsAsync(type, priceCode));
+    }
+
+    private string? CheckEan()
+    {
+        var length = type == "EAN8" ? 8 : type == "EAN13" ? 13 : 0;
+        if (length == 0) return null;
+        if (code.Length != length || !code.All(char.IsAsciiDigit)) return $"Panjang kode harus {length} angka.";
+        var sum = code[..^1].Reverse().Select((c, i) => (c - '0') * (i % 2 == 0 ? 3 : 1)).Sum();
+        var check = (10 - sum % 10) % 10;
+        if (code[^1] - '0' == check) return null;
+        var valid = code[..^1] + check;
+        var message = $"Hasil CHECKDIGIT salah. Kode {code} tidak dapat digunakan. Kode yang valid adalah {valid}.";
+        code = valid;
+        return message;
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        problem = null;
+        try
+        {
+            await action();
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = ex.Message;
+        }
+    }
+}
