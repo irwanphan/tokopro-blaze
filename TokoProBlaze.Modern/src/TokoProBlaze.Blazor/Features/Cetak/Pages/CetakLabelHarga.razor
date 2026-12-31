@@ -5,11 +5,15 @@
 @using TokoProBlaze.Blazor.Features.Cetak.Models
 @using TokoProBlaze.Blazor.Features.Cetak.Services
 @inject PrintApiClient Printing
+@inject PrintLayouts Layouts
 
 <PageTitle>Cetak Label Harga</PageTitle>
 
 <section class="space-y-3 text-sm">
-    <h1 class="text-2xl font-semibold text-slate-900">Cetak Label Harga</h1>
+    <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-semibold text-slate-900">Cetak Label Harga</h1>
+        <a href="cetak/rancang/CetakLabelHarga" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Rancangan</a>
+    </div>
     <div class="flex flex-wrap items-end gap-2">
         <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" placeholder="Kode, nama, atau barcode" aria-label="Cari barang" @bind="keyword" />
         <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Search">Cari</button>
@@ -132,7 +136,7 @@
 
     protected override Task OnInitializedAsync() => Run(async () =>
     {
-        layout = await Printing.LayoutAsync("CetakLabelHarga");
+        layout = (await Layouts.LoadAsync("CetakLabelHarga")).Layout;
         settings = await Printing.SettingsAsync();
         priceCode = settings.DaftarHarga.Contains(settings.KodeHarga) ? settings.KodeHarga : settings.DaftarHarga.FirstOrDefault() ?? "";
     });
