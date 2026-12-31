@@ -7,9 +7,9 @@ public sealed record PurchaseSupplier(string Kode, string Nama, string? KodeSyar
 public sealed record PurchaseUnit(string Satuan, decimal Harga);
 public sealed record PurchaseItemOption(string Kode, string Nama, bool Pajak, string Satuan, List<PurchaseUnit> Units);
 public sealed record PurchaseOptions(
-    List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse);
+    List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse, DiscountColumns Kolom);
 
-public sealed record PurchaseOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, decimal DiskonRp, bool Pajak, DateTime? TglExpired = null, string Gudang = "");
+public sealed record PurchaseOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, decimal DiskonRp, bool Pajak, DateTime? TglExpired = null, string Gudang = "", string Diskon = "", decimal DiskonJumlah = 0);
 public sealed record PurchaseOrder(
     string NoForm, DateTime TglForm, string KodeGudang, string? KodePajak, decimal Diskon,
     List<PurchaseOrderLine> Lines, List<PurchaseItemOption> Items);
@@ -26,7 +26,8 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
         var terms = await QueryAsync("SELECT Kode FROM tbsyaratbayar ORDER BY HariJT, Kode", r => Text(r, 0), cancellationToken);
         var taxes = await QueryAsync("SELECT Kode FROM tbpajak ORDER BY Kode", r => Text(r, 0), cancellationToken);
         var warehouse = await QueryAsync("SELECT KodeGudang FROM tbumum LIMIT 1", r => Text(r, 0), cancellationToken);
-        return new PurchaseOptions(suppliers, warehouses, terms, taxes, warehouse.FirstOrDefault() ?? "");
+        var columns = await QueryAsync(DiscountColumns.Sql("bBeli"), DiscountColumns.From, cancellationToken);
+        return new PurchaseOptions(suppliers, warehouses, terms, taxes, warehouse.FirstOrDefault() ?? "", columns[0]);
     }
 
     /// <summary>Usulan nomor berikutnya; user boleh menggantinya.</summary>
@@ -53,7 +54,7 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
         var rows = await QueryAsync(
             """
             SELECT p.NoForm, p.TglForm, p.KodeGudang, p.KodePajak, p.TotalDiskon2,
-              i.NoItem, i.KodeBarang, i.Qty, i.QtyK, i.QtyTerprosesK, i.Satuan, i.HargaSatuan, i.DiskonRp, i.bPajak, i.bClosed
+              i.NoItem, i.KodeBarang, i.Qty, i.QtyK, i.QtyTerprosesK, i.Satuan, i.HargaSatuan, i.DiskonRp, i.bPajak, i.bClosed, i.Diskon, i.DiskonRp2
             FROM tbpesanbeli p JOIN tbpesanbeli_item i ON i.NoForm=p.NoForm
             WHERE p.KodePemasok=@pemasok AND p.Status IN ('A','U') AND p.bInclusive<>'1' AND IFNULL(p.Diskon2,'')=''
             ORDER BY p.TglForm DESC, p.NoForm DESC, i.NoItem
@@ -64,7 +65,8 @@ public sealed class LegacyMySqlPurchaseLookup(string connectionString)
                 var qtyK = Number(r, 8);
                 var factor = qty == 0 || qtyK == 0 ? 1 : qtyK / qty;
                 var line = new PurchaseOrderLine((int)Number(r, 5), Text(r, 6), Flag(r, 14) ? 0 : (qtyK - Number(r, 9)) / factor,
-                    Text(r, 10), Number(r, 11), Number(r, 12), Flag(r, 13));
+                    Text(r, 10), Number(r, 11), Number(r, 12), Flag(r, 13),
+                    Diskon: Text(r, 15) is "0" ? "" : Text(r, 15), DiskonJumlah: Number(r, 16));
                 return (NoForm: Text(r, 0), Date: r.GetDateTime(1), Warehouse: Text(r, 2), Tax: Optional(r, 3), Discount: Number(r, 4),
                     Processed: Number(r, 9) != 0, Line: line);
             },
