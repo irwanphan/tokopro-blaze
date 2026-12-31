@@ -168,6 +168,15 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPromoWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddSingleton(serviceProvider =>
+{
+    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+    var folder = configuration["Backup:Folder"];
+    return new BackupJob(
+        LegacyConnection.Resolve(configuration) ?? "",
+        string.IsNullOrWhiteSpace(folder) ? Path.Combine(serviceProvider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "App_Data", "backup") : folder,
+        configuration["Backup:MysqlDump"]);
+});
+builder.Services.AddSingleton(serviceProvider =>
     new CostRecalculationJob(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -271,6 +280,7 @@ api.MapDeliveries();
 api.MapWaybills();
 api.MapPostingChecks();
 api.MapLogEvents();
+api.MapBackup();
 api.MapSalesDetails();
 api.MapSamples();
 api.MapPromos();
