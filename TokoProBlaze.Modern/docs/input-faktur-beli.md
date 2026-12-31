@@ -206,4 +206,4 @@ Kolom mengikuti Preferensi (`bJual_` / `bBeli_PakaiDiskon`, `...Rp`, `...Rp2`, `
 
 `JumlahHarga` = Qty x (Harga - Diskon Harga). Diskon Jumlah dipotong sesudahnya: sub total, pembagian diskon faktur, pajak, dan harga beli memakai nilai sesudah potongan.
 
-Diuji 31/12/2026 terhadap FJ/26/12/000104 dan FB/26/12/000104 buatan TokoPro lama: angka header dan baris sama (`HPPK` / `AvgHargaBeliK` beda di desimal ke-12). Belum diuji: satuan selain PCS. Diskon Jumlah belum bisa dipakai bersama promo, dan belum ada di pesanan, terima/kirim barang, dan retur.
+Diuji 31/12/2026 terhadap FJ/26/12/000104 dan FB/26/12/000104 buatan TokoPro lama: angka header dan baris sama (`HPPK` / `AvgHargaBeliK` beda di desimal ke-12). Belum diuji: satuan selain PCS. Diskon Jumlah belum bisa dipakai bersama promo, dan belum ada di terima/kirim barang dan retur. Pesanan sudah mendukungnya (31/12/2026): angka barisnya sama dengan faktur TokoPro lama di atas, tetapi belum dibandingkan dengan pesanan buatan TokoPro lama.

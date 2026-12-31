@@ -4,9 +4,9 @@ Menu **Pembelian → Pesanan Pembelian**. Meniru `SIMPAN` di `frmPesanBeli.vb`. 
 
 ## Cakupan
 
-Pesanan dalam mata uang utama, harga sebelum pajak, diskon per satuan dan diskon pesanan dalam rupiah.
+Pesanan dalam mata uang utama, harga sebelum pajak, diskon per baris dan diskon pesanan dalam rupiah. Diskon %, Diskon Harga, dan Diskon Jumlah per baris bekerja seperti di faktur (lihat "Diskon per baris" di input-faktur-beli.md) dan ikut terbawa saat pesanan diambil ke faktur.
 
-Belum didukung (pakai TokoPro lama): harga termasuk pajak, diskon persen, diskon Rp2, catatan per barang, nomor prefix,
+Belum didukung (pakai TokoPro lama): harga termasuk pajak, catatan per barang, nomor prefix,
 proyek, uang muka, campuran barang kena dan tidak kena pajak.
 
 ## Yang ditulis

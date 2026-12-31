@@ -6,8 +6,10 @@ Kode: `LegacyMySqlSalesOrderWriter`, `/api/sales-orders`, halaman `penjualan/pes
 ## Cakupan
 
 Baru, ubah, hapus, dan daftar. Pesanan tidak menggerakkan stok dan tidak membuat jurnal.
-Masih lewat TokoPro lama: paket, catatan per barang, diskon baris kedua, diskon faktur persen, harga termasuk pajak,
+Masih lewat TokoPro lama: paket, catatan per barang, diskon faktur persen, harga termasuk pajak,
 mata uang asing, menutup/membuka pesanan, dan pesanan yang punya uang muka.
+
+Diskon %, Diskon Harga, dan Diskon Jumlah per baris bekerja seperti di faktur (lihat "Diskon per baris" di input-faktur-jual.md) dan ikut terbawa saat pesanan diambil ke faktur.
 
 ## Yang ditulis
 
