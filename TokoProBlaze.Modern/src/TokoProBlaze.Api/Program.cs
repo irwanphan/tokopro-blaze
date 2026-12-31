@@ -205,6 +205,9 @@ builder.Services.AddScoped(serviceProvider =>
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? "",
         PrintLayoutFolder.Resolve(serviceProvider.GetRequiredService<IConfiguration>(), builder.Environment.ContentRootPath)));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlLogEvents(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTaxWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -267,6 +270,7 @@ api.MapGoodsReceipts();
 api.MapDeliveries();
 api.MapWaybills();
 api.MapPostingChecks();
+api.MapLogEvents();
 api.MapSalesDetails();
 api.MapSamples();
 api.MapPromos();
