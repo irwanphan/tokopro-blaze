@@ -48,6 +48,9 @@ public sealed class AccountingApiClient(HttpClient httpClient)
     public async Task<Worksheet> WorksheetAsync(int year, int month) =>
         (await httpClient.GetFromJsonAsync<Worksheet>($"{Api}/worksheet?year={year}&month={month}"))!;
 
+    public async Task<Recap> RecapAsync(DateTime from, DateTime to) =>
+        (await httpClient.GetFromJsonAsync<Recap>($"{Api}/recap?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}"))!;
+
     public async Task<ProfitLoss> ProfitLossAsync(DateTime from, DateTime to) =>
         (await httpClient.GetFromJsonAsync<ProfitLoss>($"{Api}/profit-loss?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}"))!;
 
