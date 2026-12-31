@@ -1,0 +1,240 @@
+@page "/cetak/rancang/{Name}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Authorization
+@using TokoProBlaze.Blazor.Features.Akun.Services
+@using TokoProBlaze.Blazor.Features.Cetak.Components
+@using TokoProBlaze.Blazor.Features.Cetak.Models
+@using TokoProBlaze.Blazor.Features.Cetak.Services
+@inject PrintLayouts Layouts
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>Rancangan @Title</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Rancangan @Title</h1>
+
+    @if (layout is not null)
+    {
+        <p class="text-slate-600">
+            Geser kotak untuk memindahkan, tarik sudut kanan bawah untuk mengubah ukuran, atau pakai tombol panah.
+            @(custom ? "Ini rancangan web yang tersimpan." : "Ini layout asli dari file desktop.")
+        </p>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@(!canSave)" @onclick="Save">Simpan</button>
+            <button type="button" class="@Plain" @onclick="Load">Batalkan perubahan</button>
+            <button type="button" class="@Plain" disabled="@(!canSave || !custom)" @onclick="Reset">Kembali ke layout asli</button>
+            <button type="button" class="@Plain" @onclick="AddText">Tambah teks</button>
+            <label>Kertas <input type="number" min="10" step="any" class="w-24 @Field" aria-label="Lebar kertas" value="@Number(layout.PageWidth)" @onchange="e => Page(e, true)" />
+                × <input type="number" min="10" step="any" class="w-24 @Field" aria-label="Tinggi kertas" value="@Number(layout.PageHeight)" @onchange="e => Page(e, false)" /> mm</label>
+            <label>Kotak
+                <select class="@Field" value="@selected" @onchange="e => selected = (string?)e.Value">
+                    <option value="">Pilih kotak</option>
+                    @foreach (var i in layout.Items)
+                    {
+                        <option value="@i.Name">@i.Name@(i.Visible ? "" : " (disembunyikan)")</option>
+                    }
+                </select>
+            </label>
+            <span class="text-emerald-700" role="status">@status</span>
+        </div>
+
+        @if (Current is { } item)
+        {
+            <div class="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                <label class="flex flex-col">Kiri (mm) <input type="number" step="0.5" class="w-24 @Field" value="@Number(item.X)" @onchange="e => Apply(i => i with { X = Value(e, i.X) }, i => i with { X = i.X + Value(e, item.X) - item.X })" /></label>
+                <label class="flex flex-col">Atas (mm) <input type="number" step="0.5" class="w-24 @Field" value="@Number(item.Y)" @onchange="e => Apply(i => i with { Y = Value(e, i.Y) }, i => i with { Y = i.Y + Value(e, item.Y) - item.Y })" /></label>
+                <label class="flex flex-col">Lebar <input type="number" min="1" step="0.5" class="w-24 @Field" value="@Number(item.Width)" @onchange="e => Apply(i => i with { Width = Math.Max(1, Value(e, i.Width)) })" /></label>
+                <label class="flex flex-col">Tinggi <input type="number" min="1" step="0.5" class="w-24 @Field" value="@Number(item.Height)" @onchange="e => Apply(i => i with { Height = Math.Max(1, Value(e, i.Height)) })" /></label>
+                @if (item.Type == "XRLabel")
+                {
+                    <label class="flex flex-col">Huruf <input class="w-40 @Field" list="fonts" value="@item.Font" @onchange="e => Apply(i => i with { Font = FontName(e) })" /></label>
+                    <datalist id="fonts"><option value="Tahoma"></option><option value="Times New Roman"></option><option value="Arial"></option><option value="Courier New"></option><option value="Verdana"></option></datalist>
+                    <label class="flex flex-col">Ukuran <input type="number" min="4" step="0.5" class="w-20 @Field" value="@Number(item.FontSize)" @onchange="e => Apply(i => i with { FontSize = Math.Max(4, Value(e, i.FontSize)) })" /></label>
+                    <label class="flex flex-col">Rata
+                        <select class="@Field" value="@Horizontal(item.Align)" @onchange="e => Apply(i => i with { Align = Vertical(i.Align) + (string)e.Value! })">
+                            <option value="Left">Kiri</option><option value="Center">Tengah</option><option value="Right">Kanan</option>
+                        </select>
+                    </label>
+                    <label><input type="checkbox" checked="@item.Bold" @onchange="e => Apply(i => i with { Bold = (bool)e.Value! })" /> Tebal</label>
+                    <label><input type="checkbox" checked="@item.Italic" @onchange="e => Apply(i => i with { Italic = (bool)e.Value! })" /> Miring</label>
+                    <label><input type="checkbox" checked="@item.Border" @onchange="e => Apply(i => i with { Border = (bool)e.Value! })" /> Bingkai</label>
+                    <label class="flex flex-col">Teks tetap
+                        <input class="w-48 @Field" value="@item.Text" @onchange="e => Apply(i => i with { Text = (string?)e.Value ?? string.Empty }, i => i)" />
+                    </label>
+                }
+                <label><input type="checkbox" checked="@item.Visible" @onchange="e => Apply(i => i with { Visible = (bool)e.Value! })" /> Tampil</label>
+                @if (Grouped)
+                {
+                    <label><input type="checkbox" @bind="allLabels" /> Terapkan ke semua label</label>
+                }
+            </div>
+        }
+
+        <div class="overflow-auto">
+            <div @ref="sheet" tabindex="0" class="relative border border-slate-400 bg-white text-black outline-none"
+                 style="width:@PrintSheet.Mm(layout.PageWidth);height:@PrintSheet.Mm(layout.PageHeight);touch-action:none;user-select:none">
+                @foreach (var i in layout.Items)
+                {
+                    var active = i.Name == selected;
+                    <div @key="i.Name" data-item="@i.Name"
+                         style="@PrintSheet.Box(i);cursor:move;outline:@(active ? "0.5mm solid #0284c7" : "0.2mm dashed #94a3b8");opacity:@(i.Visible ? "1" : "0.25")">
+                        @if (i.Type == "XRLabel")
+                        {
+                            <div style="width:100%;height:100%;@PrintSheet.Style(i)"><span style="width:100%;white-space:pre">@Sample(i)</span></div>
+                        }
+                        else if (i.Type == "XRBarCode")
+                        {
+                            <div style="margin:0 2.5mm;height:100%;background:repeating-linear-gradient(90deg,#000 0 0.5mm,#fff 0.5mm 1mm)"></div>
+                        }
+                        else
+                        {
+                            <div style="width:100%;height:100%;box-sizing:border-box;border:0.2mm solid #000;@(i.Ellipse ? "border-radius:50%" : "")"></div>
+                        }
+                        @if (active)
+                        {
+                            <span data-resize style="position:absolute;right:0;bottom:0;width:2.5mm;height:2.5mm;background:#0284c7;cursor:nwse-resize"></span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (problem is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@problem</div>
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1";
+    private const string Plain = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50";
+
+    [Parameter] public string Name { get; set; } = "";
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = default!;
+
+    private PrintLayout? layout;
+    private ElementReference sheet;
+    private DotNetObjectReference<RancangCetak>? self;
+    private string? selected, status, problem;
+    private bool custom, canSave, allLabels = true, attached;
+
+    private string Title => PrintLayouts.Names.GetValueOrDefault(Name, Name);
+    private PrintItem? Current => layout?.Items.FirstOrDefault(i => i.Name == selected);
+    private bool Grouped => Name == "CetakBarcode";
+
+    protected override async Task OnInitializedAsync()
+    {
+        canSave = (await Authentication).User.IsSupervisor();
+        if (!PrintLayouts.Names.ContainsKey(Name)) problem = "Layout tidak dikenal.";
+        else await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (attached || layout is null) return;
+        attached = true;
+        self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("tokoPrint.designer", sheet, self);
+    }
+
+    private async Task Load()
+    {
+        (status, problem) = (null, null);
+        try
+        {
+            var (loaded, isCustom) = await Layouts.LoadAsync(Name);
+            // Bingkai digambar paling dulu supaya tidak menutupi kotak di dalamnya.
+            layout = loaded with { Items = loaded.Items.OrderByDescending(i => i.Type == "XRShape").ToList() };
+            custom = isCustom;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = ex.Message;
+        }
+    }
+
+    /// <param name="change">Untuk kotak terpilih.</param>
+    /// <param name="others">Untuk label lain yang sejenis; bila kosong sama dengan change.</param>
+    private void Apply(Func<PrintItem, PrintItem> change, Func<PrintItem, PrintItem>? others = null)
+    {
+        if (layout is null || Current is not { } current) return;
+        var group = current.Name.TrimEnd("0123456789".ToCharArray());
+        var together = Grouped && allLabels;
+        var items = layout.Items.Select(i =>
+            i.Name == current.Name ? change(i)
+            : together && i.Name.TrimEnd("0123456789".ToCharArray()) == group ? (others ?? change)(i)
+            : i).ToList();
+        layout = layout with { Items = items };
+        status = "Belum disimpan.";
+    }
+
+    [JSInvokable]
+    public void Dragged(string name, double dx, double dy, double dw, double dh)
+    {
+        selected = name;
+        static double Round(double value) => Math.Round(value, 2);
+        Apply(i => i with
+        {
+            X = Round(i.X + dx), Y = Round(i.Y + dy),
+            Width = Math.Max(1, Round(i.Width + dw)), Height = Math.Max(1, Round(i.Height + dh)),
+        });
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void Selected(string name)
+    {
+        selected = name;
+        StateHasChanged();
+    }
+
+    private void AddText()
+    {
+        if (layout is null) return;
+        var number = 1;
+        while (layout.Items.Any(i => i.Name == $"teks{number}")) number++;
+        var item = new PrintItem($"teks{number}", "XRLabel", 5, 5, 40, 6, "Tahoma", 9, false, false, "TopLeft", false, true, "Teks", "", "", false, 0.5, 0.5);
+        layout = layout with { Items = [.. layout.Items, item] };
+        selected = item.Name;
+        status = "Belum disimpan.";
+    }
+
+    private void Page(ChangeEventArgs e, bool width)
+    {
+        if (layout is null) return;
+        var value = Math.Clamp(Value(e, width ? layout.PageWidth : layout.PageHeight), 10, 1000);
+        layout = width ? layout with { PageWidth = value } : layout with { PageHeight = value };
+        status = "Belum disimpan.";
+    }
+
+    private async Task Save()
+    {
+        if (!canSave || layout is null) return;
+        await Layouts.SaveAsync(Name, layout);
+        (custom, status) = (true, "Rancangan disimpan.");
+    }
+
+    private async Task Reset()
+    {
+        if (!canSave) return;
+        Layouts.Reset(Name);
+        selected = null;
+        await Load();
+        status = "Kembali ke layout asli.";
+    }
+
+    // Kotak yang diisi data saat cetak ditandai dengan nama kolom atau nama kotaknya.
+    private static string Sample(PrintItem i) => i.Text != "" ? i.Text : "{" + (i.Tag != "" ? i.Tag : i.Name) + "}";
+    private static string Horizontal(string align) => align.EndsWith("Right") ? "Right" : align.EndsWith("Center") ? "Center" : "Left";
+    private static string Vertical(string align) => align.StartsWith("Bottom") ? "Bottom" : align.StartsWith("Middle") ? "Middle" : "Top";
+    private static string FontName(ChangeEventArgs e) => new(((string?)e.Value ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-').ToArray());
+    private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    private static double Value(ChangeEventArgs e, double fallback) =>
+        double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : fallback;
+
+    public void Dispose() => self?.Dispose();
+}
