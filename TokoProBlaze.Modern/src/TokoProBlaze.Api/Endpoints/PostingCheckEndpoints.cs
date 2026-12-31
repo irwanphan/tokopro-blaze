@@ -27,5 +27,10 @@ public static class PostingCheckEndpoints
                 await checks.RepairStockAsync(cancellationToken);
                 return new { Done = true };
             }));
+        group.MapGet("/recalculate-cost", (CostRecalculationJob job) => job.Status);
+        group.MapPost("/recalculate-cost", (CostRecalculationJob job) => job.Start());
+        group.MapPost("/recalculate-cost/pause", (CostRecalculationJob job) => job.Pause());
+        group.MapPost("/recalculate-cost/resume", (CostRecalculationJob job) => job.Resume());
+        group.MapPost("/recalculate-cost/stop", (CostRecalculationJob job) => job.Stop());
     }
 }
