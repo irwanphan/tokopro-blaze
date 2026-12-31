@@ -6,7 +6,7 @@ namespace TokoProBlaze.Infrastructure;
 
 public sealed record WaybillSourceRef(string Tipe, string NoForm);
 
-public sealed record WaybillSource(string Tipe, string NoForm, DateTime TglForm, string KodePelanggan, string Pelanggan, string TotalJenis, bool Selected);
+public sealed record WaybillSource(string Tipe, string NoForm, DateTime TglForm, string KodePelanggan, string Pelanggan, string TotalQty, bool Selected);
 
 public sealed record WaybillLine(string NamaBarang, string Qty, string Catatan);
 
@@ -241,7 +241,7 @@ public sealed class LegacyMySqlWaybillWriter(string connectionString)
     {
         var later = settings.Contains("|SJPILIHFJL|", StringComparison.OrdinalIgnoreCase);
         string Select(string type, string table, bool linked, string extra) => $"""
-            SELECT '{type}' Tipe, t.NoForm, t.TglForm, t.KodePelanggan, p.Nama, IFNULL(t.TotalJenis,'') TotalJenis, {(linked ? 1 : 0)} Dipilih
+            SELECT '{type}' Tipe, t.NoForm, t.TglForm, t.KodePelanggan, p.Nama, IFNULL(t.TotalQty,'') TotalQty, {(linked ? 1 : 0)} Dipilih
             FROM {table} t JOIN tbpelanggan p ON p.Kode=t.KodePelanggan
             WHERE {(linked ? "t.SJ_NoForm=@noForm" : "t.SJ_NoForm IS NULL AND t.TglForm>=@awal" + extra)}
               AND (@pelanggan='' OR t.KodePelanggan=@pelanggan)
@@ -255,7 +255,7 @@ public sealed class LegacyMySqlWaybillWriter(string connectionString)
         var rows = await work.Rows(string.Join(" UNION ALL ", queries.Select(q => $"({q})")) + " ORDER BY Dipilih DESC, NoForm",
             new() { ["noForm"] = noForm, ["awal"] = date.AddDays(-30), ["pelanggan"] = customer });
         return rows.Select(r => new WaybillSource(Text(r["Tipe"]), Text(r["NoForm"]), Date(r["TglForm"]), Text(r["KodePelanggan"]),
-            Text(r["Nama"]), Text(r["TotalJenis"]), Number(r["Dipilih"]) == 1)).ToList();
+            Text(r["Nama"]), Text(r["TotalQty"]), Number(r["Dipilih"]) == 1)).ToList();
     }
 
     private static async Task<List<WaybillLine>> ReadRecapAsync(Work work, string settings, List<WaybillSourceRef> sources)
