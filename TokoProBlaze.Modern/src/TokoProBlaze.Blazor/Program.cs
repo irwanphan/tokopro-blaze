@@ -48,6 +48,7 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjuala
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjualan.Services.SalesDetailApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.PostingCheckApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.LogApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.BackupApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.TransferApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AdjustmentApiClient(http));
 AddApiClient(builder.Services, http => new CashApiClient(http));
@@ -122,6 +123,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapAuthEndpoints();
+TokoProBlaze.Blazor.Features.Pengaturan.Services.BackupDownload.MapBackupDownload(app);
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .RequireAuthorization();
