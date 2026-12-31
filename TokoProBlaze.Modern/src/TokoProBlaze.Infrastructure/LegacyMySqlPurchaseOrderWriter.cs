@@ -44,12 +44,12 @@ public sealed class LegacyMySqlPurchaseOrderWriter(string connectionString)
     {
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
-        var items = await work.Rows("SELECT KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak FROM tbpesanbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var items = await work.Rows("SELECT KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak, DiskonRp2 FROM tbpesanbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
         var draft = new PurchaseDraft(
             noForm, Date(header["TglForm"]), Text(header["KodePemasok"]), Text(header["KodeGudang"]), null, Optional(header["KodePajak"]),
             Number(header["TotalDiskon2"]), "", Text(header["Catatan"]),
             items.Select(i => new PurchaseDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
-                Number(i["DiskonRp"]), Flag(i["bPajak"]))).ToList());
+                Number(i["DiskonRp"]), Flag(i["bPajak"]), Diskon: Text(i["Diskon"]), DiskonJumlah: Number(i["DiskonRp2"]))).ToList());
         return new StoredPurchaseOrder(draft, versi);
     }
 
@@ -118,12 +118,11 @@ public sealed class LegacyMySqlPurchaseOrderWriter(string connectionString)
         var company = await LegacyMySqlSalesWriter.ReadCompanyAsync(work);
         Require(Text(header["KodeMU"]) == Text(company["KodeMU"]) && !Flag(header["bInclusive"]) && Text(header["Diskon2"]) == ""
             && Text(header["NoPrefix"]) == "" && await work.Row("""
-                SELECT NoItem FROM tbpesanbeli_item WHERE NoForm=@noForm AND (IFNULL(DiskonRp2,0)<>0
-                  OR IFNULL(Diskon,'')<>'' OR IFNULL(CatatanItem,'')<>'' OR IFNULL(bClosedByUser,'0')='1' OR IFNULL(QtyTerprosesK,0)<>0 OR IFNULL(KodeInput,KodeBarang)<>KodeBarang) LIMIT 1
+                SELECT NoItem FROM tbpesanbeli_item WHERE NoForm=@noForm AND (IFNULL(CatatanItem,'')<>'' OR IFNULL(bClosedByUser,'0')='1' OR IFNULL(QtyTerprosesK,0)<>0 OR IFNULL(KodeInput,KodeBarang)<>KodeBarang) LIMIT 1
                 """) is null,
             "Pesanan ini memakai fitur yang belum didukung; ubah atau hapus lewat TokoPro lama.");
 
-        var content = await work.Rows("SELECT NoItem, KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak FROM tbpesanbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var content = await work.Rows("SELECT NoItem, KodeBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak, DiskonRp2 FROM tbpesanbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
         content.Insert(0, header);
         var text = string.Join("\n", content.Select(row => string.Join("|", row.Values.Select(Text))));
         return (header, Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(text))));
@@ -180,8 +179,11 @@ public sealed class LegacyMySqlPurchaseOrderWriter(string connectionString)
         }
 
         var lines = new List<Line>();
-        foreach (var item in draft.Items)
+        foreach (var input in draft.Items)
         {
+            var text = (input.Diskon ?? "").Trim().Replace('.', ',');
+            var percentDiscount = text == "" ? 0 : LegacyMySqlSalesWriter.DiscountAmount(input.HargaSatuan, text);
+            var item = input with { Diskon = text, DiskonRp = percentDiscount != 0 ? percentDiscount : input.DiskonRp };
             var row = await work.Row(
                 "SELECT Nama, KodeTipeBarang, bPajakBeli, Satuan1, Satuan2, Satuan3, Satuan4, QtyBagi1, QtyBagi2, QtyBagi3 FROM tbbarang WHERE Kode=@kode",
                 new() { ["kode"] = item.KodeBarang })
@@ -195,19 +197,20 @@ public sealed class LegacyMySqlPurchaseOrderWriter(string connectionString)
             var unit = Array.FindIndex(units, u => u != "" && u.Equals(item.Satuan, StringComparison.OrdinalIgnoreCase));
             Require(unit >= 0, $"Satuan salah untuk '{name}'.");
             decimal[] factors = [Number(row["QtyBagi1"]), Number(row["QtyBagi2"]), Number(row["QtyBagi3"]), 1];
+            Require(item.DiskonJumlah >= 0 && item.DiskonJumlah <= item.Qty * (item.HargaSatuan - item.DiskonRp), $"Diskon jumlah '{name}' melebihi jumlah barisnya.");
             var taxed = draft.KodePajak is not null && (item.Pajak ?? Flag(row["bPajakBeli"]));
             lines.Add(new Line(item, name, taxed, item.Qty * (factors[unit] == 0 ? 1 : factors[unit]), item.Qty * (item.HargaSatuan - item.DiskonRp)));
         }
 
         Require(lines.All(l => l.Taxed) || lines.All(l => !l.Taxed), "Campuran barang kena dan tidak kena pajak belum didukung.");
 
-        var subTotal = lines.Sum(l => l.Gross);
+        var subTotal = lines.Sum(l => l.Gross - l.Draft.DiskonJumlah);
         Require(draft.Diskon <= subTotal, "Total Nett tidak boleh minus.");
         var afterDiscount = subTotal - draft.Diskon;
         var anyTaxed = lines[0].Taxed;
         var dpp = draft.KodePajak is null ? 0 : anyTaxed ? Math.Round(afterDiscount * factor) : Math.Round(afterDiscount);
         var taxTotal = anyTaxed ? Money(afterDiscount * percent * factor / 100) : 0;
-        var totals = new PurchaseTotals(subTotal, draft.Diskon, dpp, taxTotal, afterDiscount + taxTotal, lines.Select(l => l.Gross).ToList());
+        var totals = new PurchaseTotals(subTotal, draft.Diskon, dpp, taxTotal, afterDiscount + taxTotal, lines.Select(l => l.Gross).ToList(), lines.Select(l => l.Draft.DiskonRp).ToList());
         if (!save) return totals;
 
         // Alamat kirim mengikuti gudang, jasa kirim mengikuti pemasok; saat ubah tanpa ganti, isian lama dipertahankan.
@@ -235,19 +238,20 @@ public sealed class LegacyMySqlPurchaseOrderWriter(string connectionString)
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var cost = subTotal == 0 ? line.Gross : line.Gross - line.Gross * (draft.Diskon / subTotal);
+            var gross = line.Gross - line.Draft.DiskonJumlah;
+            var cost = subTotal == 0 ? gross : gross - gross * (draft.Diskon / subTotal);
             var net = Money(line.Taxed ? cost * (100 + percent * factor) / 100 : cost);
             await work.Run("""
                 INSERT INTO tbpesanbeli_item (NoForm, NoItem, KodeBarang, KodeInput, NamaBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp, bPajak,
                   JumlahHarga, DiskonRp2, JumlahHargaNET, NETDiskonItem, NETDiskonFaktur, bClosed, bClosedByUser, QtyK, HargaSatuanK,
                   QtyTerprosesK, CatatanItem, KodeAset)
                 VALUES (@noForm, @no, @barang, @barang, @nama, @qty, @satuan, @harga, @diskon, @diskonRp, @kena,
-                  @jumlah, 0, @net, 0, 0, '0', '0', @qtyK, @hargaK, 0, '', NULL)
+                  @jumlah, @diskonJumlah, @net, 0, 0, '0', '0', @qtyK, @hargaK, 0, '', NULL)
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["barang"] = line.Draft.KodeBarang, ["nama"] = line.Name, ["qty"] = line.Draft.Qty,
-                    ["satuan"] = line.Draft.Satuan, ["harga"] = line.Draft.HargaSatuan, ["diskon"] = "",
+                    ["satuan"] = line.Draft.Satuan, ["harga"] = line.Draft.HargaSatuan, ["diskon"] = line.Draft.Diskon, ["diskonJumlah"] = line.Draft.DiskonJumlah,
                     ["diskonRp"] = line.Draft.DiskonRp, ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net,
                     ["qtyK"] = line.QtyK, ["hargaK"] = Money(net / line.QtyK),
                 });
