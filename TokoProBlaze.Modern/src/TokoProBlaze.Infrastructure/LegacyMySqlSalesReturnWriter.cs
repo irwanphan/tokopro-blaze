@@ -5,7 +5,7 @@ namespace TokoProBlaze.Infrastructure;
 
 /// <param name="NoItem">Nomor baris di faktur penjualan yang diretur.</param>
 /// <param name="Qty">Dalam satuan baris faktur.</param>
-public sealed record SalesReturnItem(int NoItem, decimal Qty, DateTime? TglExpired = null);
+public sealed record SalesReturnItem(int NoItem, decimal Qty, DateTime? TglExpired = null, decimal? DiskonJumlah = null);
 
 /// <summary>Retur atas satu faktur penjualan, tanpa uang tunai: dipotong lewat Pelunasan Piutang.</summary>
 /// <param name="KodeGudang">Gudang tempat barang diterima; boleh beda dari gudang faktur.</param>
@@ -90,12 +90,12 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
     {
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
-        var items = await work.Rows("SELECT FJKB_NoItem, Qty, TglExpired FROM tbreturjual_item WHERE NoForm=@noForm ORDER BY NoItem");
+        var items = await work.Rows("SELECT FJKB_NoItem, Qty, TglExpired, IFNULL(DiskonRp2,0) DiskonRp2 FROM tbreturjual_item WHERE NoForm=@noForm ORDER BY NoItem");
         var discount = AsPercent(Text(header["Diskon2"]));
         if (discount == "" && Number(header["TotalDiskon2"]) != 0) discount = Plain(Number(header["TotalDiskon2"]));
         var draft = new SalesReturnDraft(noForm, Date(header["TglForm"]), Text(header["KodePelanggan"]), Text(header["FJ_Teretur"]),
             Text(header["KodeGudang"]), Text(header["KodeSalesman"]), discount, Text(header["Catatan"]),
-            items.Select(i => new SalesReturnItem((int)Number(i["FJKB_NoItem"]), Number(i["Qty"]), LegacyMySqlExpiry.FromDb(i["TglExpired"]))).ToList());
+            items.Select(i => new SalesReturnItem((int)Number(i["FJKB_NoItem"]), Number(i["Qty"]), LegacyMySqlExpiry.FromDb(i["TglExpired"]), Number(i["DiskonRp2"]))).ToList());
         var invoice = await ReadInvoiceAsync(work, draft.NoFaktur, forUpdate: false);
         return new StoredSalesReturn(draft, versi, await DetailAsync(work, invoice, noForm));
     }
@@ -182,7 +182,7 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
             SELECT i.NoItem, i.KodeBarang, i.NamaBarang, i.Satuan, i.HargaSatuan, i.DiskonRp, i.bPajak, i.Qty, i.QtyK,
               IFNULL((SELECT SUM(x.QtyK) FROM tbreturjual r, tbreturjual_item x
                        WHERE r.NoForm=x.NoForm AND r.FJ_Teretur=i.NoForm AND x.FJKB_NoItem=i.NoItem AND r.NoForm<>@kecuali),0) Diretur,
-              IFNULL(i.DiskonRp2,0) DiskonRp2, i.KodePaket, b.KodeTipeBarang, b.bSerialNumber,
+              IFNULL(i.DiskonRp2,0) DiskonRp2, IFNULL(i.DiscPromo,'') DiscPromo, i.KodePaket, b.KodeTipeBarang, b.bSerialNumber,
               (SELECT COUNT(*) FROM tbbarang_detppn d WHERE d.KodeBarang=i.KodeBarang AND d.bPPNDibebaskan='1') Dibebaskan
             FROM tbfakturjual_item i JOIN tbbarang b ON b.Kode=i.KodeBarang
             WHERE i.NoForm=@faktur ORDER BY i.NoItem
@@ -197,11 +197,11 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
                 Text(r["KodeTipeBarang"]) is not ("BRG" or "NON" or "JAS") ? "Tipe barang ini belum didukung."
                 : Flag(r["bSerialNumber"]) ? "Memakai nomor seri; belum didukung."
                 : Number(r["Dibebaskan"]) != 0 ? "PPN dibebaskan belum didukung."
-                : Number(r["DiskonRp2"]) != 0 ? "Punya diskon baris kedua atau promo; belum didukung."
+                : Number(r["DiskonRp2"]) != 0 && Text(r["DiscPromo"]) != "" ? "Punya promo dengan diskon jumlah; belum didukung."
                 : Text(r["KodePaket"]) != "" ? "Barang paket; belum didukung."
                 : null;
             return new ReturnableLine((int)Number(r["NoItem"]), Text(r["KodeBarang"]), Text(r["NamaBarang"]), Text(r["Satuan"]),
-                Number(r["HargaSatuan"]), Number(r["DiskonRp"]), Flag(r["bPajak"]), qty, Math.Max(left, 0), blocked);
+                Number(r["HargaSatuan"]), Number(r["DiskonRp"]), Flag(r["bPajak"]), qty, Math.Max(left, 0), blocked, Number(r["DiskonRp2"]));
         }).ToList();
 
         // Diskon faktur diusulkan sebagai persen, supaya sebanding dengan yang diretur.
@@ -243,7 +243,7 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
             SELECT 1 FROM tbreturjual r JOIN tbreturjual_item i ON i.NoForm=r.NoForm
               LEFT JOIN tbfakturjual_item f ON f.NoForm=r.FJ_Teretur AND f.NoItem=i.FJKB_NoItem AND f.KodeBarang=i.KodeBarang
             WHERE r.NoForm=@noForm AND (f.NoItem IS NULL OR f.Satuan<>i.Satuan OR f.HargaSatuan<>i.HargaSatuan OR f.DiskonRp<>i.DiskonRp
-              OR IFNULL(i.CatatanItem,'')<>'' OR IFNULL(i.DiskonRp2,0)<>0 OR i.KodePaket IS NOT NULL OR IFNULL(i.bFLCompleted,'0')='1')
+              OR IFNULL(i.CatatanItem,'')<>'' OR i.KodePaket IS NOT NULL OR IFNULL(i.bFLCompleted,'0')='1')
             UNION ALL SELECT 1 FROM tbsn WHERE TipeForm='RJ' AND NoForm=@noForm
             UNION ALL SELECT 1 FROM tbbg WHERE TipeFormOUT='RJ' AND NoFormOUT=@noForm
             UNION ALL SELECT 1 FROM tbreturjual_latercompleted WHERE NoFormRJ=@noForm
@@ -254,7 +254,7 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
         // Perubahan dideteksi dari isinya, supaya simpan ulang yang tidak menaikkan tbversiform tetap ketahuan.
         var version = await work.Row("""
             SELECT MD5(CONCAT_WS('|', r.TglForm, r.FJ_Teretur, r.KodeGudang, r.TotalNET, r.Catatan, r.bCetak, r.KodeSalesman,
-              (SELECT GROUP_CONCAT(i.FJKB_NoItem, ':', i.QtyK ORDER BY i.NoItem) FROM tbreturjual_item i WHERE i.NoForm=r.NoForm))) Versi
+              (SELECT GROUP_CONCAT(i.FJKB_NoItem, ':', i.QtyK, ':', IFNULL(i.DiskonRp2,0) ORDER BY i.NoItem) FROM tbreturjual_item i WHERE i.NoForm=r.NoForm))) Versi
             FROM tbreturjual r WHERE r.NoForm=@noForm
             """);
         return (header, Text(version!["Versi"]));
@@ -293,7 +293,7 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
             """,
             new() { ["user"] = userId, ["komputer"] = workstation, ["noForm"] = work.Parameters["noForm"], ["tanggal"] = date, ["tipe"] = type, ["awal"] = before, ["akhir"] = after });
 
-    private sealed record Line(ReturnableLine Source, decimal Qty, decimal QtyK, decimal Gross, bool Taxed);
+    private sealed record Line(ReturnableLine Source, decimal Qty, decimal QtyK, decimal Gross, bool Taxed, decimal DiskonJumlah);
 
     private static async Task<SalesReturnTotals> RunAsync(Work work, SalesReturnDraft draft, string userId, string workstation, bool save, string? versi)
     {
@@ -377,14 +377,18 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
                     $"'{source.NamaBarang}' belum terdaftar di gudang ini.");
             }
 
+            // Bawaannya potongan jumlah faktur utuh, seperti TokoPro lama; layar boleh menggantinya.
+            var amount = item.DiskonJumlah ?? source.DiskonJumlah;
+            Require(amount >= 0 && amount <= item.Qty * (source.HargaSatuan - source.DiskonRp),
+                $"Diskon jumlah {source.NamaBarang} melebihi jumlah barisnya.");
             var taxed = taxCode is not null && source.Pajak;
-            lines.Add(new Line(source, item.Qty, qtyK, item.Qty * (source.HargaSatuan - source.DiskonRp), taxed));
+            lines.Add(new Line(source, item.Qty, qtyK, item.Qty * (source.HargaSatuan - source.DiskonRp), taxed, amount));
         }
 
         Require(lines.All(l => l.Taxed) || lines.All(l => !l.Taxed), "Campuran barang kena dan tidak kena pajak belum didukung.");
 
         static decimal Money(decimal value) => Math.Round(value, 0, MidpointRounding.AwayFromZero);
-        var subTotal = lines.Sum(l => l.Gross);
+        var subTotal = lines.Sum(l => l.Gross - l.DiskonJumlah);
         var (discount, discountText) = ParseDiscount(draft.Diskon, subTotal, Money);
         // "2" dan "2%" sama artinya; tulisan yang sudah ada dipertahankan.
         foreach (var source in new[] { old, invoice })
@@ -442,14 +446,15 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var cost = subTotal == 0 ? line.Gross : line.Gross - line.Gross * (discount / subTotal);
+            var gross = line.Gross - line.DiskonJumlah;
+            var cost = subTotal == 0 ? gross : gross - gross * (discount / subTotal);
             var net = Money(line.Taxed ? cost * (100 + percent * factor) / 100 : cost);
             await work.Run("""
                 INSERT INTO tbreturjual_item (NoForm, NoItem, KodeGudang, KodeBarang, KodeInput, NamaBarang, Qty, Satuan, HargaSatuan, Diskon, DiskonRp,
                   bPajak, JumlahHarga, DiskonRp2, JumlahHargaNET, HargaJualDPP, KodePaket, TglExpired, NETDiskonItem, NETDiskonFaktur, QtyK, HargaSatuanK, FJKB_NoItem, CatatanItem,
                   QtyR, QtyT, KodeAset, bFLCompleted)
                 SELECT @noForm, @no, @gudang, f.KodeBarang, f.KodeInput, f.NamaBarang, @qty, f.Satuan, f.HargaSatuan, f.Diskon, f.DiskonRp,
-                  @kena, @jumlah, 0, @net, @dppBaris, NULL, @expired, 0, 0, @qtyK, @hargaK, f.NoItem, '',
+                  @kena, @jumlah, @diskonJumlah, @net, @dppBaris, NULL, @expired, 0, 0, @qtyK, @hargaK, f.NoItem, '',
                   IF(b.KodeTipeBarang='BRG', @qtyK, 0), IF(b.KodeTipeBarang='BRG', @qtyK, 0), NULL, '0'
                 FROM tbfakturjual_item f JOIN tbbarang b ON b.Kode=f.KodeBarang
                 WHERE f.NoForm=@faktur AND f.NoItem=@baris
@@ -457,7 +462,7 @@ public sealed class LegacyMySqlSalesReturnWriter(string connectionString)
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["gudang"] = draft.KodeGudang, ["qty"] = line.Qty,
-                    ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net, ["dppBaris"] = Money(cost), ["qtyK"] = line.QtyK,
+                    ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["diskonJumlah"] = line.DiskonJumlah, ["net"] = net, ["dppBaris"] = Money(cost), ["qtyK"] = line.QtyK,
                     ["hargaK"] = Money(net / line.QtyK), ["faktur"] = draft.NoFaktur, ["baris"] = line.Source.NoItem,
                     ["expired"] = LegacyMySqlExpiry.ToDb(draft.Items.FirstOrDefault(d => d.NoItem == line.Source.NoItem && d.Qty != 0)?.TglExpired),
                 });
