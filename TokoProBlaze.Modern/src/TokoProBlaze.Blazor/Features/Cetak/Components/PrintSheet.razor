@@ -1,0 +1,74 @@
+@using System.Globalization
+@using TokoProBlaze.Blazor.Features.Cetak.Models
+@inject IJSRuntime JS
+
+<style>
+    @@page { size: @Mm(Layout.PageWidth) @Mm(Layout.PageHeight); margin: 0; }
+    @@media print {
+        html, body { height: @Mm(Layout.PageHeight - 1); overflow: hidden; margin: 0; }
+        body * { visibility: hidden; }
+        .print-sheet, .print-sheet * { visibility: visible; }
+        .print-sheet { position: fixed !important; left: 0; top: 0; border: 0 !important; }
+    }
+</style>
+
+<div class="flex items-center gap-3">
+    <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Print">Cetak</button>
+    <span class="text-slate-500">Kertas @Layout.PageWidth.ToString("0.#") × @Layout.PageHeight.ToString("0.#") mm, skala 100%.</span>
+</div>
+
+<div class="overflow-auto">
+    <div class="print-sheet relative border border-slate-300 bg-white text-black"
+         style="width:@Mm(Layout.PageWidth);height:@Mm(Layout.PageHeight)">
+        @foreach (var item in Layout.Items.Where(i => i.Visible && !(Hidden?.Contains(i.Name) ?? false)))
+        {
+            var value = Values.GetValueOrDefault(item.Name, item.Text);
+            @if (item.Type == "XRBarCode")
+            {
+                <div @key="@($"{item.Name}|{Symbology ?? item.Symbology}|{value}")" style="@Box(item);@Padding(item)"
+                     data-barcode="@(Symbology ?? item.Symbology)" data-value="@value"></div>
+            }
+            else if (item.Type == "XRShape")
+            {
+                <div style="@Box(item);border:0.2mm solid #000;@(item.Ellipse ? "border-radius:50%" : "")"></div>
+            }
+            else
+            {
+                @* Kotak setinggi satu baris tidak melipat teks. *@
+                <div style="@Box(item);@Style(item)"><span style="width:100%;white-space:@(item.Height < item.FontSize * 0.75 ? "pre" : "pre-wrap")">@value</span></div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PrintLayout Layout { get; set; } = default!;
+
+    /// <summary>Isi per nama kontrol; kontrol lain memakai teks dari layout.</summary>
+    [Parameter, EditorRequired] public Dictionary<string, string> Values { get; set; } = [];
+
+    [Parameter] public HashSet<string>? Hidden { get; set; }
+
+    /// <summary>Tipe barcode pilihan; null berarti mengikuti layout.</summary>
+    [Parameter] public string? Symbology { get; set; }
+
+    private static string Mm(double value) => value.ToString("0.###", CultureInfo.InvariantCulture) + "mm";
+
+    private static string Box(PrintItem i) =>
+        $"position:absolute;left:{Mm(i.X)};top:{Mm(i.Y)};width:{Mm(i.Width)};height:{Mm(i.Height)};overflow:hidden";
+
+    private static string Padding(PrintItem i) => $"box-sizing:border-box;padding:0 {Mm(i.PaddingRight)} 0 {Mm(i.PaddingLeft)}";
+
+    private static string Style(PrintItem i)
+    {
+        var vertical = i.Align.StartsWith("Bottom") ? "flex-end" : i.Align.StartsWith("Middle") ? "center" : "flex-start";
+        var horizontal = i.Align.EndsWith("Right") ? "right" : i.Align.EndsWith("Center") ? "center" : "left";
+        return $"display:flex;align-items:{vertical};text-align:{horizontal};{Padding(i)};line-height:1.15;" +
+               $"font-family:'{i.Font}';font-size:{i.FontSize.ToString("0.##", CultureInfo.InvariantCulture)}pt;" +
+               (i.Bold ? "font-weight:bold;" : "") + (i.Italic ? "font-style:italic;" : "") + (i.Border ? "border:0.2mm solid #000;" : "");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) => await JS.InvokeVoidAsync("tokoPrint.barcodes");
+
+    private async Task Print() => await JS.InvokeVoidAsync("window.print");
+}
