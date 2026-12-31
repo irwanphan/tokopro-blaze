@@ -2,7 +2,7 @@ namespace TokoProBlaze.Blazor.Features.Penjualan.Models;
 
 public sealed record WaybillSourceRef(string Tipe, string NoForm);
 
-public sealed record WaybillSource(string Tipe, string NoForm, DateTime TglForm, string KodePelanggan, string Pelanggan, string TotalJenis, bool Selected);
+public sealed record WaybillSource(string Tipe, string NoForm, DateTime TglForm, string KodePelanggan, string Pelanggan, string TotalQty, bool Selected);
 
 public sealed class WaybillLine
 {
