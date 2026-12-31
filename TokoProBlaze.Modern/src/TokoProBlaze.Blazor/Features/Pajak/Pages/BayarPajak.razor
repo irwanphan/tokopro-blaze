@@ -1,0 +1,67 @@
+@page "/pajak/bayar"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pajak.Models
+@using TokoProBlaze.Blazor.Features.Pajak.Services
+@inject TaxApiClient Tax
+@inject NavigationManager Nav
+
+<PageTitle>Bayar Pajak</PageTitle>
+
+<section class="max-w-xl space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Bayar Pajak</h1>
+    <p class="text-slate-600">Menyusun jurnal penyetoran dari saldo akun pajak. Jurnalnya bisa diperiksa dulu sebelum disimpan.</p>
+
+    <div class="flex flex-wrap items-end gap-2">
+        <label>Masa Pajak
+            <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="month">
+                @for (var i = 1; i <= 12; i++)
+                {
+                    <option value="@i">@Id.DateTimeFormat.GetMonthName(i)</option>
+                }
+            </select>
+        </label>
+        <input type="number" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" aria-label="Tahun" @bind="year" />
+        <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Prepare">
+            @(busy ? "Memeriksa..." : "OK")
+        </button>
+    </div>
+
+    @if (problem is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@problem</div>
+    }
+</section>
+
+@code {
+    private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private int month = DateTime.Today.AddMonths(-1).Month;
+    private int year = DateTime.Today.AddMonths(-1).Year;
+    private bool busy;
+    private string? problem;
+
+    private async Task Prepare()
+    {
+        if (year is < 1900 or > 9999)
+        {
+            problem = "Tahun tidak benar.";
+            return;
+        }
+
+        busy = true;
+        problem = null;
+        try
+        {
+            (var draft, problem) = await Tax.PaymentAsync(year, month);
+            if (draft is not null)
+            {
+                Nav.NavigateTo($"akuntansi/jurnal/baru?pajak={year}-{month:00}");
+                return;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = $"Server tidak menjawab: {ex.Message}";
+        }
+        busy = false;
+    }
+}
