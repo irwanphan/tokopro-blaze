@@ -16,7 +16,7 @@ public sealed record SalesOrder(
     string NoForm, DateTime TglForm, string Salesman, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
     decimal Diskon, string Catatan, List<SalesOrderLine> Lines, List<SalesItemOption> Items);
 
-public sealed record SalesDeliveryLine(int NoItem, string KodeBarang, decimal Qty, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, string Gudang = "");
+public sealed record SalesDeliveryLine(int NoItem, string KodeBarang, decimal Qty, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, string Gudang = "", decimal DiskonJumlah = 0);
 public sealed record SalesDelivery(
     string NoForm, DateTime TglForm, string Salesman, string Gudang, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
     string Catatan, List<SalesDeliveryLine> Lines, List<SalesItemOption> Items);
@@ -96,17 +96,17 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
         var rows = await QueryAsync(
             """
             SELECT h.NoForm, h.TglForm, h.KodeSalesman, h.KodeGudang, h.KodeJasaKirim, h.KodeSB, h.KodePajak, h.Catatan,
-              i.NoItem, i.KodeBarang, i.Qty*(i.QtyK-i.QtyReturK)/i.QtyK, i.Satuan, i.HargaSatuan, i.Diskon, i.DiskonRp, i.bPajak, i.KodeGudang
+              i.NoItem, i.KodeBarang, i.Qty*(i.QtyK-i.QtyReturK)/i.QtyK, i.Satuan, i.HargaSatuan, i.Diskon, i.DiskonRp, i.bPajak, i.KodeGudang, i.DiskonRp2
             FROM tbkirimbarang h JOIN tbkirimbarang_item i ON i.NoForm=h.NoForm
             WHERE h.KodePelanggan=@pelanggan AND IFNULL(h.TipePilih,'')<>'FJ' AND h.bInclusive<>'1' AND IFNULL(h.Diskon2,'')='' AND i.QtyK>i.QtyReturK
               AND NOT EXISTS (SELECT 1 FROM tbfakturjual_item u WHERE u.KB_Terproses=h.NoForm AND u.NoForm<>@faktur)
-              AND NOT EXISTS (SELECT 1 FROM tbkirimbarang_item x WHERE x.NoForm=h.NoForm AND (IFNULL(x.KodePaket,'')<>'' OR x.DiskonRp2<>0))
+              AND NOT EXISTS (SELECT 1 FROM tbkirimbarang_item x WHERE x.NoForm=h.NoForm AND IFNULL(x.KodePaket,'')<>'')
             ORDER BY h.TglForm DESC, h.NoForm DESC, i.NoItem
             """,
             r => (NoForm: Text(r, 0), Date: r.GetDateTime(1), Salesman: Text(r, 2), Warehouse: Text(r, 3), Courier: Optional(r, 4),
                 Term: Optional(r, 5), Tax: Optional(r, 6), Remark: Text(r, 7),
                 Line: new SalesDeliveryLine((int)Number(r, 8), Text(r, 9), Number(r, 10), Text(r, 11), Number(r, 12),
-                    Text(r, 13) is "0" ? "" : Text(r, 13), Number(r, 14), Flag(r, 15), Text(r, 16))),
+                    Text(r, 13) is "0" ? "" : Text(r, 13), Number(r, 14), Flag(r, 15), Text(r, 16), Number(r, 17))),
             cancellationToken, ("pelanggan", customer), ("faktur", invoice));
 
         var codes = rows.Select(r => r.Line.KodeBarang).Distinct().ToList();
