@@ -34,8 +34,9 @@
             }
             else
             {
-                @* Kotak setinggi satu baris tidak melipat teks. *@
-                <div style="@Box(item);@Style(item)"><span style="width:100%;white-space:@(item.Height < item.FontSize * 0.75 ? "pre" : "pre-wrap")">@value</span></div>
+                @* Seperti CanGrow di DevExpress: data yang tidak muat memanjangkan kotaknya ke bawah.
+                   Teks tetap dari layout tidak dilipat, karena sedikit beda lebar huruf di browser. *@
+                <div style="@Grow(item);@Style(item)"><span style="width:100%;white-space:@(Values.ContainsKey(item.Name) ? "pre-wrap" : "pre")">@value</span></div>
             }
         }
     </div>
@@ -56,6 +57,9 @@
 
     private static string Box(PrintItem i) =>
         $"position:absolute;left:{Mm(i.X)};top:{Mm(i.Y)};width:{Mm(i.Width)};height:{Mm(i.Height)};overflow:hidden";
+
+    private static string Grow(PrintItem i) =>
+        $"position:absolute;left:{Mm(i.X)};top:{Mm(i.Y)};width:{Mm(i.Width)};min-height:{Mm(i.Height)}";
 
     private static string Padding(PrintItem i) => $"box-sizing:border-box;padding:0 {Mm(i.PaddingRight)} 0 {Mm(i.PaddingLeft)}";
 
