@@ -189,6 +189,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         Require(await work.Row("SELECT ThnBln FROM tbtutupbuku WHERE TingkatTutup='1' AND ThnBln>=@bulan LIMIT 1",
                 new() { ["bulan"] = date.ToString("yyyyMM", CultureInfo.InvariantCulture) }) is null,
             "Periode tanggal faktur sudah tutup buku.");
+        await TransactionPeriod.RequireAsync(work, date);
     }
 
     internal static void SetCostParameters(Work work, Dictionary<string, object> company, DateTime date)
