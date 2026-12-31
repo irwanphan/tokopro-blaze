@@ -1,0 +1,184 @@
+@page "/inventori/barang-expired"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject InventoryReportApiClient Reports
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Barang Expired</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Barang Expired</h1>
+            <p class="text-sm text-slate-600">Barang bersisa yang tanggal kadaluarsanya sudah lewat atau jatuh dalam sekian hari. Seperti TokoPro lama, tiap barang per gudang memakai tanggal terjauh dari barang masuknya.</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            <label>Expired dalam (hari)
+                <input type="number" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-right" @bind="days" />
+            </label>
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    <MudDataGrid @ref="grid" T="ExpiringRow" Items="Shown" Loading="loading"
+                 Dense="true" Hover="true" Striped="true"
+                 Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+                 Groupable="true" GroupExpanded="false" RowClick="Open"
+                 ColumnsPanelReordering="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column"
+                 FixedHeader="true" Height="min(560px, max(280px, calc(100dvh - 24rem)))">
+        <ToolBarContent>
+            <MudText Typo="Typo.caption">@rows.Count barang</MudText>
+            <MudSpacer />
+            @if (notice is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+            }
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+            <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+        </ToolBarContent>
+        <Columns>
+            <PropertyColumn Property="x => x.Gudang" Title="Gudang" Hidden='layout.IsHidden("Gudang")' HiddenChanged='v => layout.SetHidden("Gudang", v)'
+                            Grouping='layout.IsGrouped("Gudang")' GroupingChanged='v => layout.SetGrouped("Gudang", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Rak" Title="Rak" Hidden='layout.IsHidden("Rak", true)' HiddenChanged='v => layout.SetHidden("Rak", v)'
+                            Grouping='layout.IsGrouped("Rak")' GroupingChanged='v => layout.SetGrouped("Rak", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Kode" Title="Kode Barang" Hidden='layout.IsHidden("Kode")' HiddenChanged='v => layout.SetHidden("Kode", v)'
+                            Grouping='layout.IsGrouped("Kode")' GroupingChanged='v => layout.SetGrouped("Kode", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Nama" Title="Nama Barang" Hidden='layout.IsHidden("Nama")' HiddenChanged='v => layout.SetHidden("Nama", v)'
+                            Grouping='layout.IsGrouped("Nama")' GroupingChanged='v => layout.SetGrouped("Nama", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.TglExpired" Title="Tgl Expired" Format="dd/MM/yyyy" Hidden='layout.IsHidden("TglExpired")' HiddenChanged='v => layout.SetHidden("TglExpired", v)'
+                            Grouping='layout.IsGrouped("TglExpired")' GroupingChanged='v => layout.SetGrouped("TglExpired", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.QtySisa" Title="Qty Sisa" Hidden='layout.IsHidden("QtySisa")' HiddenChanged='v => layout.SetHidden("QtySisa", v)'
+                            Grouping='layout.IsGrouped("QtySisa")' GroupingChanged='v => layout.SetGrouped("QtySisa", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Batch" Title="Batch Num" Hidden='layout.IsHidden("Batch", true)' HiddenChanged='v => layout.SetHidden("Batch", v)'
+                            Grouping='layout.IsGrouped("Batch")' GroupingChanged='v => layout.SetGrouped("Batch", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Tipe" Title="Tipe" Hidden='layout.IsHidden("Tipe", true)' HiddenChanged='v => layout.SetHidden("Tipe", v)'
+                            Grouping='layout.IsGrouped("Tipe")' GroupingChanged='v => layout.SetGrouped("Tipe", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Divisi" Title="Divisi" Hidden='layout.IsHidden("Divisi", true)' HiddenChanged='v => layout.SetHidden("Divisi", v)'
+                            Grouping='layout.IsGrouped("Divisi")' GroupingChanged='v => layout.SetGrouped("Divisi", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Merk" Title="Merk" Hidden='layout.IsHidden("Merk", true)' HiddenChanged='v => layout.SetHidden("Merk", v)'
+                            Grouping='layout.IsGrouped("Merk")' GroupingChanged='v => layout.SetGrouped("Merk", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Grup" Title="Grup" Hidden='layout.IsHidden("Grup", true)' HiddenChanged='v => layout.SetHidden("Grup", v)'
+                            Grouping='layout.IsGrouped("Grup")' GroupingChanged='v => layout.SetGrouped("Grup", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.IsiSatuan" Title="Isi Satuan" Hidden='layout.IsHidden("IsiSatuan", true)' HiddenChanged='v => layout.SetHidden("IsiSatuan", v)'
+                            Grouping='layout.IsGrouped("IsiSatuan")' GroupingChanged='v => layout.SetGrouped("IsiSatuan", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Ukuran" Title="Ukuran" Hidden='layout.IsHidden("Ukuran", true)' HiddenChanged='v => layout.SetHidden("Ukuran", v)'
+                            Grouping='layout.IsGrouped("Ukuran")' GroupingChanged='v => layout.SetGrouped("Ukuran", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.KodePemasok" Title="Kode Pemasok" Hidden='layout.IsHidden("KodePemasok", true)' HiddenChanged='v => layout.SetHidden("KodePemasok", v)'
+                            Grouping='layout.IsGrouped("KodePemasok")' GroupingChanged='v => layout.SetGrouped("KodePemasok", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Pemasok" Title="Nama Pemasok" Hidden='layout.IsHidden("Pemasok")' HiddenChanged='v => layout.SetHidden("Pemasok", v)'
+                            Grouping='layout.IsGrouped("Pemasok")' GroupingChanged='v => layout.SetGrouped("Pemasok", v)'>
+                <GroupTemplate>@GroupRow(context)</GroupTemplate>
+            </PropertyColumn>
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="ExpiringRow" PageSizeOptions="new[] { 100, 500, 1000, 5000 }" />
+        </PagerContent>
+    </MudDataGrid>
+</section>
+
+@code {
+    private const string GridName = "barang-expired";
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private MudDataGrid<ExpiringRow>? grid;
+    private bool loading;
+    private string? error, notice;
+    private GridLayoutState layout = new();
+    private string userId = "";
+
+    private List<ExpiringRow> rows = [];
+    private int days = 90;
+
+    private IEnumerable<ExpiringRow> Shown => rows;
+
+    private RenderFragment GroupRow(GroupDefinition<ExpiringRow> group) => builder =>
+        builder.AddContent(0, $"{group.Title}: {(group.Grouping.Key)} — {group.Grouping.Count()} baris");
+
+    private void Open(DataGridRowClickEventArgs<ExpiringRow> e) =>
+        Nav.NavigateTo($"inventori/kartu-stok?barang={Uri.EscapeDataString(e.Item.Kode)}");
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, GridName));
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            rows = await Reports.ExpiringAsync(days);
+        }
+        catch (HttpRequestException ex)
+        {
+            rows = [];
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        loading = false;
+        notice = null;
+        layout.Reapply();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, GridName, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, GridName);
+        Nav.Refresh(forceReload: true);
+    }
+}
