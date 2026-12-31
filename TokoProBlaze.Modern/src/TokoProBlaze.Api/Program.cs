@@ -192,6 +192,12 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTransferWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlConsignmentReturnWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlConsignmentWriter(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAssemblingWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -324,6 +330,8 @@ api.MapTransfers();
 api.MapAdjustments();
 api.MapExchanges();
 api.MapAssemblings();
+api.MapConsignments();
+api.MapConsignmentReturns();
 api.MapOpnames();
 api.MapItemUses();
 api.MapWarehouseStock();
