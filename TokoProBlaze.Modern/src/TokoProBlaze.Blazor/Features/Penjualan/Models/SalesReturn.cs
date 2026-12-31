@@ -1,6 +1,6 @@
 namespace TokoProBlaze.Blazor.Features.Penjualan.Models;
 
-public sealed record SalesReturnItem(int NoItem, decimal Qty);
+public sealed record SalesReturnItem(int NoItem, decimal Qty, DateTime? TglExpired = null);
 public sealed record SalesReturnDraft(
     string NoForm, DateTime TglForm, string KodePelanggan, string NoFaktur, string KodeGudang, string KodeSalesman, string Diskon,
     string Catatan, List<SalesReturnItem> Items);
