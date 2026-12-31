@@ -143,7 +143,7 @@ stok, HPP dan harga beli. Hapus menandai `tbversiform.Versi` menjadi -(versi+1).
 Versi juga dipakai untuk menolak simpan kalau faktur sudah diubah user lain.
 
 Ditolak: faktur yang sudah dipakai Terima Barang, Retur, Pelunasan Hutang atau Debit Note;
-serta faktur dengan isian di luar layar (pembayaran langsung, biaya kirim, diskon persen,
+serta faktur dengan isian di luar layar (pembayaran langsung, biaya kirim,
 pajak inclusive, catatan per barang, TB/KN, gudang per baris).
 Nomor faktur tidak bisa diganti. Tanggal nota pemasok dipertahankan.
 
@@ -193,3 +193,17 @@ Dibandingkan dengan TokoPro lama (27 Des 2026): `FB/26/12/000005` (BB003 dari `T
 baru: faktur, stok, harga barang, penerimaan dan `tbversiform` sama. Beda hanya jam di log dan digit paling ujung harga
 pokok. Hapus faktur yang sama juga dibandingkan: sama, beda hanya jam di log. Ubah dan penolakan diuji lewat mesin;
 baru dan hapus juga lewat layar. Ubah **belum dibandingkan**.
+
+## Diskon per baris
+
+Kolom mengikuti Preferensi (`bJual_` / `bBeli_PakaiDiskon`, `...Rp`, `...Rp2`, `...Faktur`); kolom yang dimatikan tetap tampil kalau barisnya sudah berisi nilai.
+
+| Kolom | Arti | Disimpan di |
+|---|---|---|
+| Diskon % | persen, boleh bertingkat (`20+5`) | `Diskon`, hasilnya di `DiskonRp` |
+| Diskon Harga | rupiah per satuan; terisi sendiri kalau Diskon % diisi | `DiskonRp` |
+| Diskon Jumlah | rupiah per baris | `DiskonRp2` |
+
+`JumlahHarga` = Qty x (Harga - Diskon Harga). Diskon Jumlah dipotong sesudahnya: sub total, pembagian diskon faktur, pajak, dan harga beli memakai nilai sesudah potongan.
+
+Diuji 31/12/2026 terhadap FJ/26/12/000104 dan FB/26/12/000104 buatan TokoPro lama: angka header dan baris sama (`HPPK` / `AvgHargaBeliK` beda di desimal ke-12). Belum diuji: satuan selain PCS. Diskon Jumlah belum bisa dipakai bersama promo, dan belum ada di pesanan, terima/kirim barang, dan retur.
