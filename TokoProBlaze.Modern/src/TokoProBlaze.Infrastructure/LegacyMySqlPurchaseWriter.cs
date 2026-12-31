@@ -5,7 +5,7 @@ namespace TokoProBlaze.Infrastructure;
 
 public sealed record PurchaseDraftItem(
     string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, decimal DiskonRp = 0, bool? Pajak = null,
-    string? Pesanan = null, int PesananItem = 0, string? Penerimaan = null, int PenerimaanItem = 0);
+    string? Pesanan = null, int PesananItem = 0, string? Penerimaan = null, int PenerimaanItem = 0, DateTime? TglExpired = null);
 
 /// <summary>Faktur beli kredit, mata uang utama; barang diterima dengan faktur atau sudah diterima lewat Terima Barang.</summary>
 public sealed record PurchaseDraft(
@@ -50,14 +50,15 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
         await using var work = await Work.OpenAsync(connectionString, noForm, cancellationToken);
         var (header, versi) = await ReadEditableAsync(work);
         var items = await work.Rows(
-            "SELECT KodeBarang, Qty, Satuan, HargaSatuan, DiskonRp, bPajak, PB_Terproses, PB_NoItem, TB_Terproses, TB_NoItem FROM tbfakturbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
+            "SELECT KodeBarang, Qty, Satuan, HargaSatuan, DiskonRp, bPajak, PB_Terproses, PB_NoItem, TB_Terproses, TB_NoItem, TglExpired FROM tbfakturbeli_item WHERE NoForm=@noForm ORDER BY NoItem");
         var draft = new PurchaseDraft(
             noForm, Convert.ToDateTime(header["TglForm"], CultureInfo.InvariantCulture), Text(header["KodePemasok"]), Text(header["KodeGudang"]),
             Optional(header["KodeSB"]), Optional(header["KodePajak"]), Number(header["TotalDiskon2"]), Text(header["NotaPemasok"]), Text(header["Catatan"]),
             items.Select(i => new PurchaseDraftItem(Text(i["KodeBarang"]), Number(i["Qty"]), Text(i["Satuan"]), Number(i["HargaSatuan"]),
                 Number(i["DiskonRp"]), Text(i["bPajak"]) is "1" or "True",
                 Optional(i["PB_Terproses"]), (int)Number(i["PB_NoItem"]),
-                Optional(i["TB_Terproses"]), (int)Number(i["TB_NoItem"]))).ToList(),
+                Optional(i["TB_Terproses"]), (int)Number(i["TB_NoItem"]),
+                LegacyMySqlExpiry.FromDb(i["TglExpired"]))).ToList(),
             Text(header["NoFakturPajak"]), TerimaNanti: Text(header["TipeKirim"]) == "L");
         return new StoredPurchase(draft, versi);
     }
@@ -156,7 +157,7 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
                 .All(column => Number(header[column]) == 0);
         Require(plain && await work.Row("""
             SELECT NoItem FROM tbfakturbeli_item WHERE NoForm=@noForm AND (IFNULL(Diskon,'')<>'' OR IFNULL(DiskonRp2,0)<>0
-              OR IFNULL(CatatanItem,'')<>'' OR IFNULL(TglExpired,'9999-12-31')<>'9999-12-31' OR IFNULL(JumlahFBK,0)<>0
+              OR IFNULL(CatatanItem,'')<>'' OR IFNULL(JumlahFBK,0)<>0
               OR (TB_Terproses IS NOT NULL)<>(SELECT TipePilih='TB' FROM tbfakturbeli WHERE NoForm=@noForm)
               OR KN_Terproses IS NOT NULL OR KodeGudang<>(SELECT KodeGudang FROM tbfakturbeli WHERE NoForm=@noForm)) LIMIT 1
             """) is null,
@@ -542,13 +543,13 @@ public sealed class LegacyMySqlPurchaseWriter(string connectionString)
                   TglExpired, PersenFBK, JumlahFBK, bClosed, QtyK, HargaSatuanK, QtyTerimaK, PB_Terproses, PB_NoItem,
                   TB_Terproses, TB_NoItem, KN_Terproses, KN_NoItem, CatatanItem, QtyR, QtyT, HPPK, FBKK, AvgHargaBeliK, KodeAset, Kubikasi)
                 VALUES (@noForm, @no, @gudang, @barang, @barang, @nama, @qty, @satuan, @harga, '', @diskonRp, @kena, @jumlah, 0, @net, @hbn, 0, 0,
-                  '9999-12-31', 0, 0, @selesai, @qtyK, @hargaK, @diterima, @pesanan, @pesananItem, @terima, @terimaItem, NULL, 0, '', @gerak, @gerak, 0, 0, 0, NULL, 0)
+                  @expired, 0, 0, @selesai, @qtyK, @hargaK, @diterima, @pesanan, @pesananItem, @terima, @terimaItem, NULL, 0, '', @gerak, @gerak, 0, 0, 0, NULL, 0)
                 """,
                 new()
                 {
                     ["noForm"] = draft.NoForm, ["no"] = i + 1, ["gudang"] = draft.KodeGudang, ["barang"] = line.Draft.KodeBarang,
                     ["nama"] = line.Item.Name, ["qty"] = line.Draft.Qty, ["satuan"] = line.Draft.Satuan, ["harga"] = line.Draft.HargaSatuan,
-                    ["diskonRp"] = line.Draft.DiskonRp, ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net,
+                    ["diskonRp"] = line.Draft.DiskonRp, ["expired"] = LegacyMySqlExpiry.ToDb(line.Draft.TglExpired), ["kena"] = line.Taxed ? "1" : "0", ["jumlah"] = line.Gross, ["net"] = net,
                     ["hbn"] = Money(cost), ["qtyK"] = line.QtyK, ["hargaK"] = Money(net / line.QtyK), ["gerak"] = movesStock ? line.QtyK : 0,
                     ["selesai"] = draft.TerimaNanti ? "0" : "1", ["diterima"] = draft.TerimaNanti ? 0 : line.QtyK,
                     ["pesanan"] = string.IsNullOrEmpty(line.Draft.Pesanan) ? null : line.Draft.Pesanan,
