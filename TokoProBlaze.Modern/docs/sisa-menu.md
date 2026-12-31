@@ -6,7 +6,6 @@ Dipetakan 30/12/2026 dari menu web, `zMENU.Designer.vb` (lebih tua dari build de
 | Kelompok | Menu |
 |---|---|
 | Posting & perbaikan | Invalid Posting (query memakai tabel `tbhpp` yang tidak ada di database ini) |
-| Cetak | Barcode, Label Harga, Alamat Kirim, Kwitansi |
 
 ## B. Pengelolaan sistem
 Setting Periode, Berkas Perusahaan, Database (backup/restore), Maintenance Data, Lock Transaction, Log Events, Generate PIN,
