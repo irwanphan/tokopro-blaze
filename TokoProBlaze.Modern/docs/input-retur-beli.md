@@ -51,3 +51,9 @@ Semua 540 baris retur 2026 lainnya terisi nomor baris faktur. Retur yang barisny
 atau dihapus di sini.
 
 **Belum dibandingkan:** ubah dan hapus.
+
+## Diskon Jumlah
+
+Diskon per satuan mengikuti faktur. Diskon Jumlah diisi bawaan sebesar potongan baris fakturnya secara utuh, seperti TokoPro lama, dan boleh diganti di layar (mis. saat retur sebagian). Tidak boleh melebihi jumlah baris retur. Diuji 31/12/2026 di database salinan: retur penuh sama dengan fakturnya; belum dibandingkan dengan retur buatan TokoPro lama.
+
+Dibandingkan 01/01/2027 dengan RB/27/01/000001 buatan TokoPro lama (satu baris ber-Diskon Harga, diskon faktur 10.000): header, baris, versi, dan log sama. Retur baris ber-Diskon Jumlah belum dibandingkan.
