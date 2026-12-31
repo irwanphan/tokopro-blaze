@@ -20,6 +20,8 @@ public static class ExtraEndpoints
 
     public static void MapExtras(this RouteGroupBuilder api)
     {
+        api.MapGet("/item-warehouse-enabled", async (LegacyMySqlItemWarehouse warehouses, CancellationToken cancellationToken) =>
+            Results.Ok(await warehouses.EnabledAsync(cancellationToken)));
         api.MapGet("/expiry-enabled", async (LegacyMySqlExpiry expiry, CancellationToken cancellationToken) =>
             Results.Ok(await expiry.EnabledAsync(cancellationToken)));
 
