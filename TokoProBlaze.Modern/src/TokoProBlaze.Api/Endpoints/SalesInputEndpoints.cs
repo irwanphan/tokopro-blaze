@@ -46,6 +46,12 @@ public static class SalesInputEndpoints
             Results.Ok(await lookup.OpenOrdersAsync(customer, harga ?? "", cancellationToken)));
         input.MapGet("/deliveries", async (string customer, string? harga, string? no, LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
             Results.Ok(await lookup.OpenDeliveriesAsync(customer, harga ?? "", no ?? "", cancellationToken)));
+        input.MapGet("/consignments", async (string customer, string? harga, string? no, LegacyMySqlSalesLookup lookup, LegacyMySqlConsignmentReturnWriter consignments, CancellationToken cancellationToken) =>
+        {
+            var lines = await consignments.OutstandingAsync(false, customer, no ?? "", cancellationToken);
+            var items = lines.Count == 0 ? [] : await lookup.ItemsByCodeAsync(lines.Select(l => l.KodeBarang).Distinct().ToList(), harga ?? "", cancellationToken);
+            return Results.Ok(new { Lines = lines, Items = items });
+        });
         input.MapGet("/invoice", (string no, LegacyMySqlSalesWriter writer, LegacyMySqlSalesLookup lookup, CancellationToken cancellationToken) =>
             Guarded(async () =>
             {
