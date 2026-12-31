@@ -54,6 +54,8 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengatur
 builder.Services.AddSingleton<TokoProBlaze.Blazor.Features.Pengaturan.Services.ImportedItems>();
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.TransferApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AdjustmentApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.ExchangeApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.AssemblingApiClient(http));
 AddApiClient(builder.Services, http => new CashApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Inventori.Services.PriceListApiClient(http));
 AddApiClient(builder.Services, http => new GiroApiClient(http));
