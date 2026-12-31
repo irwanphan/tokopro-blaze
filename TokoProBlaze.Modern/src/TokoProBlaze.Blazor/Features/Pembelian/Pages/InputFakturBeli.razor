@@ -29,14 +29,17 @@
             <label class="flex flex-col gap-1">Tanggal
                 <input type="date" class="@Field" value="@date.ToString("yyyy-MM-dd")" @onchange="ChangeDate" />
             </label>
-            <label class="flex flex-col gap-1">Gudang
-                <select class="@Field" value="@warehouse" @onchange="e => Change(() => warehouse = Text(e))">
-                    @foreach (var kode in options.Warehouses)
-                    {
-                        <option value="@kode">@kode</option>
-                    }
-                </select>
-            </label>
+            @if (!perItem)
+            {
+                <label class="flex flex-col gap-1">Gudang
+                    <select class="@Field" value="@warehouse" @onchange="e => Change(() => warehouse = Text(e))">
+                        @foreach (var kode in options.Warehouses)
+                        {
+                            <option value="@kode">@kode</option>
+                        }
+                    </select>
+                </label>
+            }
             <label class="flex flex-col gap-1">Pemasok
                 <select class="@Field" value="@supplier?.Kode" @onchange="ChangeSupplier">
                     <option value="">(pilih pemasok)</option>
@@ -107,10 +110,14 @@
                     </select>
                 </label>
             }
-            <table class="w-full text-sm">
+            <table class="w-full text-sm [&_th]:pr-2">
                 <thead>
                     <tr class="text-left text-slate-500">
                         <th class="w-2/5 py-1">Barang</th>
+                        @if (perItem)
+                        {
+                            <th>Gudang</th>
+                        }
                         <th>Qty</th>
                         <th>Satuan</th>
                         <th>Harga</th>
@@ -142,6 +149,17 @@
                                     <div class="text-xs text-slate-500">dari @line.Penerimaan</div>
                                 }
                             </td>
+                            @if (perItem)
+                            {
+                                <td class="pr-2">
+                                    <select class="@Field disabled:bg-slate-100" aria-label="Gudang" value="@(line.Gudang ?? warehouse)" disabled="@(line.Penerimaan is not null)" @onchange="e => Change(() => line.Gudang = Text(e))">
+                                        @foreach (var kode in Warehouses(line))
+                                        {
+                                            <option value="@kode">@kode</option>
+                                        }
+                                    </select>
+                                </td>
+                            }
                             <td class="pr-2"><input type="number" min="0" step="any" class="@($"{Number} disabled:bg-slate-100")" value="@Plain(line.Qty)" disabled="@(line.Penerimaan is not null)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
                             <td class="pr-2">
                                 <select class="@Field" value="@line.Satuan" disabled="@(line.Penerimaan is not null)" @onchange="e => ChooseUnit(line, Text(e))">
@@ -202,7 +220,11 @@
 </section>
 
 @code {
-    private bool expiry;
+    private bool expiry, perItem;
+
+    // Gudang tersimpan yang sekarang nonaktif tetap bisa terpilih.
+    private IEnumerable<string> Warehouses(PurchaseLine line) =>
+        line.Gudang is { } own && !options!.Warehouses.Contains(own) ? options.Warehouses.Append(own) : options!.Warehouses;
     private static string? IsoDay(DateTime? value) => value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     private static DateTime? Day(ChangeEventArgs e) =>
         DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
@@ -244,6 +266,7 @@
         try
         {
             expiry = await Extras.ExpiryEnabledAsync();
+            perItem = await Extras.ItemWarehouseEnabledAsync();
             var loaded = await Purchases.OptionsAsync();
             if (Editing)
             {
@@ -322,6 +345,7 @@
             Penerimaan = i.Penerimaan,
             PenerimaanItem = i.PenerimaanItem,
             TglExpired = i.TglExpired,
+            Gudang = i.KodeGudang,
         }));
         if (!FromReceipt) lines.Add(new());
         options = loaded;
@@ -427,6 +451,7 @@
             Penerimaan = receipt.NoForm,
             PenerimaanItem = l.NoItem,
             TglExpired = l.TglExpired,
+            Gudang = l.Gudang,
         }));
         warehouse = receipt.KodeGudang;
         if (receipt.KodePajak is not null) tax = receipt.KodePajak;
@@ -459,7 +484,7 @@
         noForm, date, supplier?.Kode ?? "", warehouse, term == "" ? null : term, tax == "" ? null : tax, discount, supplierNote, remark,
         lines.Where(l => l.Item is not null)
             .Select(l => new PurchaseDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.DiskonRp, tax != "" && l.Pajak,
-                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem, l.Penerimaan, l.Penerimaan is null ? 0 : l.PenerimaanItem, l.TglExpired))
+                l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem, l.Penerimaan, l.Penerimaan is null ? 0 : l.PenerimaanItem, l.TglExpired, perItem ? l.Gudang ?? warehouse : null))
             .ToList(),
         taxNumber, later && !FromReceipt);
 
