@@ -220,6 +220,12 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlLogEvents(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPins(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlMasterImport(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTaxWriter(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -296,6 +302,7 @@ api.MapDeliveries();
 api.MapWaybills();
 api.MapPostingChecks();
 api.MapLogEvents();
+api.MapExtras();
 api.MapBackup();
 api.MapPeriod();
 api.MapSalesDetails();
