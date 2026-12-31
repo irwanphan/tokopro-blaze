@@ -11,6 +11,9 @@ public sealed record BalanceSheet(List<BalanceRow> Rows, decimal TotalAktiva, de
 /// <summary>Jumlah = kredit dikurangi debet: pendapatan positif, biaya negatif.</summary>
 public sealed record ProfitRow(string KodeLR, string NamaLR, string Label, string Kode, string Nama, decimal Jumlah);
 public sealed record ProfitLoss(List<ProfitRow> Rows);
+public sealed record PeriodicRow(string KodeLR, string NamaLR, string Label, string LabelUrut, string Kode, string Nama, bool Hpp,
+    decimal JumlahHpp, decimal Jumlah, decimal JumlahHidden, decimal JumlahTot);
+public sealed record PeriodicProfit(List<PeriodicRow> Rows);
 
 public sealed record LedgerLine(DateTime? Tanggal, string Ref, string Keterangan, decimal Debet, decimal Kredit, decimal Saldo);
 public sealed record LedgerAccount(string Kode, string Nama, decimal SaldoAwal, decimal Debet, decimal Kredit, decimal SaldoAkhir, List<LedgerLine> Lines);
