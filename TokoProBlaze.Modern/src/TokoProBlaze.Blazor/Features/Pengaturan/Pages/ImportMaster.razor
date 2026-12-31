@@ -1,0 +1,160 @@
+@page "/pengaturan/import/{Kind}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+@inject ExtraApiClient Extras
+@inject ImportedItems Imported
+
+<PageTitle>Import Master @Title</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Import Master @Title dari Excel</h1>
+    <p class="max-w-3xl text-slate-600">Kolom dikenali dari urutannya, seperti file @(Title).xlsx di TokoPro desktop. Data dibaca mulai baris 3 sampai baris pertama tanpa kode. Kode yang sudah ada tidak diubah. Kode induk yang belum ada (grup, merk, tipe, dan sejenisnya) dibuat otomatis.</p>
+
+    <div class="flex flex-wrap items-center gap-3">
+        <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5" @onclick="Template">Buat file contoh</button>
+        @if (template is not null)
+        {
+            <a class="font-medium text-sky-700 underline" download="@template.Nama" href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,@Convert.ToBase64String(template.Isi)">Unduh @template.Nama</a>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+        <InputFile @key="Kind" OnChange="ChooseFile" accept=".xlsx" />
+        @if (result is { Sheets.Count: > 1 })
+        {
+            <label>Sheet
+                <select class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value="@result.Sheet" @onchange="e => Import(e.Value?.ToString(), false)">
+                    @foreach (var name in result.Sheets)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (busy)
+        {
+            <span role="status" class="text-sky-800">Sedang diproses…</span>
+        }
+    </div>
+
+    @if (problem is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@problem</div>
+    }
+
+    @if (result is not null)
+    {
+        var fresh = result.Baris.Count(r => r.Status == "Baru");
+        var existing = result.Baris.Count(r => r.Status == "Sudah ada");
+        var failed = result.Baris.Count(r => r.Status == "Gagal");
+
+        <p class="@(result.Tersimpan ? "rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800" : "")">
+            <strong>@(result.Tersimpan ? "Import selesai." : "Pratinjau, belum disimpan.")</strong>
+            Total @result.Baris.Count baris: @fresh @(result.Tersimpan ? "terimpor" : "akan diimpor"), @existing sudah ada, @failed gagal.
+            @if (result.Referensi.Count > 0)
+            {
+                <br />@(result.Tersimpan ? "Ikut dibuat: " : "Akan ikut dibuat: ")@string.Join(", ", result.Referensi)
+            }
+        </p>
+
+        @if (!result.Tersimpan)
+        {
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@(busy || fresh == 0)" @onclick="() => Import(result.Sheet, true)">Import @fresh data</button>
+        }
+        else if (Kind == "barang" && fresh > 0)
+        {
+            <a class="inline-block rounded-lg border border-sky-700 px-3 py-1.5 text-sky-700" href="@invoiceLink">Siapkan Faktur Pembelian</a>
+        }
+
+        <table class="border-collapse">
+            <thead><tr class="text-left text-slate-500"><th class="pr-4">Baris</th><th class="pr-4">Kode</th><th class="pr-4">Nama</th><th class="pr-4">Status</th><th>Keterangan</th></tr></thead>
+            <tbody>
+                @foreach (var row in result.Baris.OrderBy(r => r.Status == "Gagal" ? 0 : 1).ThenBy(r => r.Baris).Take(Shown))
+                {
+                    <tr class="border-t border-slate-100 @(row.Status == "Gagal" ? "text-rose-700" : row.Status == "Sudah ada" ? "text-slate-400" : "")">
+                        <td class="pr-4">@row.Baris</td><td class="pr-4">@row.Kode</td><td class="pr-4">@row.Nama</td><td class="pr-4">@row.Status</td><td>@row.Masalah</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (result.Baris.Count > Shown)
+        {
+            <p class="text-slate-500">Ditampilkan @Shown baris pertama; baris gagal ada di paling atas.</p>
+        }
+    }
+</section>
+
+@code {
+    private const int Shown = 500;
+
+    [Parameter] public string Kind { get; set; } = "barang";
+
+    private string Title => Kind switch { "pelanggan" => "Pelanggan", "pemasok" => "Pemasok", _ => "Barang" };
+    private byte[]? file;
+    private ImportFile? template;
+    private MasterImportResult? result;
+    private string? problem, invoiceLink, shownKind;
+    private bool busy;
+
+    protected override void OnParametersSet()
+    {
+        if (shownKind == Kind) return;
+        (shownKind, file, template, result, problem, invoiceLink) = (Kind, null, null, null, null, null);
+    }
+
+    private async Task Template()
+    {
+        try
+        {
+            template = await Extras.TemplateAsync(Kind);
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = ex.Message;
+        }
+    }
+
+    private async Task ChooseFile(InputFileChangeEventArgs e)
+    {
+        (file, result, problem) = (null, null, null);
+        try
+        {
+            using var buffer = new MemoryStream();
+            await e.File.OpenReadStream(5 * 1024 * 1024).CopyToAsync(buffer);
+            file = buffer.ToArray();
+        }
+        catch (IOException)
+        {
+            problem = "File tidak bisa dibaca atau lebih dari 5 MB.";
+            return;
+        }
+        await Import(null, false);
+    }
+
+    private async Task Import(string? sheet, bool save)
+    {
+        if (busy || file is null) return;
+        (busy, problem) = (true, null);
+        try
+        {
+            var (data, error) = await Extras.ImportAsync(Kind, file, sheet, save);
+            problem = error;
+            if (data is null) return;
+            result = data;
+            if (data.Tersimpan && Kind == "barang")
+            {
+                // Seperti desktop: barang yang sudah ada di file ikut masuk faktur.
+                var codes = data.Baris.Where(r => r.Status != "Gagal").Select(r => r.Kode).Distinct().ToList();
+                invoiceLink = $"pembelian/faktur/baru?impor={Imported.Add(codes)}";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            problem = $"Tidak bisa menghubungi server: {ex.Message}. Periksa daftar {Title} sebelum mengulang.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
