@@ -5,11 +5,15 @@
 @using TokoProBlaze.Blazor.Features.Cetak.Models
 @using TokoProBlaze.Blazor.Features.Cetak.Services
 @inject PrintApiClient Printing
+@inject PrintLayouts Layouts
 
 <PageTitle>Cetak Kwitansi</PageTitle>
 
 <section class="space-y-3 text-sm">
-    <h1 class="text-2xl font-semibold text-slate-900">Cetak Kwitansi</h1>
+    <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-semibold text-slate-900">Cetak Kwitansi</h1>
+        <a href="cetak/rancang/@size" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5">Rancangan</a>
+    </div>
 
     <form class="flex flex-wrap items-end gap-2" @onsubmit="Show">
         <label class="flex flex-col">No. Faktur Jual <input class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" @bind="number" /></label>
@@ -44,7 +48,7 @@
     {
         values = null;
         if (number.Trim() == "") return;
-        layout = await Printing.LayoutAsync(size);
+        layout = (await Layouts.LoadAsync(size)).Layout;
         var receipt = await Printing.ReceiptAsync(number.Trim());
         number = receipt.NoForm;
         var data = receipt.Kolom;
