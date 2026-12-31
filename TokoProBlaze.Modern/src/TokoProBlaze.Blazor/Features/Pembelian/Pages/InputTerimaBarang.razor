@@ -3,6 +3,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject GoodsReceiptApiClient Receipts
 @inject NavigationManager Nav
+@inject TokoProBlaze.Blazor.Features.Pengaturan.Services.ExtraApiClient Extras
 
 <PageTitle>@Heading</PageTitle>
 
@@ -90,6 +91,10 @@
                             <th class="w-3/5 py-1">Barang</th>
                             <th>Qty</th>
                             <th>Satuan</th>
+                            @if (expiry)
+                            {
+                                <th>Tgl kadaluarsa</th>
+                            }
                             <th></th>
                         </tr>
                     </thead>
@@ -113,6 +118,10 @@
                                         }
                                     </select>
                                 </td>
+                                @if (expiry)
+                                {
+                                    <td class="pr-2"><input type="date" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Tgl kadaluarsa" value="@IsoDay(line.TglExpired)" @onchange="e => line.TglExpired = Day(e)" /></td>
+                                }
                                 <td class="text-right"><button type="button" class="px-2 text-rose-600" title="Hapus baris" @onclick="() => Remove(line)">×</button></td>
                             </tr>
                         }
@@ -135,6 +144,10 @@
                             <th class="text-right">Sisa</th>
                             <th class="pl-3">Satuan</th>
                             <th class="text-right">Diterima</th>
+                            @if (expiry)
+                            {
+                                <th class="pl-3">Tgl kadaluarsa</th>
+                            }
                             <th></th>
                         </tr>
                     </thead>
@@ -151,6 +164,10 @@
                                     <input type="number" min="0" step="any" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-right" aria-label="Qty diterima @line.KodeBarang"
                                            value="@Plain(Received(line))" @onchange="e => Set(line, Parse(e))" />
                                 </td>
+                                @if (expiry)
+                                {
+                                    <td class="pl-3 pr-2"><input type="date" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5" aria-label="Tgl kadaluarsa" value="@IsoDay(Expired(line))" @onchange="e => expiries[(line.Pesanan, line.PesananItem)] = Day(e)" /></td>
+                                }
                                 <td><button type="button" class="text-xs text-sky-700" @onclick="() => Set(line, line.Sisa)">Semua</button></td>
                             </tr>
                         }
@@ -184,6 +201,10 @@
 </section>
 
 @code {
+    private bool expiry;
+    private static string? IsoDay(DateTime? value) => value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static DateTime? Day(ChangeEventArgs e) =>
+        DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
     private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5";
     private const string BackHref = "pembelian/terima";
     private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
@@ -200,6 +221,7 @@
     private string courier = "", tax = "";
     private List<GoodsReceiptOrderLine> lines = [];
     private readonly Dictionary<(string, int), decimal> received = [];
+    private readonly Dictionary<(string, int), DateTime?> expiries = [];
     // Urutan baris tersimpan dipertahankan saat diubah.
     private List<(string, int)> savedOrder = [];
     private DateTime date = DateTime.Today;
@@ -212,6 +234,7 @@
     {
         try
         {
+            expiry = await Extras.ExpiryEnabledAsync();
             var loaded = await Receipts.OptionsAsync();
             if (Editing)
             {
@@ -235,14 +258,18 @@
                     entries.Clear();
                     entries.AddRange(draft.Items.Select(i => new GoodsReceiptManualLine
                     {
-                        Item = found.FirstOrDefault(o => o.Kode == i.KodeBarang), Qty = i.Qty, Satuan = i.Satuan ?? "",
+                        Item = found.FirstOrDefault(o => o.Kode == i.KodeBarang), Qty = i.Qty, Satuan = i.Satuan ?? "", TglExpired = i.TglExpired,
                     }));
                 }
                 else
                 {
                     // Untuk faktur, nomor faktur menempati tempat nomor pesanan.
                     savedOrder = draft.Items.Select(i => fromInvoice ? (i.Faktur!, i.FakturItem) : (i.Pesanan, i.PesananItem)).ToList();
-                    foreach (var (key, item) in savedOrder.Zip(draft.Items)) received[key] = item.Qty;
+                    foreach (var (key, item) in savedOrder.Zip(draft.Items))
+                    {
+                        received[key] = item.Qty;
+                        expiries[key] = item.TglExpired;
+                    }
                     lines = await SourceLines(supplier);
                 }
             }
@@ -265,6 +292,10 @@
         decimal.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Number, Invariant, out var value) ? value : 0;
 
     private decimal Received(GoodsReceiptOrderLine line) => received.GetValueOrDefault((line.Pesanan, line.PesananItem));
+
+    // Bawaannya tanggal dari faktur; pesanan tidak punya tanggal.
+    private DateTime? Expired(GoodsReceiptOrderLine line) =>
+        expiries.TryGetValue((line.Pesanan, line.PesananItem), out var value) ? value : line.TglExpired;
 
     private void Set(GoodsReceiptOrderLine line, decimal qty)
     {
@@ -303,6 +334,7 @@
         var code = supplier;
         var invoice = fromInvoice;
         received.Clear();
+        expiries.Clear();
         lines = [];
         if (code == "") return;
         try
@@ -351,9 +383,15 @@
                 ? new GoodsReceiptDraftItem("", 0, r.Value, Faktur: r.Key.Item1, FakturItem: r.Key.Item2)
                 : new GoodsReceiptDraftItem(r.Key.Item1, r.Key.Item2, r.Value))
             .ToList();
+        items = items.Select(i =>
+        {
+            var key = fromInvoice ? (i.Faktur!, i.FakturItem) : (i.Pesanan, i.PesananItem);
+            var line = lines.FirstOrDefault(l => (l.Pesanan, l.PesananItem) == key);
+            return i with { TglExpired = line is null ? expiries.GetValueOrDefault(key) : Expired(line) };
+        }).ToList();
         if (manual)
         {
-            items = entries.Where(l => l.Item is not null).Select(l => new GoodsReceiptDraftItem("", 0, l.Qty, l.Item!.Kode, l.Satuan)).ToList();
+            items = entries.Where(l => l.Item is not null).Select(l => new GoodsReceiptDraftItem("", 0, l.Qty, l.Item!.Kode, l.Satuan, TglExpired: l.TglExpired)).ToList();
         }
 
         var draft = new GoodsReceiptDraft(noForm, date, supplier, warehouse, supplierNote, remark, items,
