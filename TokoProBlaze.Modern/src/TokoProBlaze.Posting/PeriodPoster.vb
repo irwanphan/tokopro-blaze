@@ -42,6 +42,61 @@ Public Class PeriodPoster
         Return count
     End Function
 
+    '''<summary>btnRecalcHPP TokoPro: HPP semua transaksi dihitung ulang dari awal, tanpa posting jurnal.</summary>
+    Public Function RecalculateCost(connectionString As String, Optional progress As Action(Of Integer, Integer, String) = Nothing) As Integer
+        Dim count = 0
+        Run(connectionString, Sub() count = RecalcAll(progress))
+        Return count
+    End Function
+
+    Private Function RecalcAll(progress As Action(Of Integer, Integer, String)) As Integer
+        Dim DB As New clsDB
+        Dim approval = If(cKSP.bPAKAIAPPROVAL, " AND IDApproval IS NOT NULL ", "")
+        Const Sah As String = " AND MID(Catatan,1,4)<>'~~~@' AND MID(Catatan,LENGTH(Catatan)-3)<>'@~~~'"
+        ' Urutan sama dengan desktop. Jenis yang tidak mengubah HPP (FJ, KB, RJ, dst.) tidak diambil.
+        Dim documents = DB.ExecuteQuery("SELECT * FROM (" &
+            "(SELECT 0 num, 'TB' TipeForm, NoForm, TglForm FROM tbterimabarang WHERE NoForm IS NOT NULL AND TipePilih<>'FB'" & approval & Sah & ")" &
+            "UNION ALL (SELECT 1 num, 'FB' TipeForm, NoForm, TglForm FROM tbfakturbeli WHERE NoForm IS NOT NULL AND TipeForm='FB' AND bHutangAwal='0'" & approval & " AND TipeKirim NOT LIKE 'X%')" &
+            "UNION ALL (SELECT 2 num, 'TB' TipeForm, NoForm, TglForm FROM tbterimabarang WHERE NoForm IS NOT NULL AND TipePilih='FB'" & approval & Sah & ")" &
+            "UNION ALL (SELECT 3 num, 'KN' TipeForm, NoForm, TglForm FROM tbkonsinyasi WHERE NoForm IS NOT NULL AND TipeKonsinyasi='S' AND Status NOT LIKE 'X%')" &
+            "UNION ALL (SELECT 4 num, 'R' TipeForm, NoForm, TglForm FROM tbrepacking WHERE NoForm IS NOT NULL)" &
+            "UNION ALL (SELECT 5 num, 'DN' TipeForm, NoForm, TglForm FROM tbfakturbeli WHERE NoForm IS NOT NULL AND TipeForm='DN' AND TipePilih='PD' AND bHutangAwal='0')" &
+            "UNION ALL (SELECT 9 num, 'K' TipeForm, NoForm, TglForm FROM tbkoreksistok WHERE NoForm IS NOT NULL)" &
+            "UNION ALL (SELECT 9 num, 'U' TipeForm, NoForm, TglForm FROM tbitemused WHERE NoForm IS NOT NULL)" &
+            "UNION ALL (SELECT 9 num, 'NB' TipeForm, NoForm, TglForm FROM tbtukarbarang WHERE NoForm IS NOT NULL)) ttt " &
+            "ORDER BY TglForm ASC, num ASC, NoForm ASC")
+        Dim repacking = DB.ExecuteQuery("SELECT 'R' TipeForm, NoForm, TglForm FROM tbrepacking WHERE NoForm IS NOT NULL ORDER BY TglForm ASC, NoForm ASC")
+        If documents Is Nothing OrElse repacking Is Nothing Then Throw New PostingException("Daftar transaksi tidak terbaca. " & String.Join("; ", EngineErrors.Drain()))
+
+        Dim total = documents.Rows.Count + repacking.Rows.Count
+        Dim done = 0
+        For Each pass In {documents, repacking}
+            For Each row As DataRow In pass.Rows
+                Dim tipe = row("TipeForm").ToString(), noForm = row("NoForm").ToString()
+                Dim tanggal = CDate(row("TglForm"))
+                currentForm = noForm
+                ' Dipanggil sebelum tiap langkah; boleh menahan (Jeda) atau melempar OperationCanceledException (Tutup).
+                progress?.Invoke(done + 1, total, noForm)
+                Dim sql = ""
+                Dim hitungHpp = tipe = "TB" OrElse tipe = "FB" OrElse tipe = "DN" OrElse tipe = "KN" OrElse tipe = "R"
+                ' Perakitan menghitung biaya bahannya dulu, baru HPP hasilnya.
+                If tipe = "R" Then sql &= ReCalcKURNB(tipe, noForm, tanggal)
+                If hitungHpp Then sql &= cKSP.UpdateHPP(tipe, noForm, tanggal)
+                If tipe <> "R" Then sql &= ReCalcKURNB(tipe, noForm, tanggal)
+                If sql <> "" Then DB.NOEXPNonQuery(sql)
+                Dim errors = EngineErrors.Drain()
+                If errors.Count > 0 Then Throw New PostingException($"Rekalkulasi berhenti di {noForm}: {errors(0)}")
+                done += 1
+            Next
+        Next
+
+        DB.NOEXPNonQuery("UPDATE tbbarang, " & cKSP.tHPP(DateSerial(9999, 12, 31)) & " " &
+                         "SET tbbarang.HargaBeli_VI=IFNULL(tHPP.AvgHargaBeliK+tHPP.FBKK,0)*IF(tbbarang.QtyBagi1=0,1,tbbarang.QtyBagi1)/tHPP.KursMU " &
+                         "WHERE tbbarang.Kode=tHPP.KodeBarang; " &
+                         "UPDATE tbbarang SET HargaBeli_VI=0 WHERE KodeTipeBarang='JAS' OR KodeTipeBarang='NON';")
+        Return total
+    End Function
+
     Private Sub Run(connectionString As String, work As Action)
         SyncLock Gate
             Dim culture = Thread.CurrentThread.CurrentCulture
@@ -54,6 +109,8 @@ Public Class PeriodPoster
                 Dim errors = EngineErrors.Drain()
                 If errors.Count > 0 Then Throw New PostingException($"{errors.Count} query gagal. Pertama: {errors(0)}")
             Catch ex As PostingException
+                Throw
+            Catch ex As OperationCanceledException
                 Throw
             Catch ex As Exception
                 Throw New PostingException($"Posting berhenti di {currentForm}: {ex.Message}", ex)
