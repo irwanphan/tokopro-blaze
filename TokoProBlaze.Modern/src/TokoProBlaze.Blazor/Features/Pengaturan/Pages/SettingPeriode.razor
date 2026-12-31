@@ -1,0 +1,111 @@
+@page "/pengaturan/periode"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Pengaturan.Services
+@inject PeriodApiClient Period
+
+<PageTitle>Setting Periode</PageTitle>
+
+<section class="space-y-3 text-sm">
+    <h1 class="text-2xl font-semibold text-slate-900">Setting Periode</h1>
+
+    @if (settings is not null)
+    {
+        <div class="max-w-xl space-y-3" @onchange="Changed">
+            <label class="flex flex-wrap items-center gap-2"><span class="w-44">Starting Period</span>
+                <input type="date" class="@Field" @bind="settings.StartingPeriod" disabled="@settings.StartingLocked" /></label>
+            <div class="flex flex-wrap items-center gap-2"><span class="w-44">Periode Transaksi</span>
+                <input type="date" class="@Field" aria-label="Periode transaksi dari" @bind="settings.Dari" disabled="@settings.Otomatis" />
+                <span>s/d</span>
+                <input type="date" class="@Field" aria-label="Periode transaksi sampai" @bind="settings.Sampai" disabled="@settings.Otomatis" /></div>
+            <label class="block"><input type="checkbox" @bind="settings.Otomatis" /> Set otomatis Periode Transaksi</label>
+            @if (settings.Otomatis)
+            {
+                <label class="flex flex-wrap items-center gap-2 pl-6"><input type="number" min="0" class="w-24 @Field" @bind="settings.Mundur" /> hari sebelum sampai</label>
+                <label class="flex flex-wrap items-center gap-2 pl-6"><input type="number" min="0" class="w-24 @Field" @bind="settings.Maju" /> hari sesudah tanggal transaksi terakhir</label>
+            }
+        </div>
+
+        @if (question is not null)
+        {
+            <div class="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                <span>@question</span>
+                <button type="button" class="rounded-lg bg-amber-700 px-3 py-1.5 text-white" @onclick="() => Send(confirmed)">Lanjutkan</button>
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-700" @onclick="() => question = null">Batal</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="rounded-lg bg-sky-700 px-3 py-1.5 text-white disabled:opacity-50" disabled="@busy" @onclick="Save">Simpan</button>
+        }
+    }
+
+    @if (status is not null)
+    {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800" role="status">@status</div>
+    }
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">@error</div>
+    }
+</section>
+
+@code {
+    private const string Field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 disabled:bg-slate-100";
+    private PeriodSettings? settings;
+    private DateTime original;
+    private string? question, status, error;
+    private bool busy, confirmed;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            settings = await Period.ReadAsync();
+            original = settings.StartingPeriod;
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Periode tidak bisa diambil: {ex.Message}";
+        }
+    }
+
+    private void Changed() => (question, status, error) = (null, null, null);
+
+    private async Task Save()
+    {
+        (status, error, confirmed) = (null, null, false);
+        if (settings!.StartingPeriod != original)
+        {
+            question = $"Starting Period diubah dari {original:dd/MM/yyyy} ke {settings.StartingPeriod:dd/MM/yyyy}. Tanggal jurnal saldo awal dan jurnal penyusutan aset awal akan disusun ulang.";
+            return;
+        }
+        await Send(false);
+    }
+
+    private async Task Send(bool earlierAccepted)
+    {
+        (busy, question) = (true, null);
+        try
+        {
+            var (earlier, problem) = await Period.SaveAsync(settings!, earlierAccepted);
+            if (problem is not null) error = problem;
+            else if (earlier is { } date)
+            {
+                confirmed = true;
+                question = $"Sudah ada transaksi tanggal {date:dd/MM/yyyy}, sebelum Starting Period. Tetap simpan?";
+            }
+            else
+            {
+                await Load();
+                status = "Periode disimpan.";
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            error = ex.Message;
+        }
+        busy = false;
+    }
+}
