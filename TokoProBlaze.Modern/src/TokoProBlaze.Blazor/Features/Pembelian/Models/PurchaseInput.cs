@@ -7,7 +7,7 @@ public sealed record PurchaseOptions(
     List<PurchaseSupplier> Suppliers, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes, string Warehouse);
 
 public sealed record PurchaseDraftItem(string KodeBarang, decimal Qty, string Satuan, decimal HargaSatuan, decimal DiskonRp, bool? Pajak,
-    string? Pesanan = null, int PesananItem = 0, string? Penerimaan = null, int PenerimaanItem = 0, DateTime? TglExpired = null, string? KodeGudang = null);
+    string? Pesanan = null, int PesananItem = 0, string? Penerimaan = null, int PenerimaanItem = 0, DateTime? TglExpired = null, string? KodeGudang = null, string? Konsinyasi = null, int KonsinyasiItem = 0);
 public sealed record PurchaseDraft(
     string NoForm, DateTime TglForm, string KodePemasok, string KodeGudang, string? KodeSyaratBayar,
     string? KodePajak, decimal Diskon, string NotaPemasok, string Catatan, List<PurchaseDraftItem> Items, string NoFakturPajak = "", bool TerimaNanti = false);
@@ -33,7 +33,11 @@ public sealed class PurchaseLine
     public int PesananItem { get; set; }
     public string? Penerimaan { get; set; }
     public int PenerimaanItem { get; set; }
+    public string? Konsinyasi { get; set; }
+    public int KonsinyasiItem { get; set; }
     public DateTime? TglExpired { get; set; }
     /// <summary>Kosong berarti gudang bawaan faktur.</summary>
     public string? Gudang { get; set; }
 }
+
+public sealed record PurchaseConsignments(List<TokoProBlaze.Blazor.Features.Inventori.Models.ConsignmentOutstanding> Lines, List<PurchaseItemOption> Items);
