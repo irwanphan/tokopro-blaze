@@ -1,0 +1,130 @@
+@using TokoProBlaze.Blazor.Features.Pembelian.Models
+@using TokoProBlaze.Blazor.Features.Pembelian.Services
+@inject PurchaseSummaryApiClient Reports
+
+<PageTitle>@Title</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">@Title</h1>
+            <p class="text-sm text-slate-600">@Hint</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            @if (Period == "range")
+            {
+                <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+                <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            }
+            else if (Period == "date")
+            {
+                <label>Per tanggal <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            }
+            else if (Period == "month")
+            {
+                <label>Bulan <input type="month" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="month" @bind:format="yyyy-MM" /></label>
+            }
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (result is not null)
+    {
+        <LaporanGrid Name="@($"lap-beli-{Kind}")" Columns="result.Columns" Rows="result.Rows" Loading="loading" RowClick="Select"
+                     Height="@(Kind == "hutang-master" ? "320px" : "min(560px, max(280px, calc(100dvh - 24rem)))")" />
+        @if (Kind == "hutang-master")
+        {
+            <h2 class="text-lg font-semibold text-slate-900">Rincian @(selectedName ?? "(klik satu pemasok di atas)")</h2>
+            <LaporanGrid Name="lap-beli-hutang-master-rincian" Columns="result.DetailColumns" Rows="details" Loading="loading" Height="300px" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Kind { get; set; } = "";
+
+    private SummaryResult? result;
+    private List<SummaryRow> details = [];
+    private string? selectedName;
+    private DateTime? from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? to = DateTime.Today;
+    private DateTime? month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private bool loading;
+    private string? error;
+
+    private string Period => Kind switch
+    {
+        "hutang-periode" or "saldo-hutang" or "beli-per-item" or "beli-per-pemasok" or "rasio-hutang" => "range",
+        "hutang-master" or "hutang-ekspedisi" => "date",
+        "banding-item" or "banding-pemasok" => "month",
+        _ => "",
+    };
+
+    private string Title => Kind switch
+    {
+        "hutang-master" => "Daftar Hutang (Master-Detail)",
+        "hutang-periode" => "Daftar Hutang (per Periode)",
+        "saldo-hutang" => "Saldo Hutang",
+        "hutang-ekspedisi" => "Daftar Hutang Ekspedisi",
+        "beli-per-item" => "Kuantitas dan Nilai Pembelian (per Item)",
+        "beli-per-pemasok" => "Kuantitas dan Nilai Pembelian (per Pemasok)",
+        "banding-item" => "Perbandingan Nilai Pembelian (per Item)",
+        "banding-pemasok" => "Perbandingan Nilai Pembelian (per Pemasok)",
+        "rasio-hutang" => "Perbandingan dan Rasio Hutang",
+        "banding-harga-beli" => "Perbandingan Harga Beli",
+        _ => "Laporan Pembelian",
+    };
+
+    private string Hint => Kind switch
+    {
+        "hutang-master" => "Hutang per pemasok per tanggal; klik pemasok untuk melihat dokumennya.",
+        "hutang-periode" => "Dokumen bertanggal dalam periode ini yang belum lunas.",
+        "saldo-hutang" => "Saldo awal, penambahan, pengurangan, dan saldo akhir per pemasok, mata uang utama.",
+        "banding-item" or "banding-pemasok" => "Nilai pembelian bulan yang dipilih dan empat bulan sebelumnya, mata uang utama.",
+        "banding-harga-beli" => "Tiga pembelian terakhir tiap barang.",
+        _ => "Untuk total per kelompok: tombol Kolom, lalu ikon garis tiga di kolomnya.",
+    };
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private void Select(SummaryRow row)
+    {
+        if (Kind != "hutang-master" || result is null) return;
+        details = result.Details.Where(d => string.Equals(d.Key, row.Key, StringComparison.OrdinalIgnoreCase)).ToList();
+        selectedName = $"{row.T2} ({row.T3})";
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        var today = DateTime.Today;
+        var (start, end) = Period switch
+        {
+            "range" => (from ?? today, to ?? today),
+            "date" => (to ?? today, to ?? today),
+            "month" => (month ?? today, month ?? today),
+            _ => (today, today),
+        };
+        try
+        {
+            (result, error) = await Reports.LoadAsync(Kind, start, end);
+        }
+        catch (HttpRequestException ex)
+        {
+            result = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        details = [];
+        selectedName = null;
+        loading = false;
+    }
+}
