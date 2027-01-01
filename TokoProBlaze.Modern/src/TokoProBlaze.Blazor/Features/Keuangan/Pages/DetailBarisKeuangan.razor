@@ -1,0 +1,12 @@
+@page "/keuangan/detail/{Jenis}"
+@page "/akuntansi/jurnal/detail"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Keuangan.Components
+
+@* @key: pindah jenis lewat menu harus memuat grid baru, bukan memakai ulang yang lama. *@
+<DetailKeuangan @key="Kind" Kind="@Kind" />
+
+@code {
+    [Parameter] public string? Jenis { get; set; }
+    private string Kind => Jenis ?? "jurnal";
+}
