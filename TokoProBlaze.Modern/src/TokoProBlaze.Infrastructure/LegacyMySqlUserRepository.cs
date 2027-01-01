@@ -4,7 +4,7 @@ using MySqlConnector;
 
 namespace TokoProBlaze.Infrastructure;
 
-public sealed record LegacyUser(string UserId, string Name, string Level, bool CanSeePurchasePrice);
+public sealed record LegacyUser(string UserId, string Name, string Level, bool CanSeePurchasePrice, string DatabaseId = "default");
 
 /// <summary>
 /// Login memakai tbuser milik TokoPro (kolom PasswdMD5). Hanya SELECT.
