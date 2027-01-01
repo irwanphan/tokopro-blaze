@@ -1,0 +1,10 @@
+@page "/inventori/laporan/{Jenis}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Inventori.Components
+
+@* @key: pindah laporan lewat menu harus memuat dari awal. *@
+<LaporanSeri @key="Jenis" Kind="@Jenis" />
+
+@code {
+    [Parameter] public string Jenis { get; set; } = "";
+}
