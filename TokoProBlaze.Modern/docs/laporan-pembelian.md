@@ -17,6 +17,15 @@ Pengujian: Daftar dan Aging sama dengan query asli per 31 Agustus 2025, 30 Juni 
 beberapa pemasok untuk dua periode sama barisnya dan saldo akhirnya. Giro ditolak, servis, aset, dan mata uang asing
 hampir tidak ada di data uji, jadi belum teruji.
 
-## Belum ada
-Daftar Hutang Master-Detail dan per Periode, Saldo Hutang, hutang ekspedisi, perbandingan dan rasio, serta laporan
-pembelian lainnya.
+## Laporan lain (`/pembelian/laporan/...`)
+Daftar Hutang Master-Detail dan per Periode, Saldo Hutang, Hutang Ekspedisi, Kuantitas dan Nilai Pembelian (per Item,
+per Pemasok), Perbandingan Nilai Pembelian (per Item, per Pemasok), Perbandingan dan Rasio Hutang, dan Perbandingan
+Harga Beli menjalankan query `Lap_*.qry` desktop apa adanya (folder `PurchaseReports`). Yang dibuang hanya UPDATE
+penanda lunas di Master-Detail. Filter cabang dan proyek dikosongkan. Kolom dan judulnya mengikuti tata letak
+`Rancangan/Laporan/Lap_*.xml`; kolom "Banding" (penanda naik turun) belum ada.
+
+Kuantitas dan Nilai per Pemasok: query aslinya tidak menjumlahkan "Jumlah Harga NET", jadi angkanya bisa beda dari
+laporan per Item (Nilai tetap sama).
+
+Diuji di database uji (2026): total Master-Detail, Saldo Hutang, Rasio Hutang, dan Daftar Hutang sama. Belum
+dibandingkan dengan layar TokoPro lama. Hutang Ekspedisi tidak punya data uji.
