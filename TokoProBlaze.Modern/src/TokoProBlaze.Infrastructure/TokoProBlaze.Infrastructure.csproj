@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="PostingCheck\*.sql" LogicalName="PostingCheck.%(Filename).sql" />
-    <EmbeddedResource Include="PurchaseReports\*.sql" LogicalName="PurchaseReports.%(Filename).sql" />
+    <EmbeddedResource Include="QueryReports\*.sql" LogicalName="QueryReports.%(Filename).sql" />
   </ItemGroup>
 
 </Project>
