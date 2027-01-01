@@ -1,21 +1,31 @@
+using TokoProBlaze.Blazor.Features.Umum.Services;
+
 namespace TokoProBlaze.Blazor.Features.Laporan.Services;
 
-/// <summary>Menyimpan layout sebagai file di server aplikasi, bukan di database legacy.</summary>
-public sealed class ReportLayoutStore(IWebHostEnvironment environment)
+/// <summary>Menyimpan layout sebagai file di server aplikasi, bukan di database legacy. Terpisah per database.</summary>
+public sealed class ReportLayoutStore(LayoutFolder folder)
 {
-    private string PathFor(string report) =>
-        Path.Combine(environment.ContentRootPath, "App_Data", "layouts", $"{report}.json");
+    private async Task<string> PathAsync(string report) =>
+        Path.Combine(await folder.ForAsync("layouts"), $"{report}.json");
 
-    public async Task<string?> LoadAsync(string report) =>
-        File.Exists(PathFor(report)) ? await File.ReadAllTextAsync(PathFor(report)) : null;
+    public async Task<string?> LoadAsync(string report)
+    {
+        var path = await PathAsync(report);
+        return File.Exists(path) ? await File.ReadAllTextAsync(path) : null;
+    }
 
     public async Task SaveAsync(string report, string json)
     {
-        var path = PathFor(report);
+        var path = await PathAsync(report);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllTextAsync(path + ".tmp", json);
         File.Move(path + ".tmp", path, overwrite: true);
     }
 
-    public void Delete(string report) => File.Delete(PathFor(report));
+    // Status login sudah tersedia, jadi tidak menunggu apa pun.
+    public void Delete(string report)
+    {
+        var path = PathAsync(report).GetAwaiter().GetResult();
+        if (File.Exists(path)) File.Delete(path);
+    }
 }
