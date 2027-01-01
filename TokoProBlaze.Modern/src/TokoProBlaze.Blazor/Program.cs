@@ -47,6 +47,7 @@ AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjuala
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjualan.Services.SampleApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Penjualan.Services.SalesDetailApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pembelian.Services.PurchaseDetailApiClient(http));
+AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pembelian.Services.PurchaseSummaryApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Keuangan.Services.FinanceDetailApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.PostingCheckApiClient(http));
 AddApiClient(builder.Services, http => new TokoProBlaze.Blazor.Features.Pengaturan.Services.LogApiClient(http));
