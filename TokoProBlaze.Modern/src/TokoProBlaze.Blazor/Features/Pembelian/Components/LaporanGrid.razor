@@ -1,0 +1,282 @@
+@* Tabel laporan dengan kolom dari server. Nama properti (T1, N1, ...) jadi kunci susunan yang disimpan. *@
+@using TokoProBlaze.Blazor.Features.Pembelian.Models
+@inject NavigationManager Nav
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<MudDataGrid @ref="grid" T="SummaryRow" Items="Rows" Loading="Loading" RowClick="e => RowClick.InvokeAsync(e.Item)"
+             Dense="true" Hover="true" Striped="true"
+             Filterable="true" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+             SortMode="SortMode.Multiple" Hideable="true" ShowMenuIcon="true"
+             Groupable="true" GroupExpanded="false"
+             ColumnsPanelReordering="true" DragDropColumnReordering="true"
+             ColumnResizeMode="ResizeMode.Column"
+             FixedHeader="true" Height="@Height">
+    <ToolBarContent>
+        <MudText Typo="Typo.caption">@Caption</MudText>
+        <MudSpacer />
+        @if (notice is not null)
+        {
+            <MudText Typo="Typo.caption" Class="mr-2">@notice</MudText>
+        }
+        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLayout">Simpan tampilan</MudButton>
+        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetLayout">Bawaan</MudButton>
+        <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="() => grid?.ShowColumnsPanel()">Kolom</MudButton>
+    </ToolBarContent>
+    <Columns>
+        @foreach (var column in Columns)
+        {
+            switch (column.Slot)
+            {
+                    case "T1":
+                        <PropertyColumn Property="x => x.T1" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T1", column.Hidden)' HiddenChanged='v => layout.SetHidden("T1", v)'
+                                        Grouping='layout.IsGrouped("T1")' GroupingChanged='v => layout.SetGrouped("T1", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T2":
+                        <PropertyColumn Property="x => x.T2" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T2", column.Hidden)' HiddenChanged='v => layout.SetHidden("T2", v)'
+                                        Grouping='layout.IsGrouped("T2")' GroupingChanged='v => layout.SetGrouped("T2", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T3":
+                        <PropertyColumn Property="x => x.T3" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T3", column.Hidden)' HiddenChanged='v => layout.SetHidden("T3", v)'
+                                        Grouping='layout.IsGrouped("T3")' GroupingChanged='v => layout.SetGrouped("T3", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T4":
+                        <PropertyColumn Property="x => x.T4" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T4", column.Hidden)' HiddenChanged='v => layout.SetHidden("T4", v)'
+                                        Grouping='layout.IsGrouped("T4")' GroupingChanged='v => layout.SetGrouped("T4", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T5":
+                        <PropertyColumn Property="x => x.T5" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T5", column.Hidden)' HiddenChanged='v => layout.SetHidden("T5", v)'
+                                        Grouping='layout.IsGrouped("T5")' GroupingChanged='v => layout.SetGrouped("T5", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T6":
+                        <PropertyColumn Property="x => x.T6" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T6", column.Hidden)' HiddenChanged='v => layout.SetHidden("T6", v)'
+                                        Grouping='layout.IsGrouped("T6")' GroupingChanged='v => layout.SetGrouped("T6", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T7":
+                        <PropertyColumn Property="x => x.T7" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T7", column.Hidden)' HiddenChanged='v => layout.SetHidden("T7", v)'
+                                        Grouping='layout.IsGrouped("T7")' GroupingChanged='v => layout.SetGrouped("T7", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T8":
+                        <PropertyColumn Property="x => x.T8" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T8", column.Hidden)' HiddenChanged='v => layout.SetHidden("T8", v)'
+                                        Grouping='layout.IsGrouped("T8")' GroupingChanged='v => layout.SetGrouped("T8", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T9":
+                        <PropertyColumn Property="x => x.T9" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T9", column.Hidden)' HiddenChanged='v => layout.SetHidden("T9", v)'
+                                        Grouping='layout.IsGrouped("T9")' GroupingChanged='v => layout.SetGrouped("T9", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T10":
+                        <PropertyColumn Property="x => x.T10" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T10", column.Hidden)' HiddenChanged='v => layout.SetHidden("T10", v)'
+                                        Grouping='layout.IsGrouped("T10")' GroupingChanged='v => layout.SetGrouped("T10", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T11":
+                        <PropertyColumn Property="x => x.T11" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T11", column.Hidden)' HiddenChanged='v => layout.SetHidden("T11", v)'
+                                        Grouping='layout.IsGrouped("T11")' GroupingChanged='v => layout.SetGrouped("T11", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "T12":
+                        <PropertyColumn Property="x => x.T12" Title="@column.Title" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("T12", column.Hidden)' HiddenChanged='v => layout.SetHidden("T12", v)'
+                                        Grouping='layout.IsGrouped("T12")' GroupingChanged='v => layout.SetGrouped("T12", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "D1":
+                        <PropertyColumn Property="x => x.D1" Title="@column.Title" Format="dd/MM/yyyy" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("D1", column.Hidden)' HiddenChanged='v => layout.SetHidden("D1", v)'
+                                        Grouping='layout.IsGrouped("D1")' GroupingChanged='v => layout.SetGrouped("D1", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "D2":
+                        <PropertyColumn Property="x => x.D2" Title="@column.Title" Format="dd/MM/yyyy" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("D2", column.Hidden)' HiddenChanged='v => layout.SetHidden("D2", v)'
+                                        Grouping='layout.IsGrouped("D2")' GroupingChanged='v => layout.SetGrouped("D2", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "D3":
+                        <PropertyColumn Property="x => x.D3" Title="@column.Title" Format="dd/MM/yyyy" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("D3", column.Hidden)' HiddenChanged='v => layout.SetHidden("D3", v)'
+                                        Grouping='layout.IsGrouped("D3")' GroupingChanged='v => layout.SetGrouped("D3", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N1":
+                        <PropertyColumn Property="x => x.N1" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N1", column.Hidden)' HiddenChanged='v => layout.SetHidden("N1", v)'
+                                        Grouping='layout.IsGrouped("N1")' GroupingChanged='v => layout.SetGrouped("N1", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N2":
+                        <PropertyColumn Property="x => x.N2" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N2", column.Hidden)' HiddenChanged='v => layout.SetHidden("N2", v)'
+                                        Grouping='layout.IsGrouped("N2")' GroupingChanged='v => layout.SetGrouped("N2", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N3":
+                        <PropertyColumn Property="x => x.N3" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N3", column.Hidden)' HiddenChanged='v => layout.SetHidden("N3", v)'
+                                        Grouping='layout.IsGrouped("N3")' GroupingChanged='v => layout.SetGrouped("N3", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N4":
+                        <PropertyColumn Property="x => x.N4" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N4", column.Hidden)' HiddenChanged='v => layout.SetHidden("N4", v)'
+                                        Grouping='layout.IsGrouped("N4")' GroupingChanged='v => layout.SetGrouped("N4", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N5":
+                        <PropertyColumn Property="x => x.N5" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N5", column.Hidden)' HiddenChanged='v => layout.SetHidden("N5", v)'
+                                        Grouping='layout.IsGrouped("N5")' GroupingChanged='v => layout.SetGrouped("N5", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N6":
+                        <PropertyColumn Property="x => x.N6" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N6", column.Hidden)' HiddenChanged='v => layout.SetHidden("N6", v)'
+                                        Grouping='layout.IsGrouped("N6")' GroupingChanged='v => layout.SetGrouped("N6", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N7":
+                        <PropertyColumn Property="x => x.N7" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N7", column.Hidden)' HiddenChanged='v => layout.SetHidden("N7", v)'
+                                        Grouping='layout.IsGrouped("N7")' GroupingChanged='v => layout.SetGrouped("N7", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+                    case "N8":
+                        <PropertyColumn Property="x => x.N8" Title="@column.Title" Format="#,##0.##" Culture="Id" AggregateDefinition="Sum(column)" CellStyle="@Style(column)"
+                                        Hidden='layout.IsHidden("N8", column.Hidden)' HiddenChanged='v => layout.SetHidden("N8", v)'
+                                        Grouping='layout.IsGrouped("N8")' GroupingChanged='v => layout.SetGrouped("N8", v)'>
+                            <GroupTemplate>@GroupRow(context)</GroupTemplate>
+                        </PropertyColumn>
+                        break;
+            }
+        }
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="SummaryRow" PageSizeOptions="new[] { 100, 500, 1000 }" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public List<SummaryColumn> Columns { get; set; } = [];
+    [Parameter, EditorRequired] public List<SummaryRow> Rows { get; set; } = [];
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string Height { get; set; } = "min(560px, max(280px, calc(100dvh - 24rem)))";
+    [Parameter] public EventCallback<SummaryRow> RowClick { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Id = System.Globalization.CultureInfo.GetCultureInfo("id-ID");
+    private MudDataGrid<SummaryRow>? grid;
+    private List<SummaryRow>? shownRows;
+    private GridLayoutState layout = new();
+    private string userId = "";
+    private string? notice;
+
+    private static decimal? Value(SummaryRow r, string slot) => slot switch { "N1" => r.N1, "N2" => r.N2, "N3" => r.N3, "N4" => r.N4, "N5" => r.N5, "N6" => r.N6, "N7" => r.N7, "N8" => r.N8, _ => null };
+
+    private string Caption => $"{Rows.Count} baris" + string.Concat(Columns.Where(c => c.Total).Take(3)
+        .Select(c => $". {c.Title} {Rows.Sum(r => Value(r, c.Slot)).GetValueOrDefault().ToString("#,##0.##", Id)}"));
+
+    private static string Style(SummaryColumn column) => column.Type switch
+    {
+        "n" or "p" => "text-align:right",
+        "m" => "white-space:pre-line",
+        _ => "",
+    };
+
+    private AggregateDefinition<SummaryRow>? Sum(SummaryColumn column) => !column.Total ? null : new()
+    {
+        Type = AggregateType.Custom,
+        CustomAggregate = shown => $"Σ {GridTotals.AllRows(grid, shown).Sum(r => Value(r, column.Slot)).GetValueOrDefault().ToString("#,##0.##", Id)}",
+    };
+
+    // Grup yang tertutup sudah menunjukkan totalnya, jadi bisa dibaca sebagai rekap.
+    private RenderFragment GroupRow(GroupDefinition<SummaryRow> group) => builder =>
+    {
+        var items = group.Grouping.ToList();
+        var key = group.Grouping.Key switch
+        {
+            DateTime date => date.ToString("dd/MM/yyyy"),
+            decimal number => number.ToString("#,##0.##", Id),
+            var other => other?.ToString() is { Length: > 0 } text ? text : "(kosong)",
+        };
+        var totals = string.Concat(Columns.Where(c => c.Total).Take(3)
+            .Select(c => $", {c.Title} {items.Sum(r => Value(r, c.Slot)).GetValueOrDefault().ToString("#,##0.##", Id)}"));
+        builder.AddContent(0, $"{group.Title}: {key} — {items.Count} baris{totals}");
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        userId = (await Auth.GetAuthenticationStateAsync()).User.Identity?.Name ?? "";
+        layout.Use(await Layouts.LoadAsync(userId, Name));
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(shownRows, Rows)) return;
+        shownRows = Rows;
+        notice = null;
+        layout.Reapply();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Loading && grid is not null && await layout.ApplyAsync(grid))
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveLayout()
+    {
+        await Layouts.SaveAsync(userId, Name, layout.Capture(grid!));
+        notice = "Tampilan disimpan.";
+    }
+
+    // Muat ulang halaman supaya urutan, grup, sort, dan filter kembali bersih.
+    private void ResetLayout()
+    {
+        Layouts.Delete(userId, Name);
+        Nav.Refresh(forceReload: true);
+    }
+}
