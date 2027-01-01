@@ -12,7 +12,9 @@ public static class SalesInputEndpoints
     {
         NoForm = draft.NoForm?.Trim() ?? "",
         Catatan = draft.Catatan?.Trim() ?? "",
-        Items = (draft.Items ?? []).Select(i => i with { Diskon = i.Diskon?.Trim() ?? "" }).ToList(),
+        NoPO = draft.NoPO?.Trim() ?? "",
+        Items = (draft.Items ?? []).Select(i => i with { Diskon = i.Diskon?.Trim() ?? "", NoPacking = i.NoPacking?.Trim() ?? "" }).ToList(),
+        Biaya = draft.Biaya?.Select(c => c with { KodeAkun = c.KodeAkun?.Trim() ?? "", Catatan = c.Catatan?.Trim() ?? "", PersenPajak = c.PersenPajak ?? "" }).ToList(),
     };
 
     private static async Task<IResult> Guarded<T>(Func<Task<T>> action)
