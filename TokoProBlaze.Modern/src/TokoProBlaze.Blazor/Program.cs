@@ -20,9 +20,10 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
     // Layout laporan dikirim dari browser ke server; batas bawaan 32 KB terlalu kecil.
     .AddHubOptions(options => options.MaximumReceiveMessageSize = 2 * 1024 * 1024);
-builder.Services.AddSingleton<ReportLayoutStore>();
+builder.Services.AddScoped<LayoutFolder>();
+builder.Services.AddScoped<ReportLayoutStore>();
 builder.Services.AddScoped<TokoProBlaze.Blazor.Features.Cetak.Services.PrintLayouts>();
-builder.Services.AddSingleton<GridLayoutStore>();
+builder.Services.AddScoped<GridLayoutStore>();
 builder.Services.AddHttpClient("api", (serviceProvider, client) =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
@@ -133,6 +134,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapAuthEndpoints();
+TokoProBlaze.Blazor.Features.Pengaturan.Services.SetupProxy.MapSetupProxy(app);
 TokoProBlaze.Blazor.Features.Pengaturan.Services.BackupDownload.MapBackupDownload(app);
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
