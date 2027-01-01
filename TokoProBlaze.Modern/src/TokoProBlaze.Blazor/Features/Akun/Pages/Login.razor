@@ -1,6 +1,8 @@
 @page "/login"
 @layout PlainLayout
 @attribute [AllowAnonymous]
+@using TokoProBlaze.Blazor.Features.Akun.Services
+@inject IHttpClientFactory Clients
 
 <PageTitle>Masuk</PageTitle>
 
@@ -10,13 +12,29 @@
 @if (Gagal is not null)
 {
     <p class="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
-        @(Gagal == "salah" ? "ID user atau password salah, atau akun nonaktif." : "Server atau database belum bisa dihubungi.")
+        @(Gagal switch
+        {
+            "salah" => "ID user atau password salah, atau akun nonaktif.",
+            "database" => "Database itu tidak tersedia lagi. Pilih yang lain.",
+            _ => "Server atau database belum bisa dihubungi.",
+        })
     </p>
 }
 
 <form method="post" action="auth/login" class="space-y-3">
     <AntiforgeryToken />
     <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    @if (databases.Count > 0)
+    {
+        <label class="block text-sm">Database
+            <select name="database" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                @foreach (var item in databases)
+                {
+                    <option value="@item.Id" selected="@(item.Id == selected)">@item.Name</option>
+                }
+            </select>
+        </label>
+    }
     <label class="block text-sm">ID user
         <input name="userId" required autofocus autocomplete="username" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
     </label>
@@ -29,4 +47,15 @@
 @code {
     [SupplyParameterFromQuery] private string? Gagal { get; set; }
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] private string? Database { get; set; }
+    [CascadingParameter] private HttpContext? Http { get; set; }
+
+    private List<DatabaseChoice> databases = [];
+    private string? selected;
+
+    protected override async Task OnInitializedAsync()
+    {
+        databases = await DatabaseList.LoadAsync(Clients);
+        selected = Database ?? Http?.Request.Cookies[DatabaseList.Cookie];
+    }
 }
