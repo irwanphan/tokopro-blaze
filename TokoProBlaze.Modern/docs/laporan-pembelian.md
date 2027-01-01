@@ -20,7 +20,7 @@ hampir tidak ada di data uji, jadi belum teruji.
 ## Laporan lain (`/pembelian/laporan/...`)
 Daftar Hutang Master-Detail dan per Periode, Saldo Hutang, Hutang Ekspedisi, Kuantitas dan Nilai Pembelian (per Item,
 per Pemasok), Perbandingan Nilai Pembelian (per Item, per Pemasok), Perbandingan dan Rasio Hutang, dan Perbandingan
-Harga Beli menjalankan query `Lap_*.qry` desktop apa adanya (folder `PurchaseReports`). Yang dibuang hanya UPDATE
+Harga Beli menjalankan query `Lap_*.qry` desktop apa adanya (folder `QueryReports`). Yang dibuang hanya UPDATE
 penanda lunas di Master-Detail. Filter cabang dan proyek dikosongkan. Kolom dan judulnya mengikuti tata letak
 `Rancangan/Laporan/Lap_*.xml`; kolom "Banding" (penanda naik turun) belum ada.
 

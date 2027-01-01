@@ -72,3 +72,12 @@ Halaman `/inventori/barang-per-gudang`: satu baris per barang (BRG dan PKT), sat
 - Kolom Hrg Jual hanya terisi bila ada kode harga jual dengan urutan 0 (perilaku desktop). Di data `_lama` tidak ada, jadi kosong.
 - Belum ada: Cetak, baru/ubah/hapus barang dari layar ini (lewat Master Barang), Detail PPN, filter divisi/cabang per user, gudang lebih dari 20, dan menu klik kanan lain (Histori Item, Harga Jual, Batch Number, Foto).
 
+## Batch Number dan Serial Number (`/inventori/laporan/...`)
+Enam laporan menjalankan query `Lap_*.qry` desktop apa adanya (folder `QueryReports`, mesin yang sama dengan laporan
+pembelian): Batch Number, Serial Number Ready Stock (klik barang untuk nomornya), Masuk, Keluar, Tracing (serial number
+wajib diisi), dan Invalid.
+
+Desktop menyembunyikan menu serial number bila fiturnya mati, dan Batch Number bila `MRUBatchNum` tidak aktif; versi web
+selalu menampilkannya. Batch Number desktop juga memuat stok tanpa nomor batch.
+
+Diuji di database uji dengan data serial dan batch sementara (dihapus lagi). Belum dibandingkan dengan layar TokoPro lama.
