@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using TokoProBlaze.Api;
 using TokoProBlaze.Api.Auth;
 using TokoProBlaze.Api.Endpoints;
@@ -9,10 +10,15 @@ using TokoProBlaze.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+var dataFolder = new DataFolder(builder.Configuration["DataFolder"] is { Length: > 0 } configuredData
+    ? Path.GetFullPath(configuredData)
+    : Path.Combine(builder.Environment.ContentRootPath, "App_Data"));
+builder.Services.AddSingleton(dataFolder);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<DatabaseRegistry>();
 builder.Services.AddScoped<ICustomerRepository>(serviceProvider =>
 {
-    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    var connectionString = LegacyConnection.Resolve(configuration);
+    var connectionString = serviceProvider.Connection();
 
     if (string.IsNullOrWhiteSpace(connectionString))
     {
@@ -24,8 +30,7 @@ builder.Services.AddScoped<ICustomerRepository>(serviceProvider =>
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IProductRepository>(serviceProvider =>
 {
-    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    var connectionString = LegacyConnection.Resolve(configuration);
+    var connectionString = serviceProvider.Connection();
 
     if (string.IsNullOrWhiteSpace(connectionString))
     {
@@ -37,8 +42,7 @@ builder.Services.AddScoped<IProductRepository>(serviceProvider =>
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ISupplierRepository>(serviceProvider =>
 {
-    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    var connectionString = LegacyConnection.Resolve(configuration);
+    var connectionString = serviceProvider.Connection();
 
     if (string.IsNullOrWhiteSpace(connectionString))
     {
@@ -50,239 +54,240 @@ builder.Services.AddScoped<ISupplierRepository>(serviceProvider =>
 builder.Services.AddScoped<ISupplierService, SupplierService>();
 builder.Services.AddScoped<LegacyMySqlDocumentRepository>(serviceProvider =>
     new LegacyMySqlDocumentRepository(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlRefundWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
-builder.Services.AddSingleton(serviceProvider =>
-{
-    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    return new PriceScheduleStore(
-        configuration["PriceSchedule:Folder"] ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "XLSX", "PriceList"),
-        LegacyConnection.Resolve(configuration) ?? "");
-});
-if (!string.IsNullOrWhiteSpace(LegacyConnection.Resolve(builder.Configuration)))
-{
-    builder.Services.AddHostedService<TokoProBlaze.Api.Services.PriceScheduleService>();
-}
+        serviceProvider.Connection()));
+builder.Services.AddSingleton(serviceProvider => new PerDatabase<PriceScheduleStore>(database => new PriceScheduleStore(
+    Scoped(serviceProvider.GetRequiredService<IConfiguration>()["PriceSchedule:Folder"]
+        ?? Path.Combine(dataFolder.Root, "XLSX", "PriceList"), database),
+    database.ConnectionString)));
+builder.Services.AddScoped(serviceProvider => serviceProvider.GetRequiredService<PerDatabase<PriceScheduleStore>>()
+    .For(Required(serviceProvider)));
+builder.Services.AddHostedService<TokoProBlaze.Api.Services.PriceScheduleService>();
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPriceList(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAccountWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCreditNoteWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlDownPaymentWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlGiroWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAssets(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAssetWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlOpeningInvoiceWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlOpeningCashWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlOpeningStockWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCompanyInfo(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPreferences(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-    return new LegacyMySqlUserAdmin(LegacyConnection.Resolve(configuration) ?? "", LegacyPasswordCipher.Create(
+    return new LegacyMySqlUserAdmin(serviceProvider.Connection(), LegacyPasswordCipher.Create(
         configuration["TOKOPRO_PASSWD_PASSPHRASE"], configuration["TOKOPRO_PASSWD_SALT"], configuration["TOKOPRO_PASSWD_IV"]));
 });
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlDebitNoteWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCashBalance(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAccountTransferWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlUserRepository(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseRepository(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesRepository(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseLookup(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesLookup(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlReceiptWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPaymentWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseReturnWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesReturnWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesOrderWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseOrderWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlGoodsReceiptWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesDetails(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseDetails(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSummaryReports(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlFinanceDetails(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSampleWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPromoWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddSingleton(serviceProvider =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
     var folder = configuration["Backup:Folder"];
-    return new BackupJob(
-        LegacyConnection.Resolve(configuration) ?? "",
-        string.IsNullOrWhiteSpace(folder) ? Path.Combine(serviceProvider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "App_Data", "backup") : folder,
-        configuration["Backup:MysqlDump"]);
+    return new PerDatabase<BackupJob>(database => new BackupJob(
+        database.ConnectionString,
+        Scoped(string.IsNullOrWhiteSpace(folder) ? Path.Combine(dataFolder.Root, "backup") : folder, database),
+        configuration["Backup:MysqlDump"]));
 });
-builder.Services.AddSingleton(serviceProvider =>
-    new CostRecalculationJob(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider => serviceProvider.GetRequiredService<PerDatabase<BackupJob>>()
+    .For(Required(serviceProvider)));
+builder.Services.AddSingleton(new PerDatabase<CostRecalculationJob>(database => new CostRecalculationJob(database.ConnectionString)));
+builder.Services.AddScoped(serviceProvider => serviceProvider.GetRequiredService<PerDatabase<CostRecalculationJob>>()
+    .For(Required(serviceProvider)));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPostingCheck(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlWaybillWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlDeliveryWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTransferWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlConsignmentReturnWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlConsignmentWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAssemblingWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlExchangeWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAdjustmentWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCashWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCollectionWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlAccountingReports(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlClosingWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlJournalWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPrinting(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? "",
+        serviceProvider.Connection(),
         PrintLayoutFolder.Resolve(serviceProvider.GetRequiredService<IConfiguration>(), builder.Environment.ContentRootPath)));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPeriodWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlLogEvents(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlExpiry(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlItemWarehouse(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPins(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlMasterImport(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTaxWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlTaxInvoiceWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlSalesReports(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPayableReports(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlInventoryReports(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlCostReports(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlOpnameWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlItemUseWriter(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlWarehouseStock(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+        serviceProvider.Connection()));
 builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlReferenceData(
-        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
-builder.Services.AddDataProtection();
+        serviceProvider.Connection()));
+// Kunci disimpan bersama data, supaya password database yang tersimpan tetap terbaca setelah program diganti.
+builder.Services.AddDataProtection()
+    .SetApplicationName("TokoProBlaze.Api")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataFolder.Root, "keys")));
 builder.Services.AddSingleton<ApiToken>();
 var app = builder.Build();
 
@@ -294,6 +299,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.MapAuth();
+app.MapDatabases();
 app.MapHealth();
 
 // Persetujuan melewati Periode Transaksi dikirim per permintaan. Pratinjau tidak menyimpan, jadi tidak diperiksa.
@@ -374,3 +380,12 @@ api.MapTaxInvoices();
 api.MapMaster();
 
 app.Run();
+
+// Database "default" memakai folder lama; yang lain punya subfolder sendiri.
+static string Scoped(string folder, DatabaseEntry database) =>
+    database.Id == DatabaseRegistry.DefaultId ? folder : Path.Combine(folder, database.Id);
+
+// Tanpa database, endpoint sudah ditolak oleh pemeriksa token; ini hanya supaya pembuatannya tidak gagal.
+static DatabaseEntry Required(IServiceProvider services) =>
+    services.CurrentDatabase() ?? new DatabaseEntry("none", "", "");
+
