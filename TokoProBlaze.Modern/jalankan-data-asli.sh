@@ -26,7 +26,8 @@ user=$(from_env SERVER_USER)
 password=$(from_env SERVER_PASSWORD)
 
 # Kunci enkripsi password TokoPro (opsional), dipakai menu User & Hak Akses.
-for name in TOKOPRO_PASSWD_PASSPHRASE TOKOPRO_PASSWD_SALT TOKOPRO_PASSWD_IV; do
+# Kunci halaman /setup (pendaftaran database), juga opsional.
+for name in TOKOPRO_PASSWD_PASSPHRASE TOKOPRO_PASSWD_SALT TOKOPRO_PASSWD_IV TOKOPRO_SETUP_KEY; do
   value=$(from_env "$name")
   [ -z "$value" ] || export "$name=$value"
 done
