@@ -1,0 +1,161 @@
+@using TokoProBlaze.Blazor.Features.Inventori.Models
+@using TokoProBlaze.Blazor.Features.Inventori.Services
+@using TokoProBlaze.Blazor.Features.Umum.Components
+@using TokoProBlaze.Blazor.Features.Umum.Models
+@using TokoProBlaze.Blazor.Features.Umum.Services
+@inject SummaryReportApiClient Reports
+@inject InventoryReportApiClient Lookup
+
+<PageTitle>@Title</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">@Title</h1>
+            <p class="text-sm text-slate-600">@Hint</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            @if (Kind is "sn-ready" or "sn-masuk" or "sn-keluar" or "sn-tracing")
+            {
+                <label>Barang
+                    <input class="w-64 rounded-lg border border-slate-300 px-2 py-1.5" list="barang" placeholder="Semua barang" @bind="item" />
+                </label>
+                <datalist id="barang">
+                    @foreach (var option in items)
+                    {
+                        <option value="@option.Kode">@option.Nama</option>
+                    }
+                </datalist>
+            }
+            @if (Kind == "sn-tracing")
+            {
+                <label>Serial number <input class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="serial" /></label>
+            }
+            @if (Kind is "batch" or "sn-ready" or "sn-masuk" or "sn-keluar")
+            {
+                <label>Gudang
+                    <select class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="warehouse">
+                        <option value="">Semua gudang</option>
+                        @foreach (var option in warehouses)
+                        {
+                            <option value="@option.Kode">@option.Nama</option>
+                        }
+                    </select>
+                </label>
+            }
+            @if (Kind is "sn-masuk" or "sn-keluar")
+            {
+                <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+                <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            }
+            else if (Kind == "sn-ready")
+            {
+                <label>Per tanggal <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            }
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (result is not null)
+    {
+        <LaporanGrid Name="@($"lap-seri-{Kind}")" Columns="result.Columns" Rows="result.Rows" Loading="loading" RowClick="Select"
+                     Height="@(Kind == "sn-ready" ? "320px" : "min(560px, max(280px, calc(100dvh - 24rem)))")" />
+        @if (Kind == "sn-ready")
+        {
+            <h2 class="text-lg font-semibold text-slate-900">Serial number @(selected ?? "(klik satu barang di atas)")</h2>
+            <LaporanGrid Name="lap-seri-sn-ready-rincian" Columns="result.DetailColumns" Rows="details" Loading="loading" Height="300px" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Kind { get; set; } = "";
+
+    private SummaryResult? result;
+    private List<SummaryRow> details = [];
+    private List<ReportItem> items = [];
+    private List<ReportWarehouse> warehouses = [];
+    private string item = "";
+    private string warehouse = "";
+    private string serial = "";
+    private string? selected;
+    private DateTime? from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? to = DateTime.Today;
+    private bool loading;
+    private string? error;
+
+    private string Title => Kind switch
+    {
+        "batch" => "Batch Number",
+        "sn-ready" => "Serial Number (Ready Stock)",
+        "sn-masuk" => "Serial Number (Masuk)",
+        "sn-keluar" => "Serial Number (Keluar)",
+        "sn-tracing" => "Serial Number (Tracing)",
+        "sn-invalid" => "Invalid Serial Number",
+        _ => "Laporan Inventori",
+    };
+
+    private string Hint => Kind switch
+    {
+        "batch" => "Sisa stok per barang, gudang, dan batch number.",
+        "sn-ready" => "Barang yang masih punya stok serial number; klik barang untuk melihat nomornya.",
+        "sn-masuk" => "Serial number yang masuk dalam periode ini.",
+        "sn-keluar" => "Serial number yang keluar dalam periode ini.",
+        "sn-tracing" => "Riwayat satu serial number.",
+        "sn-invalid" => "Serial number yang jumlahnya minus.",
+        _ => "",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (Kind is "sn-ready" or "sn-masuk" or "sn-keluar" or "sn-tracing") items = await Lookup.ItemsAsync();
+            if (Kind is "batch" or "sn-ready" or "sn-masuk" or "sn-keluar") warehouses = await Lookup.WarehousesAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            error = $"Data tidak bisa diambil: {ex.Message}";
+            return;
+        }
+        // Tracing baru jalan setelah serial number diisi.
+        if (Kind != "sn-tracing") await Load();
+    }
+
+    private void Select(SummaryRow row)
+    {
+        if (Kind != "sn-ready" || result is null) return;
+        details = result.Details.Where(d => string.Equals(d.Key, row.Key, StringComparison.OrdinalIgnoreCase)).ToList();
+        selected = $"{row.T2} ({row.T1})";
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        var today = DateTime.Today;
+        var end = to ?? today;
+        var start = Kind is "sn-masuk" or "sn-keluar" ? from ?? today : end;
+        var query = $"&gudang={Uri.EscapeDataString(warehouse)}&barang={Uri.EscapeDataString(item.Trim())}&sn={Uri.EscapeDataString(serial.Trim())}";
+        try
+        {
+            (result, error) = await Reports.LoadAsync(Kind, start, end, query);
+        }
+        catch (HttpRequestException ex)
+        {
+            result = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        details = [];
+        selected = null;
+        loading = false;
+    }
+}
