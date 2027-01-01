@@ -165,6 +165,9 @@ builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlPurchaseDetails(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
+    new LegacyMySqlPurchaseSummaryReports(
+        LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
+builder.Services.AddScoped(serviceProvider =>
     new LegacyMySqlFinanceDetails(
         LegacyConnection.Resolve(serviceProvider.GetRequiredService<IConfiguration>()) ?? ""));
 builder.Services.AddScoped(serviceProvider =>
@@ -332,6 +335,7 @@ api.MapPeriod();
 api.MapSalesDetails();
 api.MapPurchaseDetails();
 api.MapFinanceDetails();
+api.MapPurchaseSummaries();
 api.MapSamples();
 api.MapPromos();
 api.MapTransfers();
