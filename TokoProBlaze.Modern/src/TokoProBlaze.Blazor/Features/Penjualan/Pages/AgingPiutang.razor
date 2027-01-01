@@ -147,6 +147,16 @@
     };
 
     private bool perDocument;
+    [SupplyParameterFromQuery(Name = "per")] private string? Per { get; set; }
+
+    // Menu "per Faktur" membuka halaman yang sama dengan ?per=faktur.
+    private string? appliedPer = "";
+    protected override void OnParametersSet()
+    {
+        if (appliedPer == Per) return;
+        appliedPer = Per;
+        SetPerDocument(Per == "faktur");
+    }
     private List<AgingRow> aging = [];
     private IEnumerable<AgingRow> Shown => aging;
 
