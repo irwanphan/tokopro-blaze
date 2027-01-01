@@ -1,0 +1,57 @@
+@* Database aktif di kanan bawah. Tanpa JavaScript supaya jalan di layout statis. *@
+@using System.Security.Claims
+@using TokoProBlaze.Blazor.Features.Akun.Services
+@inject IHttpClientFactory Clients
+@inject AuthenticationStateProvider Auth
+
+@if (name is not null)
+{
+    <details class="fixed bottom-3 right-3 z-40 text-sm print:hidden">
+        <summary class="flex cursor-pointer list-none items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 shadow">
+            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+            <span class="max-w-[16rem] truncate font-medium">@name</span>
+            <span class="text-sky-700">Ganti</span>
+        </summary>
+        <div class="absolute bottom-full right-0 mb-2 w-72 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+            <p class="px-2 pb-1 text-xs text-slate-500">Ganti database berarti login lagi.</p>
+            @foreach (var item in items)
+            {
+                <form method="post" action="auth/logout">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="returnUrl" value="/" />
+                    <input type="hidden" name="database" value="@item.Id" />
+                    <button class="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left hover:bg-slate-100 disabled:opacity-50"
+                            disabled="@(item.Id == current)">
+                        <span class="truncate">@item.Name</span>
+                        @if (item.Id == current)
+                        {
+                            <span class="text-xs text-emerald-700">aktif</span>
+                        }
+                    </button>
+                </form>
+            }
+        </div>
+    </details>
+    @if (movedTo.Length > 0)
+    {
+        <p class="fixed bottom-14 right-3 z-30 max-w-xs rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900 shadow print:hidden">
+            Database ini sudah ditandai pindah ke <strong>@movedTo</strong>.
+        </p>
+    }
+}
+
+@code {
+    private List<DatabaseChoice> items = [];
+    private string? name;
+    private string current = "", movedTo = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        name = user.FindFirstValue(UserClaims.DatabaseName);
+        if (name is null) return;
+        current = user.DatabaseId();
+        movedTo = user.FindFirstValue(UserClaims.MovedTo) ?? "";
+        items = await DatabaseList.LoadAsync(Clients);
+    }
+}
