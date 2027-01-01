@@ -129,7 +129,7 @@ public static class ReportDefinitions
 
     private static List<ReportField> PurchaseFields()
     {
-        string[] salesOnly = ["NamaPelanggan", "AlamatTujuan", "NamaSalesman"];
+        string[] salesOnly = ["NamaPelanggan", "AlamatTujuan", "NamaSalesman", "MemprosesPO", "NoPacking"];
         return
         [
             new("NamaPemasok", "Nama pemasok", false),
