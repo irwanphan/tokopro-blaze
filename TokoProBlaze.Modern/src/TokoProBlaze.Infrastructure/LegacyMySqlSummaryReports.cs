@@ -15,12 +15,15 @@ public sealed record ReportRow(string Key,
 public sealed record ReportResult(List<ReportColumn> Columns, List<ReportRow> Rows, List<ReportColumn> DetailColumns, List<ReportRow> Details);
 
 /// <summary>
-/// Laporan pembelian TokoPro yang belum punya halaman sendiri. Query di folder PurchaseReports adalah isi Lap_*.qry
+/// Laporan pembelian dan serial/batch TokoPro yang tampil apa adanya. Query di folder QueryReports adalah isi Lap_*.qry
 /// desktop; satu-satunya yang dibuang adalah UPDATE penanda lunas di Daftar Hutang (Master-Detail).
 /// </summary>
-public sealed partial class LegacyMySqlPurchaseSummaryReports(string connectionString)
+public sealed partial class LegacyMySqlSummaryReports(string connectionString)
 {
     private const int MaxRows = 30000;
+    private static readonly string[] SerialColumns = ["SN|Serial Number|t", "KodeBarang|Kode Barang|t", "NamaBarang|Nama Barang|t",
+        "strTipeForm|Tipe Form|t", "NoForm|No Form|t", "TglForm|Tgl Form|d", "KodeGudang|Gudang|t", "NamaPemasok|Nama Pemasok|t-",
+        "KodeGrup|Grup|t-", "KodeMerk|Merk|t-"];
     private static readonly CultureInfo Indonesian = CultureInfo.GetCultureInfo("id-ID");
 
     // Tiap kolom: "KolomQuery|Judul|tipe"; akhiran * berarti dijumlahkan, - berarti awalnya tersembunyi.
@@ -56,31 +59,60 @@ public sealed partial class LegacyMySqlPurchaseSummaryReports(string connectionS
         ["banding-harga-beli"] = ("PerbandinganHargaBeli", ["KodeBarang|Kode Barang|t", "NamaBarang|Nama Barang|t",
             "HargaBeli1|Harga Beli *|m", "HargaBeli2|Harga Beli **|m", "HargaBeli3|Harga Beli ***|m", "QtyReady|Qty Ready|t",
             "QtyTotal|Qty Total|t", "NamaPemasok|Nama Pemasok|t-", "RumusanSatuan|Isi Satuan|t-", "KodeMerk|Merk|t-", "KodeGrup|Grup|t-"]),
+        ["batch"] = ("BatchNumber", ["KodeBarang|Kode Barang|t", "NamaBarang|Nama Barang|t", "CatatanItem|Batch Num|t",
+            "TglExpired|Tgl Expired|d", "QtySisa|Jumlah Stok|t", "KodeGudang|Gudang|t", "Rak|Rak|t", "KodePemasok|Kode Pemasok|t-"]),
+        ["sn-ready"] = ("SNReady", ["KodeBarang|Kode Barang|t", "NamaBarang|Nama Barang|t", "Ready_Qty|Qty Ready|n*",
+            "KodeGrup|Grup|t-", "KodeMerk|Merk|t-", "KodePemasok|Kode Pemasok|t-"]),
+        ["sn-masuk"] = ("SNMasuk", SerialColumns),
+        ["sn-keluar"] = ("SNKeluar", SerialColumns),
+        ["sn-tracing"] = ("SNTracing", ["TglForm|Tgl Form|d", "strTipeForm|Tipe Form|t", "NoForm|No Form|t", "KodeGudang|Gudang|t",
+            "KodeBarang|Kode Barang|t", "NamaBarang|Nama Barang|t", "Masuk|Masuk|n*", "Keluar|Keluar|n*", "NamaPemasok|Nama Pemasok|t-"]),
+        ["sn-invalid"] = ("SNInvalid", ["KodeBarang|Kode Barang|t", "NamaBarang|Nama Barang|t", "SN|SN|t", "KodeGudang|Gudang|t",
+            "Qty|Qty|n", "bNonAktif|Non-aktif|t"]),
     };
+
+    private static readonly string[] ReadyDetailColumns = ["SN|Serial Number|t", "KodeGudang|Gudang|t", "strTipeForm|Tipe Form|t",
+        "NoForm|No Form|t", "TglForm|Tgl Form|d"];
 
     private static readonly string[] DetailColumns = ["NoFormTampil|No Form|t", "TglForm|Tgl Form|d", "TipeForm|Tipe Form|t",
         "NotaPemasok|Nota Pemasok|t", "TglPemasok|Tgl Pemasok|d", "JatuhTempo|Jatuh Tempo|d", "TotalNET|Total NET|n*",
         "Terutang|Terutang|n*", "KodeMU|MU|t", "KursInfo|Kurs Info|t-"];
 
     /// <param name="from">Untuk laporan per tanggal: tanggal acuannya. Untuk perbandingan: bulan yang dipilih.</param>
-    public async Task<ReportResult> ReportAsync(string kind, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    /// <param name="warehouse">Kosong berarti semua; begitu juga <paramref name="item"/>.</param>
+    public async Task<ReportResult> ReportAsync(string kind, DateTime from, DateTime to, string warehouse = "", string item = "", string serial = "",
+        CancellationToken cancellationToken = default)
     {
         if (!Reports.TryGetValue(kind, out var report)) throw new PurchaseRejectedException("Laporan tidak dikenal.");
         if (from.Date > to.Date) throw new PurchaseRejectedException("Rentang tanggal terbalik.");
+        if (kind == "sn-tracing" && serial == "") throw new PurchaseRejectedException("Isi serial number yang dilacak.");
         await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
         var currency = Text((await work.Row("SELECT IFNULL(KodeMU,'') KodeMU FROM tbumum LIMIT 1"))?["KodeMU"]);
 
         // Daftar Hutang menampilkan semua mata uang; saldo dan perbandingan memakai mata uang utama.
         var filtered = kind is "saldo-hutang" or "banding-item" or "banding-pemasok" ? currency : "";
-        string Fill(string name) => Prepare(name, from.Date, to.Date, filtered, currency);
+        // Arti #KODE1# dan #KODE2# tergantung laporannya, mengikuti urutan filter desktop.
+        var (code1, code2) = kind switch
+        {
+            "batch" => (warehouse, ""),
+            "sn-ready" or "sn-masuk" or "sn-keluar" => (warehouse, item),
+            "sn-tracing" => (item, serial),
+            _ => (filtered, ""),
+        };
+        string Fill(string name) => Prepare(name, from.Date, to.Date, code1, code2, currency);
 
         var titles = Enumerable.Range(0, 5).Select(n => new DateTime(from.Year, from.Month, 1).AddMonths(-n).ToString("MMM yyyy", Indonesian)).ToArray();
         try
         {
-            var (columns, rows) = await ReadAsync(work, Fill(report.Query), report.Columns,
-                kind == "hutang-master" ? "KodePemasok_KodeMU" : null, titles);
-            if (kind != "hutang-master") return new(columns, rows, [], []);
-            var (detailColumns, details) = await ReadAsync(work, Fill("DaftarHutang_Det"), DetailColumns, "KodePemasok_KodeMU", titles);
+            var (detail, key, definitions) = kind switch
+            {
+                "hutang-master" => ("DaftarHutang_Det", "KodePemasok_KodeMU", DetailColumns),
+                "sn-ready" => ("SNReady_Det", "KodeBarang", ReadyDetailColumns),
+                _ => ("", null, []),
+            };
+            var (columns, rows) = await ReadAsync(work, Fill(report.Query), report.Columns, key, titles);
+            if (detail == "") return new(columns, rows, [], []);
+            var (detailColumns, details) = await ReadAsync(work, Fill(detail), definitions, key, titles);
             return new(columns, rows, detailColumns, details);
         }
         catch (MySqlException ex)
@@ -89,19 +121,19 @@ public sealed partial class LegacyMySqlPurchaseSummaryReports(string connectionS
         }
     }
 
-    private static string Prepare(string name, DateTime from, DateTime to, string filtered, string currency)
+    private static string Prepare(string name, DateTime from, DateTime to, string code1, string code2, string currency)
     {
-        using var stream = typeof(LegacyMySqlPurchaseSummaryReports).Assembly.GetManifestResourceStream($"PurchaseReports.Lap_{name}.sql")
+        using var stream = typeof(LegacyMySqlSummaryReports).Assembly.GetManifestResourceStream($"QueryReports.Lap_{name}.sql")
             ?? throw new InvalidOperationException($"Query {name} tidak ikut terbangun.");
         using var reader = new StreamReader(stream);
-        var sql = OptionalFilter().Replace(reader.ReadToEnd(), m => m.Groups[1].Value == "1" && filtered != "" ? m.Groups[2].Value : "");
+        var sql = OptionalFilter().Replace(reader.ReadToEnd(), m => (m.Groups[1].Value == "1" ? code1 : code2) != "" ? m.Groups[2].Value : "");
         static string Day(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var month = new DateTime(from.Year, from.Month, 1);
         // #BLNTHN-n# = akhir bulan ke-n sebelum bulan yang dipilih.
         for (var n = 5; n >= 1; n--) sql = sql.Replace($"#BLNTHN-{n}#", Day(month.AddMonths(1 - n).AddDays(-1)));
         sql = sql.Replace("#BLNTHN#", Day(month.AddMonths(1).AddDays(-1)))
             .Replace("#TGLDARI#", Day(from)).Replace("#TGLSAMPAI#", Day(to))
-            .Replace("#KODE1#", MySqlHelper.EscapeString(filtered)).Replace("#KODE2#", "")
+            .Replace("#KODE1#", MySqlHelper.EscapeString(code1)).Replace("#KODE2#", MySqlHelper.EscapeString(code2))
             .Replace("#MU_DEFAULT#", MySqlHelper.EscapeString(currency)).Replace("#MUDEFAULT#", MySqlHelper.EscapeString(currency))
             .Replace("#LOGINUSERID#", "web");
         // Cabang, proyek, dan "diperiksa oleh" tidak dipakai versi web.
