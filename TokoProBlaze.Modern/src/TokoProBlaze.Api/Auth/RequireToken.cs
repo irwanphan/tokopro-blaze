@@ -9,7 +9,9 @@ public static class RequireTokenExtensions
         group.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            if (http.RequestServices.GetRequiredService<ApiToken>().Read(http.Request) is not { } user)
+            // Database yang sudah dicabut dari daftar ikut menggugurkan token-nya.
+            if (http.RequestServices.GetRequiredService<ApiToken>().Read(http.Request) is not { } user
+                || http.RequestServices.GetRequiredService<DatabaseRegistry>().Find(user.DatabaseId) is null)
             {
                 return Results.Unauthorized();
             }
