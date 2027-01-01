@@ -88,6 +88,12 @@
             <label class="flex flex-col gap-1">Catatan
                 <input class="@Field" value="@remark" @onchange="e => Change(() => remark = Text(e))" />
             </label>
+            @if (options.Fitur.NoPO || po != "")
+            {
+                <label class="flex flex-col gap-1">No. PO
+                    <input class="@Field" value="@po" @onchange="e => Change(() => po = Text(e))" />
+                </label>
+            }
         </div>
 
         @if (customer?.Inclusive == true)
@@ -148,6 +154,10 @@
                             {
                                 <th>Gudang</th>
                             }
+                            @if (ShowPacking)
+                            {
+                                <th>No Packing</th>
+                            }
                             <th>Qty</th>
                             <th>Satuan</th>
                             <th>Harga</th>
@@ -202,6 +212,10 @@
                                             }
                                         </select>
                                     </td>
+                                }
+                                @if (ShowPacking)
+                                {
+                                    <td class="pr-2"><input class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" aria-label="No Packing" value="@line.NoPacking" @onchange="e => Change(() => line.NoPacking = Text(e))" /></td>
                                 }
                                 <td class="pr-2"><input type="number" min="0" step="any" class="@Number read-only:bg-slate-100" readonly="@(line.Pengiriman is not null)" value="@Plain(line.Qty)" @onchange="e => Change(() => line.Qty = Parse(e))" /></td>
                                 <td class="pr-2">
@@ -282,6 +296,33 @@
             }
         </div>
 
+        @if (options.Fitur.Biaya || charges.Any(c => c.Akun != "" || c.Jumlah != 0))
+        {
+            <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                <h2 class="mb-1 font-semibold text-slate-900">Biaya-Biaya</h2>
+                @foreach (var charge in charges)
+                {
+                    <div @key="charge" class="mb-1 flex flex-wrap items-center gap-2">
+                        <select class="@($"{Field} w-72")" aria-label="Akun biaya" value="@charge.Akun" @onchange="e => Change(() => charge.Akun = Text(e))">
+                            <option value="">(pilih akun)</option>
+                            @foreach (var account in options.Akun)
+                            {
+                                <option value="@account.Kode">@account.Kode - @account.Nama</option>
+                            }
+                        </select>
+                        <input type="number" step="any" class="@($"{Number} w-36")" aria-label="Jumlah biaya" value="@Plain(charge.Jumlah)" @onchange="e => Change(() => charge.Jumlah = Parse(e))" />
+                        <input class="@($"{Field} w-64")" placeholder="Catatan" value="@charge.Catatan" @onchange="e => Change(() => charge.Catatan = Text(e))" />
+                        <button type="button" class="px-2 text-rose-600" title="Hapus biaya" @onclick="() => Change(() => charges.Remove(charge))">×</button>
+                    </div>
+                }
+                <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5" @onclick="() => charges.Add(new())">+ Biaya</button>
+                @if (DeliveryShipping > 0)
+                {
+                    <p class="mt-2 text-amber-800">Pengiriman yang diambil mencatat biaya kirim @Money(DeliveryShipping). Tambahkan di sini kalau ditagihkan.</p>
+                }
+            </div>
+        }
+
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="max-w-xl space-y-2">
                 @if (problem is not null)
@@ -323,6 +364,10 @@
                 }
                 <div class="flex justify-between"><span>DPP</span><span>@Money(totals?.Dpp)</span></div>
                 <div class="flex justify-between"><span>Pajak</span><span>@Money(totals?.Pajak)</span></div>
+                @if (options.Fitur.Biaya || totals?.Biaya is not (null or 0))
+                {
+                    <div class="flex justify-between"><span>Biaya-Biaya</span><span>@Money(totals?.Biaya)</span></div>
+                }
                 <div class="flex justify-between border-t border-slate-200 pt-1 font-semibold"><span>Total Nett</span><span>@Money(totals?.Total)</span></div>
             </div>
         </div>
@@ -365,6 +410,10 @@
             : consignments.Lines.Where(c => lines.All(l => l.Konsinyasi != c.NoForm)).GroupBy(c => c.NoForm);
     private readonly List<SalesLine> lines = [new()];
     private DateTime date = DateTime.Today;
+    private string po = "";
+    private readonly List<ChargeLine> charges = [];
+    private bool ShowPacking => options!.Fitur.Packing || lines.Any(l => l.NoPacking != "");
+    private decimal DeliveryShipping => deliveries.Where(d => lines.Any(l => l.Pengiriman == d.NoForm)).Sum(d => d.BiayaKirim);
     private string noForm = "", suggested = "", warehouse = "", salesman = "", courier = "", term = "", tax = "", remark = "", password = "";
     private decimal discount;
     private bool promo, later, perItem;
@@ -428,6 +477,9 @@
         discount = draft.Diskon;
         promo = draft.Promo;
         later = draft.KirimNanti;
+        po = draft.NoPO;
+        charges.Clear();
+        charges.AddRange((draft.Biaya ?? []).Select(c => new ChargeLine { Akun = c.KodeAkun, Jumlah = c.Jumlah, Catatan = c.Catatan, KodePajak = c.KodePajak, PersenPajak = c.PersenPajak }));
         lines.Clear();
         lines.AddRange(draft.Items.Select(i => new SalesLine
         {
@@ -446,6 +498,7 @@
             Konsinyasi = i.Konsinyasi,
             KonsinyasiItem = i.KonsinyasiItem,
             Gudang = i.KodeGudang,
+            NoPacking = i.NoPacking,
         }));
         if (!FromDelivery && !FromConsignment) lines.Add(new());
         options = loaded;
@@ -498,6 +551,8 @@
         orders = [];
         deliveries = [];
         consignments = new([], []);
+        po = "";
+        charges.Clear();
         await Recalculate();
         await LoadOrders();
     }
@@ -585,6 +640,7 @@
             Pengiriman = delivery.NoForm,
             PengirimanItem = l.NoItem,
             Gudang = l.Gudang,
+            NoPacking = l.NoPacking,
         }));
     }
 
@@ -653,8 +709,9 @@
             .Select(l => new SalesDraftItem(l.Item!.Kode, l.Qty, l.Satuan, l.Harga, l.Diskon, l.DiskonRp, tax != "" && l.Pajak,
                 l.Pesanan, l.Pesanan is null ? 0 : l.PesananItem,
                 l.Pengiriman, l.Pengiriman is null ? 0 : l.PengirimanItem, perItem ? l.Gudang ?? warehouse : null,
-                l.Konsinyasi, l.Konsinyasi is null ? 0 : l.KonsinyasiItem, l.DiskonJumlah))
-            .ToList(), promo, KirimNanti: later && !FromDelivery && !FromConsignment);
+                l.Konsinyasi, l.Konsinyasi is null ? 0 : l.KonsinyasiItem, l.DiskonJumlah, l.NoPacking))
+            .ToList(), promo, po, later && !FromDelivery && !FromConsignment,
+        charges.Select(c => new SalesCharge(c.Akun, c.Jumlah, c.Catatan, c.KodePajak, c.PersenPajak)).ToList());
 
     // Angka total dihitung server dengan rumus yang sama dengan simpan.
     private async Task Recalculate()
