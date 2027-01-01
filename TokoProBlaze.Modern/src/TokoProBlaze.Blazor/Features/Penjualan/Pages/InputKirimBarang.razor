@@ -48,6 +48,12 @@
             <label class="flex flex-col gap-1">Catatan
                 <input class="@Field" @bind="remark" />
             </label>
+            @if (options.Fitur.Biaya || shipping != 0)
+            {
+                <label class="flex flex-col gap-1">Biaya Kirim
+                    <input type="number" min="0" step="any" class="@Field" value="@Plain(shipping)" @onchange="e => shipping = Parse(e)" />
+                </label>
+            }
             <label class="flex flex-col gap-1">Sumber barang
                 <select class="@Field disabled:bg-slate-100" value="@(manual ? "bebas" : fromInvoice ? "faktur" : "pesanan")" disabled="@Editing" @onchange="ChangeSource">
                     <option value="pesanan">Dari pesanan</option>
@@ -97,6 +103,10 @@
                     <thead>
                         <tr class="text-left text-slate-500">
                             <th class="w-3/5 py-1">Barang</th>
+                            @if (ShowPacking)
+                            {
+                                <th>No Packing</th>
+                            }
                             <th>Qty</th>
                             <th>Satuan</th>
                             <th></th>
@@ -112,6 +122,10 @@
                                                      Placeholder="Ketik kode atau nama" Dense="true" Margin="Margin.Dense"
                                                      MaxItems="30" ResetValueOnEmptyText="true" />
                                 </td>
+                                @if (ShowPacking)
+                                {
+                                    <td class="pr-2"><input class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" aria-label="No Packing" @bind="line.NoPacking" /></td>
+                                }
                                 <td class="pr-2"><input type="number" min="0" step="any" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-right" aria-label="Qty"
                                                         value="@Plain(line.Qty)" @onchange="e => line.Qty = Parse(e)" /></td>
                                 <td class="pr-2">
@@ -140,6 +154,10 @@
                         <tr class="text-left text-slate-500">
                             <th class="py-1">@(fromInvoice ? "Faktur" : "Pesanan")</th>
                             <th>Barang</th>
+                            @if (ShowPacking)
+                            {
+                                <th>No Packing</th>
+                            }
                             <th class="text-right">@(fromInvoice ? "Difaktur" : "Dipesan")</th>
                             <th class="text-right">Sisa</th>
                             <th class="pl-3">Satuan</th>
@@ -153,6 +171,11 @@
                             <tr @key="(line.Pesanan, line.PesananItem)" class="border-t border-slate-100 align-middle">
                                 <td class="py-1 pr-3 whitespace-nowrap">@line.Pesanan <span class="text-xs text-slate-500">@line.TglPesanan.ToString("dd/MM/yyyy")</span></td>
                                 <td class="pr-3">@line.KodeBarang - @line.Nama</td>
+                                @if (ShowPacking)
+                                {
+                                    <td class="pr-2"><input class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" aria-label="No Packing @line.KodeBarang"
+                                               value="@packing.GetValueOrDefault((line.Pesanan, line.PesananItem))" @onchange="e => packing[(line.Pesanan, line.PesananItem)] = e.Value?.ToString() ?? string.Empty" /></td>
+                                }
                                 <td class="text-right tabular-nums">@Plain(line.Dipesan)</td>
                                 <td class="text-right tabular-nums">@Plain(line.Sisa)</td>
                                 <td class="pl-3">@line.Satuan</td>
@@ -215,6 +238,9 @@
     private string salesman = "", courier = "", tax = "", address = "";
     private List<DeliveryOrderLine> lines = [];
     private readonly Dictionary<(string, int), decimal> sent = [];
+    private readonly Dictionary<(string, int), string> packing = [];
+    private decimal shipping;
+    private bool ShowPacking => options!.Fitur.Packing || packing.Values.Any(v => v != "") || entries.Any(l => l.NoPacking != "");
     // Urutan baris tersimpan dipertahankan saat diubah.
     private List<(string, int)> savedOrder = [];
     private DateTime date = DateTime.Today;
@@ -243,6 +269,7 @@
                     (draft.NoForm, draft.TglForm, draft.KodeGudang, draft.KodePelanggan, draft.Catatan);
                 (salesman, courier, tax, address) =
                     (draft.KodeSalesman ?? "", draft.KodeJasaKirim ?? "", draft.KodePajak ?? "", draft.Alamat ?? "");
+                shipping = draft.BiayaKirim;
                 fromInvoice = draft.Items.Any(i => i.Faktur is not null);
                 manual = !fromInvoice && draft.Items.All(i => i.Pesanan == "");
                 if (manual)
@@ -251,14 +278,18 @@
                     entries.Clear();
                     entries.AddRange(draft.Items.Select(i => new DeliveryManualLine
                     {
-                        Item = found.FirstOrDefault(o => o.Kode == i.KodeBarang), Qty = i.Qty, Satuan = i.Satuan ?? "",
+                        Item = found.FirstOrDefault(o => o.Kode == i.KodeBarang), Qty = i.Qty, Satuan = i.Satuan ?? "", NoPacking = i.NoPacking,
                     }));
                 }
                 else
                 {
                     // Untuk faktur, nomor faktur menempati tempat nomor pesanan.
                     savedOrder = draft.Items.Select(i => fromInvoice ? (i.Faktur!, i.FakturItem) : (i.Pesanan, i.PesananItem)).ToList();
-                    foreach (var (key, item) in savedOrder.Zip(draft.Items)) sent[key] = item.Qty;
+                    foreach (var (key, item) in savedOrder.Zip(draft.Items))
+                    {
+                        sent[key] = item.Qty;
+                        packing[key] = item.NoPacking;
+                    }
                     lines = await SourceLines(customer);
                 }
             }
@@ -308,6 +339,8 @@
         var code = e.Value?.ToString() ?? "";
         customer = code;
         sent.Clear();
+        packing.Clear();
+        shipping = 0;
         lines = [];
         problem = null;
         address = "";
@@ -332,6 +365,7 @@
         var code = customer;
         var invoice = fromInvoice;
         sent.Clear();
+        packing.Clear();
         lines = [];
         if (code == "") return;
         try
@@ -378,17 +412,17 @@
             .OrderBy(r => savedOrder.IndexOf(r.Key) is var i && i >= 0 ? i : int.MaxValue)
             .ThenBy(r => r.Key.Item1).ThenBy(r => r.Key.Item2)
             .Select(r => fromInvoice
-                ? new DeliveryDraftItem("", 0, r.Value, Faktur: r.Key.Item1, FakturItem: r.Key.Item2)
-                : new DeliveryDraftItem(r.Key.Item1, r.Key.Item2, r.Value))
+                ? new DeliveryDraftItem("", 0, r.Value, Faktur: r.Key.Item1, FakturItem: r.Key.Item2, NoPacking: packing.GetValueOrDefault(r.Key, ""))
+                : new DeliveryDraftItem(r.Key.Item1, r.Key.Item2, r.Value, NoPacking: packing.GetValueOrDefault(r.Key, "")))
             .ToList();
         if (manual)
         {
-            items = entries.Where(l => l.Item is not null).Select(l => new DeliveryDraftItem("", 0, l.Qty, l.Item!.Kode, l.Satuan)).ToList();
+            items = entries.Where(l => l.Item is not null).Select(l => new DeliveryDraftItem("", 0, l.Qty, l.Item!.Kode, l.Satuan, NoPacking: l.NoPacking.Trim())).ToList();
         }
 
         var draft = new DeliveryDraft(noForm, date, customer, warehouse, remark, items,
             salesman == "" ? null : salesman, courier == "" ? null : courier, tax == "" ? null : tax,
-            string.IsNullOrWhiteSpace(address) ? null : address);
+            string.IsNullOrWhiteSpace(address) ? null : address, shipping);
         try
         {
             problem = await Deliveries.SaveAsync(draft, password == "" ? null : password, versi);
