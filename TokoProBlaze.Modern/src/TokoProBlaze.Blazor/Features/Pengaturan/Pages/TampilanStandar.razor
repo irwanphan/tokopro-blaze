@@ -1,0 +1,79 @@
+@page "/pengaturan/tampilan"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Akun.Services
+@inject GridLayoutStore Layouts
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Tampilan Standar Toko</PageTitle>
+
+<h1 class="mb-1 text-xl font-semibold">Tampilan Standar Toko</h1>
+<p class="mb-4 max-w-2xl text-sm text-slate-600">
+    Standar toko dipakai semua user di database ini yang belum menyimpan tampilannya sendiri.
+    Atur dulu tampilan di halaman terkait, tekan <strong>Simpan tampilan</strong>, lalu jadikan standar di sini.
+</p>
+
+@if (!allowed)
+{
+    <p class="text-sm">Hanya supervisor yang bisa mengubah standar toko.</p>
+}
+else if (names.Count == 0)
+{
+    <p class="text-sm text-slate-500">Belum ada tampilan yang disimpan.</p>
+}
+else
+{
+    <ul class="max-w-2xl divide-y divide-slate-200 text-sm">
+        @foreach (var name in names)
+        {
+            <li class="flex items-center gap-2 py-2">
+                <span class="flex-1">@name</span>
+                @if (shop.Contains(name))
+                {
+                    <span class="text-xs text-emerald-700">standar toko</span>
+                }
+                @if (mine.Contains(name))
+                {
+                    <button class="rounded-lg px-2 py-1 text-xs ring-1 ring-slate-300" @onclick="() => MakeAsync(name)">Jadikan tampilan saya standar</button>
+                }
+                @if (shop.Contains(name))
+                {
+                    <button class="rounded-lg px-2 py-1 text-xs text-rose-700 ring-1 ring-rose-300" @onclick="() => RemoveAsync(name)">Hapus standar</button>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private bool allowed;
+    private string userId = "";
+    private List<string> mine = [], shop = [], names = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        allowed = user.IsSupervisor();
+        userId = user.Identity?.Name ?? "";
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        (mine, shop) = await Layouts.ListAsync(userId);
+        names = mine.Union(shop).Order().ToList();
+    }
+
+    private async Task MakeAsync(string name)
+    {
+        if (!allowed) return;
+        await Layouts.MakeStandardAsync(userId, name);
+        await ReloadAsync();
+    }
+
+    private async Task RemoveAsync(string name)
+    {
+        if (!allowed) return;
+        await Layouts.RemoveStandardAsync(name);
+        await ReloadAsync();
+    }
+}
