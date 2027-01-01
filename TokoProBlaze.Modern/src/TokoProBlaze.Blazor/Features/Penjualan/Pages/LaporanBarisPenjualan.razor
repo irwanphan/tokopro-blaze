@@ -1,0 +1,10 @@
+@page "/penjualan/laporan/{Jenis}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using TokoProBlaze.Blazor.Features.Penjualan.Components
+
+@* @key: pindah laporan lewat menu harus memuat dari awal. *@
+<LaporanPenjualan @key="Jenis" Kind="@Jenis" />
+
+@code {
+    [Parameter] public string Jenis { get; set; } = "";
+}
