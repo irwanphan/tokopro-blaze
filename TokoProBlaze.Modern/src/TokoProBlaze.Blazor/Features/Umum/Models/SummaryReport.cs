@@ -1,4 +1,4 @@
-namespace TokoProBlaze.Blazor.Features.Pembelian.Models;
+namespace TokoProBlaze.Blazor.Features.Umum.Models;
 
 public sealed record SummaryColumn(string Slot, string Title, string Type, bool Total, bool Hidden);
 
