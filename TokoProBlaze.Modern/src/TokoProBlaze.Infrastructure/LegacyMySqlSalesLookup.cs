@@ -9,17 +9,17 @@ public sealed record SalesUnit(string Satuan, decimal Harga, string Diskon, deci
 public sealed record SalesItemOption(string Kode, string Nama, bool Pajak, string Satuan, List<SalesUnit> Units);
 public sealed record SalesOptions(
     List<SalesCustomer> Customers, List<string> Salesmen, List<string> Warehouses, List<string> PaymentTerms, List<string> Taxes,
-    List<string> Couriers, string Warehouse, DiscountColumns Kolom);
+    List<string> Couriers, string Warehouse, DiscountColumns Kolom, SalesExtras Fitur, List<ChargeAccount> Akun);
 
 public sealed record SalesOrderLine(int NoItem, string KodeBarang, decimal Sisa, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, decimal DiskonJumlah = 0);
 public sealed record SalesOrder(
     string NoForm, DateTime TglForm, string Salesman, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
     decimal Diskon, string Catatan, List<SalesOrderLine> Lines, List<SalesItemOption> Items);
 
-public sealed record SalesDeliveryLine(int NoItem, string KodeBarang, decimal Qty, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, string Gudang = "", decimal DiskonJumlah = 0);
+public sealed record SalesDeliveryLine(int NoItem, string KodeBarang, decimal Qty, string Satuan, decimal Harga, string Diskon, decimal DiskonRp, bool Pajak, string Gudang = "", decimal DiskonJumlah = 0, string NoPacking = "");
 public sealed record SalesDelivery(
     string NoForm, DateTime TglForm, string Salesman, string Gudang, string? KodeJasaKirim, string? KodeSyaratBayar, string? KodePajak,
-    string Catatan, List<SalesDeliveryLine> Lines, List<SalesItemOption> Items);
+    string Catatan, List<SalesDeliveryLine> Lines, List<SalesItemOption> Items, decimal BiayaKirim = 0);
 
 /// <summary>Data pilihan untuk layar input faktur jual. Hanya SELECT.</summary>
 public sealed class LegacyMySqlSalesLookup(string connectionString)
@@ -40,7 +40,15 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
             await Codes("SELECT Kode FROM tbpajak ORDER BY Kode"),
             await Codes("SELECT Kode FROM tbjasakirim ORDER BY Kode"),
             warehouse.FirstOrDefault() ?? "",
-            (await QueryAsync(DiscountColumns.Sql("bJual"), DiscountColumns.From, cancellationToken))[0]);
+            (await QueryAsync(DiscountColumns.Sql("bJual"), DiscountColumns.From, cancellationToken))[0],
+            await ReadExtrasAsync(cancellationToken),
+            await QueryAsync("SELECT Kode, Nama FROM tbakun WHERE bMaster='0' ORDER BY Kode", r => new ChargeAccount(Text(r, 0), Text(r, 1)), cancellationToken));
+    }
+
+    private async Task<SalesExtras> ReadExtrasAsync(CancellationToken cancellationToken)
+    {
+        await using var work = await Work.OpenAsync(connectionString, "", cancellationToken);
+        return await SalesExtras.ReadAsync(work);
     }
 
     /// <summary>Usulan nomor berikutnya; user boleh menggantinya.</summary>
@@ -96,7 +104,8 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
         var rows = await QueryAsync(
             """
             SELECT h.NoForm, h.TglForm, h.KodeSalesman, h.KodeGudang, h.KodeJasaKirim, h.KodeSB, h.KodePajak, h.Catatan,
-              i.NoItem, i.KodeBarang, i.Qty*(i.QtyK-i.QtyReturK)/i.QtyK, i.Satuan, i.HargaSatuan, i.Diskon, i.DiskonRp, i.bPajak, i.KodeGudang, i.DiskonRp2
+              i.NoItem, i.KodeBarang, i.Qty*(i.QtyK-i.QtyReturK)/i.QtyK, i.Satuan, i.HargaSatuan, i.Diskon, i.DiskonRp, i.bPajak, i.KodeGudang, i.DiskonRp2,
+              h.BiayaKirim, i.NoPacking
             FROM tbkirimbarang h JOIN tbkirimbarang_item i ON i.NoForm=h.NoForm
             WHERE h.KodePelanggan=@pelanggan AND IFNULL(h.TipePilih,'')<>'FJ' AND h.bInclusive<>'1' AND IFNULL(h.Diskon2,'')='' AND i.QtyK>i.QtyReturK
               AND NOT EXISTS (SELECT 1 FROM tbfakturjual_item u WHERE u.KB_Terproses=h.NoForm AND u.NoForm<>@faktur)
@@ -104,9 +113,9 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
             ORDER BY h.TglForm DESC, h.NoForm DESC, i.NoItem
             """,
             r => (NoForm: Text(r, 0), Date: r.GetDateTime(1), Salesman: Text(r, 2), Warehouse: Text(r, 3), Courier: Optional(r, 4),
-                Term: Optional(r, 5), Tax: Optional(r, 6), Remark: Text(r, 7),
+                Term: Optional(r, 5), Tax: Optional(r, 6), Remark: Text(r, 7), Shipping: Number(r, 18),
                 Line: new SalesDeliveryLine((int)Number(r, 8), Text(r, 9), Number(r, 10), Text(r, 11), Number(r, 12),
-                    Text(r, 13) is "0" ? "" : Text(r, 13), Number(r, 14), Flag(r, 15), Text(r, 16), Number(r, 17))),
+                    Text(r, 13) is "0" ? "" : Text(r, 13), Number(r, 14), Flag(r, 15), Text(r, 16), Number(r, 17), Text(r, 19))),
             cancellationToken, ("pelanggan", customer), ("faktur", invoice));
 
         var codes = rows.Select(r => r.Line.KodeBarang).Distinct().ToList();
@@ -117,7 +126,7 @@ public sealed class LegacyMySqlSalesLookup(string connectionString)
                 var first = g.First();
                 var lines = g.Select(r => r.Line).ToList();
                 return new SalesDelivery(g.Key, first.Date, first.Salesman, first.Warehouse, first.Courier, first.Term, first.Tax, first.Remark,
-                    lines, items.Where(i => lines.Any(l => l.KodeBarang == i.Kode)).ToList());
+                    lines, items.Where(i => lines.Any(l => l.KodeBarang == i.Kode)).ToList(), first.Shipping);
             })
             .ToList();
     }
