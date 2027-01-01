@@ -6,9 +6,9 @@ public static class HealthEndpoints
 {
     public static void MapHealth(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/health/legacy-db", (IConfiguration configuration) =>
+        app.MapGet("/api/health/legacy-db", (IServiceProvider services) =>
         {
-            var connectionString = LegacyConnection.Resolve(configuration);
+            var connectionString = services.Connection();
 
             if (string.IsNullOrWhiteSpace(connectionString))
             {
