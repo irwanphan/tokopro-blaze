@@ -44,7 +44,7 @@ public static class DeliveryEndpoints
             return Results.Ok(new
             {
                 Customers = options.Customers.Select(c => new { c.Kode, c.Nama, c.Salesman, c.KodeJasaKirim, c.KodePajak }),
-                options.Warehouses, options.Warehouse, options.Salesmen, options.Couriers, options.Taxes,
+                options.Warehouses, options.Warehouse, options.Salesmen, options.Couriers, options.Taxes, options.Fitur,
             });
         });
         // Untuk pengiriman tanpa pesanan: barang dan satuannya saja, tanpa harga.
