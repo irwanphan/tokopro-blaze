@@ -20,6 +20,7 @@ public static class FakturJualSample
         new("NamaSalesman", "Salesman", false),
         new("KodeGudang", "Gudang", false),
         new("Catatan", "Catatan", false),
+        new("MemprosesPO", "No. PO / pesanan", false),
         new("SubTotal", "Sub total", false),
         new("TotalDiskon2", "Diskon faktur", false),
         new("DPP", "DPP", false),
@@ -40,6 +41,7 @@ public static class FakturJualSample
         new("JumlahHarga", "Jumlah harga", true),
         new("KodeMerk", "Merk", true),
         new("KodeGrup", "Grup", true),
+        new("NoPacking", "No. packing", true),
     ];
 
     // Total daftar penagihan bisa negatif bila isinya lebih banyak retur.
@@ -81,6 +83,7 @@ public static class FakturJualSample
                 ["JumlahHarga"] = sum.ToString("N0", Id),
                 ["KodeMerk"] = "MRK",
                 ["KodeGrup"] = "GRP",
+                ["NoPacking"] = $"P-{i + 1:00}",
             };
         }).ToList();
 
@@ -102,6 +105,7 @@ public static class FakturJualSample
             ["NamaSalesman"] = "Sales Contoh",
             ["KodeGudang"] = "UTAMA",
             ["Catatan"] = "Data contoh",
+            ["MemprosesPO"] = "PO-0001",
             ["SubTotal"] = total.ToString("N0", Id),
             ["TotalDiskon2"] = discountTotal.ToString("N0", Id),
             ["DPP"] = taxBase.ToString("N0", Id),
