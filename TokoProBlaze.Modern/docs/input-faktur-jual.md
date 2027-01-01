@@ -164,3 +164,14 @@ Kolom mengikuti Preferensi (`bJual_` / `bBeli_PakaiDiskon`, `...Rp`, `...Rp2`, `
 Diuji 31/12/2026 terhadap FJ/26/12/000104 dan FB/26/12/000104 buatan TokoPro lama: angka header dan baris sama (`HPPK` / `AvgHargaBeliK` beda di desimal ke-12). Belum diuji: satuan selain PCS. Diskon Jumlah belum bisa dipakai bersama promo, dan di retur lihat input-retur-jual.md / input-retur-beli.md. Pesanan sudah mendukungnya (31/12/2026): angka barisnya sama dengan faktur TokoPro lama di atas, tetapi belum dibandingkan dengan pesanan buatan TokoPro lama.
 
 Terima dan Kirim Barang membawa Diskon %, Diskon Harga, dan Diskon Jumlah dari pesanan atau faktur sumbernya (layarnya tidak menampilkan harga), dan faktur dari penerimaan atau pengiriman membawanya lagi. Seperti TokoPro lama, Diskon Jumlah disalin utuh walaupun diambil sebagian. Diuji 31/12/2026 di database salinan, belum dibandingkan dengan dokumen buatan TokoPro lama.
+
+## Biaya-Biaya, No Packing, No PO
+Mengikuti Preferensi; isian yang sudah terisi tetap tampil walau fiturnya dimatikan.
+
+- Biaya-Biaya (`bJual_PakaiBiayaKirim`): baris akun, jumlah, catatan di `tbfjbiaya`. Jumlahnya masuk `BiayaKirim` dan
+  menambah Total Nett sesudah pajak. Jurnalnya dibuat saat posting. Pajak per baris biaya belum bisa diisi, hanya dibawa
+  ulang saat faktur diubah.
+- No Packing (`bJual_PakaiNoPacking`): per baris, juga di Pengiriman Barang, dan ikut dari pengiriman ke faktur.
+- No PO (`|PakaiNoPOManual|`): isiannya disimpan di `MemprosesPO`, menggantikan daftar nomor pesanan.
+- Pengiriman Barang punya Biaya Kirim. Saat difaktur nilainya tidak otomatis jadi biaya; layar hanya mengingatkan.
+  Di source desktop nilai itu diisikan lalu tertimpa total baris biaya; perlu dicek di TokoPro lama.
