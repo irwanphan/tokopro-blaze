@@ -1,0 +1,39 @@
+@page "/setup"
+@layout PlainLayout
+@attribute [AllowAnonymous]
+
+@* Halaman biasa dengan JavaScript: sambungan interaktif Blazor hanya untuk yang sudah login,
+   sedangkan setup harus bisa dibuka sebelum ada database. *@
+
+<PageTitle>Setup database</PageTitle>
+
+<h1 class="mb-1 text-xl font-semibold">Setup database</h1>
+<p class="mb-4 text-sm text-slate-600">Khusus tim pemasang.</p>
+<p id="pesan" class="mb-3 hidden rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800" role="alert"></p>
+
+<form id="buka" class="text-sm">
+    <label class="block">Kunci setup<input id="kunci" type="password" required autocomplete="off" class="@Input" /></label>
+    <button class="@Primary">Buka</button>
+</form>
+
+<div id="isi" class="hidden text-sm">
+    <h2 class="mb-1 font-semibold">Database yang bisa dipilih user</h2>
+    <ul id="terdaftar" class="mb-4 divide-y divide-slate-200"></ul>
+
+    <h2 class="mb-1 font-semibold">Hubungkan database</h2>
+    <form id="cari" class="space-y-2">
+        <label class="block">Server MySQL<input id="server" required class="@Input" /></label>
+        <label class="block">Port<input id="port" type="number" value="3306" required class="@Input" /></label>
+        <label class="block">User<input id="user" required autocomplete="off" class="@Input" /></label>
+        <label class="block">Password<input id="password" type="password" autocomplete="off" class="@Input" /></label>
+        <button class="@Primary">Cari database TokoPro</button>
+    </form>
+    <ul id="temuan" class="mt-3 divide-y divide-slate-200"></ul>
+</div>
+
+<script src="setup.js"></script>
+
+@code {
+    private const string Input = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2";
+    private const string Primary = "mt-3 w-full rounded-lg bg-sky-700 px-3 py-2 font-semibold text-white disabled:opacity-50";
+}
