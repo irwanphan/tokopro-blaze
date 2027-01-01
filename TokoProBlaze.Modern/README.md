@@ -87,6 +87,8 @@ Halaman `/perancang/faktur-jual` dan `/perancang/faktur-beli` memakai pdfme (MIT
 
 Layout disimpan di `src/TokoProBlaze.Blazor/App_Data/layouts/`. `./jalankan-data-asli.sh` menjalankannya dengan database asli.
 
+Beberapa database sekaligus dan tingkat tampilan: lihat [docs/multi-database.md](docs/multi-database.md).
+
 ## Login dan hak akses
 
 Masuk memakai ID user dan password TokoPro (`tbuser.PasswdMD5`, hanya dibaca). Akun yang belum
