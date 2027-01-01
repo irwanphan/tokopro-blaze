@@ -1,0 +1,189 @@
+@using TokoProBlaze.Blazor.Features.Umum.Components
+@using TokoProBlaze.Blazor.Features.Umum.Models
+@using TokoProBlaze.Blazor.Features.Umum.Services
+@inject SummaryReportApiClient Reports
+
+<PageTitle>@Title</PageTitle>
+
+@* Provider di layout tidak interaktif, jadi menu dan filter grid butuh provider di halaman ini. *@
+<MudPopoverProvider />
+
+<section class="space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-semibold text-slate-900">@Title</h1>
+            <p class="text-sm text-slate-600">@Hint</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-sm">
+            @if (CodeLabel != "")
+            {
+                <label>@CodeLabel <input class="w-40 rounded-lg border border-slate-300 px-2 py-1.5" @bind="code" /></label>
+            }
+            @if (Kind == "komisi-item")
+            {
+                <label>Kode barang <input class="w-40 rounded-lg border border-slate-300 px-2 py-1.5" @bind="item" /></label>
+            }
+            @if (Period == "range")
+            {
+                <label>Dari <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="from" /></label>
+                <label>Sampai <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            }
+            else if (Period == "date")
+            {
+                <label>Per tanggal <input type="date" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="to" /></label>
+            }
+            else if (Period == "month")
+            {
+                <label>Bulan <input type="month" class="rounded-lg border border-slate-300 px-2 py-1.5" @bind="month" @bind:format="yyyy-MM" /></label>
+            }
+            else if (Period == "year")
+            {
+                <label>Tahun <input type="number" min="1990" max="2100" class="w-24 rounded-lg border border-slate-300 px-2 py-1.5" @bind="year" /></label>
+            }
+            <button class="rounded-lg bg-sky-700 px-3 py-1.5 text-white" @onclick="Load">Tampilkan</button>
+        </div>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">@error</div>
+    }
+
+    @if (result is not null)
+    {
+        <LaporanGrid Name="@($"lap-jual-{Kind}")" Columns="result.Columns" Rows="result.Rows" Loading="loading" RowClick="Select"
+                     Height="@(HasDetail ? "320px" : "min(560px, max(280px, calc(100dvh - 24rem)))")" />
+        @if (HasDetail)
+        {
+            <h2 class="text-lg font-semibold text-slate-900">Rincian @(selectedName ?? "(klik satu baris di atas)")</h2>
+            <LaporanGrid Name="@($"lap-jual-{Kind}-rincian")" Columns="result.DetailColumns" Rows="details" Loading="loading" Height="300px" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Kind { get; set; } = "";
+
+    private SummaryResult? result;
+    private List<SummaryRow> details = [];
+    private string? selectedName;
+    private string code = "", item = "";
+    private DateTime? from = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? to = DateTime.Today;
+    private DateTime? month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private int year = DateTime.Today.Year;
+    private bool loading;
+    private string? error;
+
+    private bool HasDetail => Kind is "piutang-master" or "lr-item-md";
+
+    private string CodeLabel => Kind switch
+    {
+        "kartu-poin" => "Kode pelanggan",
+        "komisi-total" or "komisi-faktur" or "komisi-item" or "omzet-harian" or "omzet-bulanan" or "omzet-tahunan" => "Kode salesman",
+        _ => "",
+    };
+
+    private string Period => Kind switch
+    {
+        "piutang-master" or "rata-jual-3" or "rata-jual-6" or "pelanggan-tidak-aktif" => "date",
+        "omzet-harian" => "month",
+        "omzet-bulanan" or "omzet-tahunan" => "year",
+        _ when Kind.StartsWith("banding-jual-") || Kind.StartsWith("banding-qty-") => "month",
+        _ => "range",
+    };
+
+    private string Title => Kind switch
+    {
+        "piutang-master" => "Daftar Piutang (Master-Detail)",
+        "piutang-periode" => "Daftar Piutang (per Periode)",
+        "saldo-piutang" => "Saldo Piutang",
+        "pelunasan-jual" => "Daftar Pelunasan",
+        "jual-per-item" => "Kuantitas dan Nilai Penjualan (per Item)",
+        "jual-per-pelanggan" => "Kuantitas dan Nilai Penjualan (per Pelanggan)",
+        "jual-per-area" => "Kuantitas dan Nilai Penjualan (per Area)",
+        "jual-per-salesman" => "Kuantitas dan Nilai Penjualan (per Salesman)",
+        "banding-jual-item" => "Perbandingan Nilai Penjualan (per Item)",
+        "banding-jual-pelanggan" => "Perbandingan Nilai Penjualan (per Pelanggan)",
+        "banding-jual-area" => "Perbandingan Nilai Penjualan (per Area)",
+        "banding-jual-salesman" => "Perbandingan Nilai Penjualan (per Salesman)",
+        "banding-qty-item" => "Perbandingan Kuantitas Penjualan (per Item)",
+        "banding-qty-pelanggan" => "Perbandingan Kuantitas Penjualan (per Pelanggan)",
+        "banding-qty-area" => "Perbandingan Kuantitas Penjualan (per Area)",
+        "banding-qty-salesman" => "Perbandingan Kuantitas Penjualan (per Salesman)",
+        "rasio-piutang" => "Perbandingan dan Rasio Piutang",
+        "banding-harga-sales" => "Perbandingan Harga Sales",
+        "bonus-barang" => "Bonus Barang Promosi",
+        "bonus-diskon" => "Bonus Diskon Promo",
+        "saldo-poin" => "Saldo Poin",
+        "kartu-poin" => "Kartu Poin",
+        "rata-jual-3" => "Rata-rata Penjualan (3 bln)",
+        "rata-jual-6" => "Rata-rata Penjualan (6 bln)",
+        "pelanggan-aktif" => "Pelanggan Aktif",
+        "pelanggan-tidak-aktif" => "Pelanggan Tidak Aktif",
+        "omzet-harian" => "Omzet Penjualan (Harian)",
+        "omzet-bulanan" => "Omzet Penjualan (Bulanan)",
+        "omzet-tahunan" => "Omzet Penjualan (Tahunan)",
+        "omzet-pelanggan" => "Omzet per Pelanggan",
+        "omzet-salesman" => "Omzet per Salesman",
+        "komisi-total" => "Total Komisi Salesman",
+        "komisi-faktur" => "Rincian Komisi Salesman (per Faktur)",
+        "komisi-item" => "Rincian Komisi Salesman (per Item)",
+        "lr-item-md" => "Laba Rugi Penjualan (per Item Master-Detail)",
+        "lr-sn" => "Laba Rugi Penjualan (per Serial Number)",
+        _ => "Laporan Penjualan",
+    };
+
+    private string Hint => Kind switch
+    {
+        "piutang-master" => "Piutang per pelanggan per tanggal; klik pelanggan untuk melihat dokumennya.",
+        "piutang-periode" => "Dokumen bertanggal dalam periode ini yang belum lunas.",
+        "saldo-piutang" => "Saldo awal, penambahan, pengurangan, dan saldo akhir per pelanggan, mata uang utama.",
+        "kartu-poin" => "Isi kode pelanggan, lalu Tampilkan.",
+        "lr-item-md" => "Klik satu barang untuk melihat baris dokumennya.",
+        _ when Kind.StartsWith("banding-jual-") => "Nilai penjualan bulan yang dipilih dan tiga bulan sebelumnya, mata uang utama.",
+        _ when Kind.StartsWith("banding-qty-") => "Jumlah terjual bulan yang dipilih dan tiga bulan sebelumnya.",
+        _ => "Untuk total per kelompok: tombol Kolom, lalu ikon garis tiga di kolomnya.",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Kartu Poin butuh pelanggan dulu.
+        if (Kind != "kartu-poin") await Load();
+    }
+
+    private void Select(SummaryRow row)
+    {
+        if (!HasDetail || result is null) return;
+        details = result.Details.Where(d => string.Equals(d.Key, row.Key, StringComparison.OrdinalIgnoreCase)).ToList();
+        selectedName = row.T2;
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        var today = DateTime.Today;
+        var (start, end) = Period switch
+        {
+            "range" => (from ?? today, to ?? today),
+            "date" => (to ?? today, to ?? today),
+            "month" => (month ?? today, month ?? today),
+            "year" => (new DateTime(Math.Clamp(year, 1990, 2100), 1, 1), new DateTime(Math.Clamp(year, 1990, 2100), 12, 31)),
+            _ => (today, today),
+        };
+        try
+        {
+            var query = $"&kode={Uri.EscapeDataString(code.Trim())}&barang={Uri.EscapeDataString(item.Trim())}";
+            (result, error) = await Reports.LoadAsync(Kind, start, end, query);
+        }
+        catch (HttpRequestException ex)
+        {
+            result = null;
+            error = $"Data tidak bisa diambil: {ex.Message}";
+        }
+        details = [];
+        selectedName = null;
+        loading = false;
+    }
+}
